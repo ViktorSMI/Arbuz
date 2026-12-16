@@ -11,6 +11,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.14;
+renderer.domElement.dataset.gameCanvas = '';
 document.body.prepend(renderer.domElement);
 
 const forceCompat = new URLSearchParams(window.location.search).get('renderer') === 'compat';

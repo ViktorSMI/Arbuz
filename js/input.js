@@ -5,7 +5,8 @@ export const keysJustPressed = {};
 export const lockOn = { toggled: false };
 export const touch = { active: false };
 
-const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const isMobile = navigator.maxTouchPoints > 0 && (matchMedia('(any-pointer: coarse)').matches || !matchMedia('(any-pointer: fine)').matches);
+let previousFreeMouse = null;
 
 document.addEventListener('keydown', e => {
   if (!keys[e.code]) keysJustPressed[e.code] = true;
@@ -13,11 +14,25 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('keyup', e => { keys[e.code] = false; });
 document.addEventListener('mousemove', e => {
-  if (!pointer.locked) return;
-  if (Math.abs(e.movementX) > 200 || Math.abs(e.movementY) > 200) return;
-  mouse.dx += e.movementX;
-  mouse.dy += e.movementY;
+  let dx = e.movementX, dy = e.movementY;
+  if (!pointer.locked) {
+    if (touch.active || document.body.dataset.gameState !== 'playing' ||
+        !e.target?.matches?.('canvas[data-game-canvas]')) {
+      previousFreeMouse = null;
+      return;
+    }
+    // A focus or pointer-lock rejection must not leave the camera stuck.
+    // On the visible canvas use regular mouse coordinates until lock succeeds.
+    const next = [e.clientX, e.clientY];
+    dx = previousFreeMouse ? next[0] - previousFreeMouse[0] : 0;
+    dy = previousFreeMouse ? next[1] - previousFreeMouse[1] : 0;
+    previousFreeMouse = next;
+  }
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.abs(dx) > 200 || Math.abs(dy) > 200) return;
+  mouse.dx += dx;
+  mouse.dy += dy;
 });
+window.addEventListener('blur', () => { previousFreeMouse = null; });
 document.addEventListener('mousedown', e => {
   if (e.button === 0) mouse.down = true;
   if (e.button === 1 && pointer.locked) { e.preventDefault(); lockOn.toggled = true; }
@@ -30,6 +45,7 @@ document.addEventListener('mouseup', e => {
 document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerlockchange', () => {
   pointer.locked = !!document.pointerLockElement;
+  previousFreeMouse = null;
 });
 document.addEventListener('wheel', e => {
   if (pointer.locked) { e.preventDefault(); lockOn.toggled = true; }

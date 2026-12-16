@@ -11,6 +11,7 @@ let bloomPass = null;
 let vignettePass = null;
 let fxaaPass = null;
 let checkedPresentation = false;
+let bloomSupported = true;
 
 // --- Screen Shake ---
 let shakeIntensity = 0;
@@ -134,7 +135,12 @@ export function drawCampaignFrame(renderer, scene, camera) {
   try {
     composer.render();
     if (hasVisiblePixels(renderer)) return;
-    // If only the final anti-aliasing pass failed, keep lighting and bloom.
+    if (bloomPass.enabled) {
+      bloomSupported = false;
+      bloomPass.enabled = false;
+      composer.render();
+      if (hasVisiblePixels(renderer)) return;
+    }
     fxaaPass.enabled = false;
     composer.render();
     if (hasVisiblePixels(renderer)) return;
@@ -151,7 +157,8 @@ export function drawCampaignFrame(renderer, scene, camera) {
 
 export function getCampaignRenderMode() {
   if (!composer) return 'compatible';
-  return fxaaPass.enabled ? 'hdr' : 'hdr-no-fxaa';
+  if (!fxaaPass.enabled) return 'hdr-no-fxaa';
+  return bloomSupported ? 'hdr' : 'hdr-no-bloom';
 }
 
 function resizePostProcessing(width, height) {
@@ -173,7 +180,9 @@ function setBloomIntensity(strength) {
 
 function setBloomEnabled(enabled) {
   if (bloomPass) {
-    bloomPass.enabled = enabled;
+    const next = enabled && bloomSupported;
+    if (next !== bloomPass.enabled) checkedPresentation = false;
+    bloomPass.enabled = next;
   }
 }
 

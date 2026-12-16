@@ -33766,6 +33766,12 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
     try {
       composer.render();
       if (hasVisiblePixels(renderer2)) return;
+      if (bloomPass.enabled) {
+        bloomSupported = false;
+        bloomPass.enabled = false;
+        composer.render();
+        if (hasVisiblePixels(renderer2)) return;
+      }
       fxaaPass.enabled = false;
       composer.render();
       if (hasVisiblePixels(renderer2)) return;
@@ -33780,7 +33786,8 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
   }
   function getCampaignRenderMode() {
     if (!composer) return "compatible";
-    return fxaaPass.enabled ? "hdr" : "hdr-no-fxaa";
+    if (!fxaaPass.enabled) return "hdr-no-fxaa";
+    return bloomSupported ? "hdr" : "hdr-no-bloom";
   }
   function resizePostProcessing(width, height) {
     if (composer) {
@@ -33799,13 +33806,15 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
   }
   function setBloomEnabled(enabled) {
     if (bloomPass) {
-      bloomPass.enabled = enabled;
+      const next = enabled && bloomSupported;
+      if (next !== bloomPass.enabled) checkedPresentation = false;
+      bloomPass.enabled = next;
     }
   }
   function getComposer() {
     return composer;
   }
-  var composer, bloomPass, vignettePass, fxaaPass, checkedPresentation, shakeIntensity, shakeDuration, shakeTimer, VignetteShader, baseBloomStrength;
+  var composer, bloomPass, vignettePass, fxaaPass, checkedPresentation, bloomSupported, shakeIntensity, shakeDuration, shakeTimer, VignetteShader, baseBloomStrength;
   var init_postprocessing = __esm({
     "js/postprocessing.js"() {
       init_three_module();
@@ -33820,6 +33829,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       vignettePass = null;
       fxaaPass = null;
       checkedPresentation = false;
+      bloomSupported = true;
       shakeIntensity = 0;
       shakeDuration = 0;
       shakeTimer = 0;

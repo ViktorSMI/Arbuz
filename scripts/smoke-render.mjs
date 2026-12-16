@@ -6,6 +6,7 @@ import { chromium, webkit } from 'playwright';
 const engine=process.env.ENGINE || 'webkit';
 const mode=process.env.RENDER_FIXTURE || 'normal';
 const compatibility=mode==='no-hdr' || mode==='incomplete-fbo';
+const rejectPointerLock=process.env.POINTER_FIXTURE === 'reject-lock';
 const browser=engine==='chromium'
   ? await chromium.launch({ executablePath:process.env.CHROMIUM_BIN,
       args:['--use-angle=swiftshader','--enable-unsafe-swiftshader'] })
@@ -19,6 +20,9 @@ try {
   page.on('console',m=>{
     if(m.type()==='error' || /FRAMEBUFFER_INCOMPLETE|INVALID_FRAMEBUFFER_OPERATION|framebuffer is incomplete/i.test(m.text()))
       failures.push(m.text());
+  });
+  if(rejectPointerLock) await page.addInitScript(()=>{
+    HTMLElement.prototype.requestPointerLock=()=>Promise.reject(new DOMException('Synthetic pointer lock rejection','NotAllowedError'));
   });
   if(compatibility) await page.addInitScript((fixture)=>{
     const p=WebGL2RenderingContext.prototype;
@@ -70,12 +74,20 @@ try {
   });
   assert(snapshot.dark<200 && snapshot.tones>15,JSON.stringify(snapshot));
   if(compatibility)assert.equal(snapshot.mode,'compatible');
+  const yaw=await page.evaluate(()=>window.__arbuzReview.read().cameraYaw);
+  await page.mouse.move(270,170);
+  await page.mouse.move(330,170,{steps:3});
+  await until(before=>Math.abs(window.__arbuzReview.read().cameraYaw-before)>.04,yaw);
+  if(rejectPointerLock) assert.equal(await page.evaluate(()=>window.__arbuzReview.read().pointerLocked),false);
   await page.keyboard.down('w');
   await until(()=>Math.hypot(...[0,2].map(i=>window.__arbuzReview.read().position[i]))>.25);
   await page.keyboard.up('w');
+  await page.keyboard.down('Shift');
+  await until(()=>window.__arbuzReview.read().animation==='dodge');
+  await page.keyboard.up('Shift');
   assert.deepEqual(failures,[]);
   assert.deepEqual(external,[]);
-  console.log(JSON.stringify({engine,fixture:mode,...snapshot,offline:true,moved:true}));
+  console.log(JSON.stringify({engine,fixture:mode,...snapshot,offline:true,looked:true,moved:true,dodged:true}));
 } finally {
   await browser.close();
 }
