@@ -56,7 +56,7 @@ export function createGuardian(THREE) {
   const flesh=skin(0x1c2924,.67,.08,{...surface,bumpScale:.012});
   const eyes=skin(0xad4923,.37,.05,{emissive:0xf05312,emissiveIntensity:.68});
   const hot=skin(0xa04e29,.43,.2,{emissive:0xbd411b,emissiveIntensity:.36});
-  const materials=[shell,oxidized,edge,lacquer,flesh];
+  const chitin=skin(0x263b34,.49,.31,{...surface,bumpScale:.02});
 
   const skullGeometry=new THREE.SphereGeometry(1,28,17);
   const bellyGeometry=new THREE.SphereGeometry(1,30,20);
@@ -145,35 +145,51 @@ export function createGuardian(THREE) {
   hardware.instanceMatrix.needsUpdate=true;rig.add(hardware);
 
   const head=new THREE.Group();
-  head.position.set(0,1.86,.67);
+  head.position.set(0,1.72,.74);
   rig.add(head);
   scaled(head,skullGeometry,shell,[0,.16,.17],[.57,.49,.53]);
   const brow=mesh(head,guardPlate,oxidized,0,.22,.643);
   brow.rotation.x=-.23;brow.scale.set(.98,.87,.78);
-  const jaws=[],horns=[];
+  const jaws=[];
   for(const sign of [-1,1]) {
     const mandible=new THREE.Group();
     mandible.position.set(sign*.43,.035,.38);head.add(mandible);jaws.push(mandible);
     const fang=tube([[0,0,0],[sign*.31,.02,.23],[sign*.39,.12,.53],[sign*.25,.21,.76],[sign*.04,.23,.87]],[.123,.127,.101,.066,.008],12,29);
     mesh(mandible,fang,oxidized);
     for(let i=0;i<2;i++)mesh(mandible,tube([[sign*.35,.095+i*.03,.40+i*.19],[sign*.22,.11+i*.05,.47+i*.20],[sign*.12,.16+i*.035,.55+i*.19]],[.061,.047,.005],7,9),edge);
-    const hornPivot=new THREE.Group();hornPivot.position.set(sign*.28,.43,.19);head.add(hornPivot);horns.push(hornPivot);
-    const horn=tube([[0,0,0],[sign*.24,.23,.11],[sign*.32,.53,.09],[sign*.29,.81,.07],[sign*.18,1.01,.17],[sign*.093,1.07,.28]],[.163,.145,.130,.10,.062,.004],12,33);
-    mesh(hornPivot,horn,oxidized);
-    mesh(hornPivot,tube([[sign*.27,.37,.098],[sign*.49,.54,.14],[sign*.60,.77,.21],[sign*.61,.86,.29]],[.108,.081,.051,.004],9,19),edge);
-    mesh(hornPivot,tube([[sign*.31,.58,.108],[sign*.17,.68,.28],[sign*.13,.80,.33]],[.085,.049,.005],9,14),oxidized);
+    // Low raked cheek spines frame the mask without reading as upright ears.
+    const spur=mesh(head,scute(.63,.17,.061,.045),chitin,sign*.48,.29,.02);
+    spur.rotation.set(-1.00,sign*.28,sign*.38);
     const socket=scaled(head,skullGeometry,flesh,[sign*.37,.19,.625],[.166,.072,.093]);socket.rotation.y=sign*.65;
     const iris=scaled(head,skullGeometry,eyes,[sign*.37,.19,.691],[.118,.030,.042],false);iris.rotation.y=sign*.62;
   }
 
   const legSegments=new THREE.Group();root.add(legSegments);
   const legs=[];
+  // All scythes share the same builds; the two blade groups are rigid pincers,
+  // not rubber extensions of the legs. Positive Z aims the teeth at the player.
+  const talonGeometry=tube([[0,.08,0],[.025,.08,.21],[.075,.059,.39],[.066,.015,.55],[.008,-.07,.64]],[.105,.12,.093,.049,.003],10,23);
+  const talonPlate=scute(.58,.39,.075,.033);
+  const barbGeometry=tube([[0,0,0],[.044,.013,.09],[.006,-.013,.16]],[.047,.033,.003],7,11);
+
   for(let side of [-1,1])for(let i=0;i<3;i++){
     const inner=mesh(legSegments,linkGeometry,shell);
     const lower=mesh(legSegments,shinGeometry,i===0?oxidized:shell);
     const joint=mesh(legSegments,rivetGeometry,flesh);
     const heel=mesh(legSegments,skullGeometry,edge);
-    legs.push({side,i,inner,lower,joint,heel});
+    let blade;
+    if(i===0){
+      blade=new THREE.Group();blade.name=side<0?'Left scythe':'Right scythe';legSegments.add(blade);
+      const carapace=mesh(blade,talonPlate,chitin,0,.084,.17);
+      carapace.rotation.x=-Math.PI/2;
+      const edgeTalon=mesh(blade,talonGeometry,oxidized,side*.06,.019,.02);edgeTalon.scale.x=side;
+      const innerTalon=mesh(blade,talonGeometry,chitin,-side*.07,.028,.014);innerTalon.scale.set(-side*.65,.81,.73);
+      for(let n=0;n<2;n++){
+        const barb=mesh(blade,barbGeometry,edge,side*(.079+n*.03),.055,.21+n*.115);
+        barb.rotation.y=side*.68;
+      }
+    }
+    legs.push({side,i,inner,lower,joint,heel,blade});
   }
   function link(o,a,b,thickness) {
     const axis=b.clone().sub(a);
@@ -182,47 +198,57 @@ export function createGuardian(THREE) {
     o.scale.set(thickness,axis.length(),thickness);
   }
 
-  function update({time=0,dt=0,move=0,phase='idle',progress=0,hit=0}={}) {
-    const p=clamp(progress,0,1), gait=t=>Math.sin(t);
-    const wind=phase==='windup'?ease(p):phase==='strike'?1-ease(clamp(p*2,0,1)):0;
-    const slam=phase==='strike'?Math.sin(p*Math.PI):phase==='recover'?1-ease(p):0;
-    const fatigue=phase==='recover'?Math.sin(p*Math.PI)*.5:0;
+  function update({time=0,move=0,phase='idle',progress=0,hit=0,pattern=null}={}) {
+    const p=clamp(progress,0,1);
+    const rise=(a,b)=>ease(clamp((p-a)/(b-a),0,1));
+    const wind=phase==='windup'?rise(.06,.79):phase==='strike'?1-rise(0,.075/(pattern?.strike??.30)):0;
+    // The game resolves contact just after 75ms; the weight must land there,
+    // not at 50% of each attack. Then bleed off momentum rather than spring upright.
+    const impact=.075/(pattern?.strike??.30);
+    const weight=phase==='strike'?rise(0,impact)*(1-.28*rise(impact,1)):phase==='recover'?.72*(1-rise(.12,1)):0;
+    const brace=phase==='windup'?rise(0,.32)*(1-.45*wind):0;
     const recoil=phase==='stagger'?Math.sin(p*Math.PI):0;
     const fallen=phase==='dead'?ease(p):0;
-    const walk=clamp(move,0,1)*(1-wind*.75)*(1-fallen);
-    rig.position.set(Math.sin(time*8)*recoil*.056,.045+walk*.034*gait(time*12)-fallen*.245,.084*slam-.14*recoil);
-    rig.rotation.set(-wind*.29+slam*.45+fallen*.09,Math.sin(time*5)*.055*walk,fallen*.33+Math.sin(time*30)*recoil*.045);
-    rig.scale.set(1+slam*.055,1+wind*.075-slam*.08-fallen*.12,1+slam*.068);
-    head.position.y=1.86-fallen*.28;
-    head.rotation.set(-wind*.26+slam*.31+fatigue*.17,-.075*Math.sin(time*.81)*(1-wind)*(1-slam),recoil*.11);
+    const walk=clamp(move,0,1)*(1-fallen);
+    const sweep=pattern?.id==='sweep', slam=pattern?.id==='slam';
+    const sweepAngle=sweep?-.44*wind+.56*weight:0;
+    rig.position.set(Math.sin(time*8)*recoil*.043,.045+walk*.034*Math.sin(time*12)-fallen*.245-.10*brace-.10*weight,-.12*wind+.14*weight-.14*recoil);
+    rig.rotation.set(-wind*(slam?.42:.28)+weight*(slam?.49:.33)+fallen*.09,
+      sweepAngle+Math.sin(time*5)*.044*walk,fallen*.33+Math.sin(time*30)*recoil*.045);
+    head.position.y=1.72-fallen*.28;
+    head.rotation.set(.06+.09*wind+.19*weight,-.075*Math.sin(time*.81)*(1-wind)*(1-weight),recoil*.11);
     for(let i=0;i<2;i++){
       const sign=i*2-1;
-      jaws[i].rotation.y=sign*(.09+.53*wind-.38*slam+.21*fatigue);
-      jaws[i].rotation.x=-.17*wind+.27*slam;
-      shoulders[i].rotation.z=sign*(.20*wind-.34*slam+.15*recoil);
-      shoulders[i].rotation.x=wind*.19-slam*.13;
-      shellHinges[i].rotation.z=sign*(.11*walk+.29*wind+.14*fallen);
-      horns[i].rotation.z=sign*(-.075*wind+.049*slam);
+      jaws[i].rotation.y=sign*(.04+.22*wind-.15*weight);
+      jaws[i].rotation.x=-.13*wind+.10*weight;
+      shoulders[i].rotation.z=sign*(.14*wind-.20*weight+.15*recoil);
+      shoulders[i].rotation.x=wind*.14-weight*.13;
+      shellHinges[i].rotation.z=sign*(.08*walk+.17*wind+.14*fallen);
     }
-    eyes.emissiveIntensity=(.55+wind*2.1+recoil*.45)*(1-fallen*.98);
-    hot.emissiveIntensity=(.30+fatigue*.72+Math.max(0,hit)*1.05)*(1-fallen);
-    core.scale.set(.105+fatigue*.032,.143+fatigue*.04,.08);
+    // Telegraph light lives in the eyes and seams only. Armor surface stays inert
+    // even on player contact, and damage can still be read from existing hit FX.
+    eyes.emissiveIntensity=(.55+wind*1.65+recoil*.32)*(1-fallen*.98);
+    hot.emissiveIntensity=(.30+wind*.82+Math.max(0,hit)*1.05)*(1-fallen);
+    core.scale.set(.105+.024*wind,.143+.028*wind,.08);
     rig.updateMatrix();
-    for(const {side,i,inner,lower,joint,heel} of legs){
+    for(const {side,i,inner,lower,joint,heel,blade} of legs){
       const t=time*8.5+(i%2)*Math.PI+(side<0?Math.PI:0),s=Math.sin(t),c=Math.cos(t);
-      const z=.88-i*.73;
+      const front=i===0,z=.88-i*.73;
+      const lifted=front?wind*(slam?.82:sweep?(side>0?.48:.29):.48):0;
+      const plantedBack=front?0:.10*(wind+weight);
       const thigh=v(side*(.59+i*.02),1.11,z).applyMatrix4(rig.matrix);
-      const knee=v(side*(1.04+i*.075+wind*.09+fallen*.21),.83+.16*walk*Math.max(0,s)-fallen*.45,z-.18+walk*c*.34+.17*slam);
-      const foot=v(side*(1.18+i*.065+fallen*.18),.049+.17*walk*Math.pow(Math.max(0,s),1.5),z-.28+walk*c*.40+slam*.12);
-      link(inner,thigh,knee,.145-i*.015);
-      link(lower,knee,foot,.107-i*.006);
-      joint.position.copy(knee);joint.scale.setScalar(.145);
+      const knee=v(side*(1.04+i*.075+wind*.11+fallen*.21)+(front?sweepAngle*.39:0),
+        .83+.16*walk*Math.max(0,s)-fallen*.45+lifted*.86,z-.18+walk*c*.34+(front?.28*weight:0));
+      const foot=v(side*(1.18+i*.065+fallen*.18)+(front?sweepAngle*.83:0),
+        .071+.17*walk*Math.pow(Math.max(0,s),1.5)+lifted,z-.28+walk*c*.40-plantedBack+(front?-.18*wind+.47*weight:0));
+      link(inner,thigh,knee,front?.175:.145-i*.015);
+      link(lower,knee,foot,front?.117:.107-i*.006);
+      joint.position.copy(knee);joint.scale.setScalar(front?.162:.145);
       heel.position.copy(foot);heel.scale.set(.109,.074,.176);heel.rotation.y=side*.42;
-    }
-    const flash=Math.max(0,hit)*(1-fallen);
-    for(const m of materials){
-      m.emissive.setHex(0xbf3522);
-      m.emissiveIntensity=flash*.45;
+      if(blade){
+        blade.position.copy(foot);
+        blade.rotation.set(-lifted*.77+.06*weight,side*(.18+.25*wind-.15*weight)+sweepAngle*.81,side*.08*wind);
+      }
     }
   }
   update();
