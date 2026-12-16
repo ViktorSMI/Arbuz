@@ -51,37 +51,134 @@ export function createWorld({THREE:T,scene,renderer}) {
   const timber=batch('Gnarled orchard limbs',new T.CylinderGeometry(.57,1,1,7),mat({color:0xffffff,map:grain,roughness:.92}));
   const iron=batch('Wrought iron ribs',new T.CylinderGeometry(.94,1,1,6),mat({color:0x333d38,metalness:.56,roughness:.47}));
   const glass=batch('Remnant glazing',new T.BoxGeometry(1,1,1),mat({color:0xffffff,roughness:.25,metalness:.22,opacity:.55,transparent:true,depthWrite:false}),{cast:false});
-  const leaves=batch('Orchard crown masses',new T.IcosahedronGeometry(1,1),mat({color:0xffffff,roughness:.92}),{cast:true});
-  const leafGeom=new T.BufferGeometry();
-  leafGeom.setAttribute('position',new T.Float32BufferAttribute([0,0,0,-.36,.10,.30,0,.21,.65, .39,.05,.28,0,.02,1],3));
-  leafGeom.setIndex([0,1,2,0,2,3,1,4,2,2,4,3]);leafGeom.computeVertexNormals();
-  const crownGeom=new T.BufferGeometry(),pv=[],pi=[],pcv=[];
-  let leafSeed=17271;
-  const rLeaf=()=>((leafSeed=Math.imul(leafSeed,1103515245)+12345|0)>>>0)/4294967296;
-  const leafForward=new T.Vector3(),leafAcross=new T.Vector3(),leafNormal=new T.Vector3();
-  const leafP=new T.Vector3(),leafV=new T.Vector3();
-  for(let i=0;i<103;i++){
-    const theta=rLeaf()*Math.PI*2,cy=(rLeaf()-.48)*1.84,d=Math.sqrt(1-cy*cy),r=.76+rLeaf()*.33;
-    leafP.set(Math.cos(theta)*d*r,cy*r,Math.sin(theta)*d*r);
-    leafForward.set(Math.cos(theta)+(rLeaf()-.5)*1.28,(rLeaf()-.61)*1.31,Math.sin(theta)+(rLeaf()-.5)*1.25).normalize();
-    leafAcross.set(-leafForward.z,0,leafForward.x).normalize();
-    leafNormal.crossVectors(leafForward,leafAcross).normalize();
-    const l=.17+rLeaf()*.27,w=l*(.23+rLeaf()*.24),shade=.58+rLeaf()*.42,base=pv.length/3;
-    for(const [u,v,h] of [[0,0,0],[.37,-1,.13],[.57,0,.31],[.38,1,.08],[1,.03,-.17]]){
-      leafV.copy(leafP).addScaledVector(leafForward,u*l).addScaledVector(leafAcross,v*w).addScaledVector(leafNormal,h*l);
-      pv.push(leafV.x,leafV.y,leafV.z);
-      const c=shade*(v===0?1.04:.89);
-      pcv.push(c*.95,c,c*.82);
+  // Alpha-tested foliage cards are physical, crossed twig planes. No solid crown mesh
+  // beneath them, so light and distant trees remain visible through the canopy.
+  let plantSeed=98731;
+  const plant=()=>((plantSeed=Math.imul(plantSeed,1664525)+1013904223|0)>>>0)/4294967296;
+  const pr=(a,b)=>a+(b-a)*plant();
+  const chip=256, rows=4, barkAtlas=new Uint8Array(chip*chip*4);
+  let atlasTile=0;
+  const raster=(polygon,base,vein)=>{
+    const xx=polygon.map(p=>p[0]),yy=polygon.map(p=>p[1]);
+    for(let y=Math.max(atlasTile*64+2,Math.floor(Math.min(...yy)));y<=Math.min(atlasTile*64+61,Math.ceil(Math.max(...yy)));y++){
+      for(let x=Math.max(0,Math.floor(Math.min(...xx)));x<=Math.min(chip-1,Math.ceil(Math.max(...xx)));x++){
+        let inside=false;
+        for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+          const a=polygon[i],b=polygon[j];
+          if((a[1]>y+.5)!==(b[1]>y+.5)&&(x+.5)<(b[0]-a[0])*(y+.5-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+        }
+        if(!inside)continue;
+        const k=(y*chip+x)*4;
+        let adj=(((x*23+y*37)^(x*17+y*131))&15)-7;
+        if(vein){
+          const [u,v,dx,dy]=vein,d=Math.abs((x-u)*dy-(y-v)*dx);
+          adj+=Math.max(0,9-d*7)+4*Math.sin((x-u)*dx*.7+(y-v)*dy*.7);
+        }
+        for(let c=0;c<3;c++)barkAtlas[k+c]=Math.max(0,Math.min(255,base[c]+adj));
+        barkAtlas[k+3]=255;
+      }
     }
-    pi.push(base,base+1,base+2,base,base+2,base+3,base+1,base+4,base+2,base+2,base+4,base+3);
+  };
+  const twig=(x,y,a,len,w,color)=>{
+    const dx=Math.cos(a),dy=Math.sin(a),nx=-dy*w,ny=dx*w;
+    raster([[x+nx,y+ny],[x-nx,y-ny],[x+dx*len-nx*.23,y+dy*len-ny*.23],[x+dx*len+nx*.23,y+dy*len+ny*.23]],color);
+  };
+  const lamina=(x,y,a,L,W,color)=>{
+    const dx=Math.cos(a),dy=Math.sin(a),nx=-dy,ny=dx,outline=[];
+    for(const [sign,reverse] of [[1,false],[-1,true]])for(let j=0;j<16;j++){
+      const u=(reverse?15-j:j)/15, edge=Math.pow(Math.sin(Math.PI*u),.78)*(j%2?.94:1);
+      const v=sign*W*edge+(u*u*.17)*W;
+      outline.push([x+dx*u*L+nx*v,y+dy*u*L+ny*v]);
+    }
+    raster(outline,color,[x,y,dx,dy]);
+  };
+  for(let tile=0;tile<rows;tile++){
+    atlasTile=tile;
+    const oy=tile*64+30;
+    twig(7,oy,-.005,235,1.25,[107,93,72]);
+    for(let off=0;off<8;off++){
+      const x0=18+off*23+pr(-7,7),dir=(off%2?1:-1)*(tile%2?-1:1),el=pr(.26,.64)*dir;
+      const l=pr(24,41);
+      twig(x0,oy+pr(-2,3),el,l,.74,[99,106,65]);
+      for(let i=0;i<8;i++){
+        const u=(i+.38)/8*l,x=x0+Math.cos(el)*u,y=oy+Math.sin(el)*u;
+        const a=el+(i%2?1:-1)*pr(.44,1.16);
+        const color=tile===3?[pr(126,167),pr(130,177),pr(111,149)]:[pr(142,193),pr(156,205),pr(115,165)];
+        const leafLen=pr(11,21)*(1-.26*u/l);
+        lamina(x,y,a,leafLen,leafLen*pr(.20,.30),color);
+      }
+    }
+    for(let i=0;i<7;i++){
+      const L=pr(13,18);
+      lamina(17+i*32,oy,pr(-.75,.72),L,L*.29,[158,173,126]);
+    }
   }
-  crownGeom.setAttribute('position',new T.Float32BufferAttribute(pv,3));crownGeom.setAttribute('color',new T.Float32BufferAttribute(pcv,3));crownGeom.setIndex(pi);crownGeom.computeVertexNormals();
-  const crownLeaves=batch('Individual orchard leaves',crownGeom,mat({color:0xffffff,vertexColors:true,side:T.DoubleSide,roughness:.69}),{cast:false});
+  const canopyMap=new T.DataTexture(barkAtlas,chip,chip,T.RGBAFormat);
+  canopyMap.colorSpace=T.SRGBColorSpace;canopyMap.generateMipmaps=true;canopyMap.needsUpdate=true;
+  canopyMap.magFilter=T.LinearFilter;canopyMap.minFilter=T.LinearMipmapLinearFilter;
+  // Cluster pens open windows through the crown. Cross cards partly overlap, but
+  // each has a root at a woody branch, not a spherical shell of floating quads.
+  const twigGeometry=(far=false)=>{
+    const xyz=[],uv=[],idx=[],colors=[];
+    const count=far?5:10;
+    for(let i=0;i<count;i++){
+      const a=i*2.39996+pr(-.25,.25),x0=(pr(-.30,.18))*Math.cos(a),z0=(pr(-.16,.19))*Math.sin(a);
+      const y0=pr(-.36,.40),span=pr(.66,1.30),tilt=pr(-.52,.58),roll=pr(-1.28,1.28);
+      const dir=new T.Vector3(Math.cos(a),tilt,Math.sin(a)).normalize();
+      const across=new T.Vector3(-Math.sin(a)*Math.cos(roll),Math.sin(roll),Math.cos(a)*Math.cos(roll)).multiplyScalar(pr(.28,.53));
+      const base=xyz.length/3,tile=(i+Math.floor(plant()*3))%4;
+      for(const [u,v] of [[0,-1],[1,-1],[1,1],[0,1]]){
+        xyz.push(x0+dir.x*u*span+across.x*v,y0+dir.y*u*span+across.y*v,z0+dir.z*u*span+across.z*v);
+        uv.push(u, (tile+(.5+v*.485))/4);
+        const tint=.93+pr(-.13,.07)+(v>0?.025:-.025);
+        colors.push(tint,tint,tint);
+      }
+      idx.push(base,base+1,base+2,base,base+2,base+3);
+    }
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;
+  };
+  const canopyMat=mat({color:0xffffff,map:canopyMap,vertexColors:true,side:T.DoubleSide,alphaTest:.40,roughness:.81});
+  canopyMat.emissive.setHex(0x243220);canopyMat.emissiveMap=canopyMap;canopyMat.emissiveIntensity=.34;
+  const crownLeaves=batch('Layered orchard boughs',twigGeometry(),canopyMat);
+  const farMat=canopyMat.clone();farMat.alphaTest=.31;
+  const crownFar=batch('Distant orchard boughs',twigGeometry(true),farMat,{cast:false});
+  // An asymmetric folded lamina with serrations, used for clinging broadleaf ivy.
+  const leafGeom=new T.BufferGeometry(), lp=[0,.09,.47], li=[];
+  const leafSides=[[-.39,0,.21],[-.38,.05,.40],[-.26,.04,.49],[-.22,.01,.72],[-.12,-.01,.83],[0,-.12,1],[.16,.02,.78],[.24,.05,.70],[.27,.02,.51],[.43,0,.42],[.36,-.04,.24],[.16,.04,.19],[-.04,.0,0],[-.16,.03,.12]];
+  for(const pt of leafSides)lp.push(...pt);
+  for(let i=1;i<=leafSides.length;i++)li.push(0,i,i===leafSides.length?1:i+1);
+  leafGeom.setAttribute('position',new T.Float32BufferAttribute(lp,3));leafGeom.setIndex(li);leafGeom.computeVertexNormals();
   const leavesFine=batch('Ivy and wet leaves',leafGeom,mat({color:0xffffff,side:T.DoubleSide,roughness:.77}),{cast:false});
-  const grassGeom=new T.BufferGeometry();
-  grassGeom.setAttribute('position',new T.Float32BufferAttribute([-.22,0,0,.12,0,0,.28,.77,.17, -.05,0,.15,.18,0,.17,.14,.93,.37, .02,0,.1,.18,0,.1,-.23,.63,.1],3));
+  // Articulated, differently curved blades per clump, tapering to rain-heavy tips.
+  const grassGeom=new T.BufferGeometry(),gb=[],gi=[];
+  for(let i=0;i<7;i++){
+    const bx=pr(-.23,.23),bz=pr(-.23,.23),a=pr(0,Math.PI*2),L=pr(.40,1.08),curve=pr(.29,.62),w=pr(.019,.052),dx=Math.cos(a),dz=Math.sin(a);
+    const b=gb.length/3;
+    for(let j=0;j<4;j++){
+      const u=j/3,y=L*(u-.20*u*u),qx=bx+dx*curve*u*u,qz=bz+dz*curve*u*u,m=w*(1-.98*u);
+      gb.push(qx-dz*m,y,qz+dx*m,qx+dz*m,y+.013*(1-u),qz-dx*m);
+      if(j){let k=b+j*2;gi.push(k-2,k-1,k,k,k-1,k+1);}
+    }
+  }
+  grassGeom.setAttribute('position',new T.Float32BufferAttribute(gb,3));grassGeom.setIndex(gi);
   grassGeom.computeVertexNormals();
-  const grass=batch('Low rain-dark grass',grassGeom,mat({color:0xffffff,side:T.DoubleSide,roughness:.9}),{cast:false});
+  const grass=batch('Arcing sedges',grassGeom,mat({color:0xffffff,side:T.DoubleSide,roughness:.74}),{cast:false});
+  const fernGeom=new T.BufferGeometry(),fp=[],fi=[];
+  const fernLeaf=(u,a,L,W,h)=>{
+    const dir=[Math.sin(a),Math.cos(a)],acr=[dir[1],-dir[0]],i=fp.length/3;
+    for(const [p,q,r] of [[0,0,0],[.35,-1,.1],[.52,0,.3],[.41,1,.1],[1,.04,-.3]])
+      fp.push(u[0]+p*L*dir[0]+q*W*acr[0],u[1]+p*h+r*W,u[2]+p*L*dir[1]+q*W*acr[1]);
+    fi.push(i,i+1,i+2,i,i+2,i+3,i+1,i+4,i+2,i+2,i+4,i+3);
+  };
+  for(let j=0;j<6;j++){
+    const a=j*2.39996+pr(-.17,.17),L=pr(.40,.84),dy=pr(.31,.57);
+    for(let k=0;k<8;k++){
+      const t=(k+.3)/8,r=t*L,x=r*Math.sin(a),z=r*Math.cos(a),y=dy*Math.sin(t*2.17)+t*.09;
+      for(const sign of [-1,1])fernLeaf([x,y,z],a+sign*1.03,pr(.10,.18)*(1-.66*t),.022*(1-.48*t),.032);
+    }
+  }
+  fernGeom.setAttribute('position',new T.Float32BufferAttribute(fp,3));fernGeom.setIndex(fi);fernGeom.computeVertexNormals();
+  const ferns=batch('Damp understory ferns',fernGeom,mat({color:0xffffff,side:T.DoubleSide,roughness:.67}),{cast:false});
   const mossPal=[0x324133,0x53613a,0x273e34,0x48543a],stonePal=[0x6b7169,0x606d67,0x74726a,0x7f7869,0x4c5852];
   const woodPal=[0x41382d,0x513d33,0x392c29],crownPal=[0x193737,0x294039,0x435339,0x626447,0x394f43,0x4a6343];
   const pick=a=>a[Math.floor(rng()*a.length)];
@@ -139,9 +236,18 @@ export function createWorld({THREE:T,scene,renderer}) {
   const poly=[];
   for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4;poly.push([Math.sin(a)*11.5,25-Math.cos(a)*11.5]);}
   const ivy=(x,y,z,k=55)=>{
+    // Keep the ivy on the faces and down the joints where it could grow;
+    // use the old layout PRNG cadence so no wall or prop placement moves.
+    const winding=pr(0,6.28),garden=z<16,stoneFace=garden?.46:.42;
     for(let i=0;i<k;i++){
-      const ty=y+rnd(-.8,1.05),tx=x+rnd(-.43,.43),tz=z+rnd(-.48,.48),sc=rnd(.14,.37);
-      leavesFine.add(tx,ty,tz,sc,sc,sc,rnd(0,6.28),pick(mossPal),rnd(-2.4,2.4),rnd(-1.2,1.2));
+      const a0=rng(),a1=rng(),a2=rng(),a3=rng(),a4=rng(),a5=rng(),a6=rng(),a7=rng();
+      const braid=i%3, u=(i+.1*braid)/k,phase=braid*2.17+winding;
+      const cy=y+.88-u*1.72+.105*Math.sin(u*13+phase);
+      const xx=x+Math.sin(u*7+phase)*.19+(braid-1)*.15+(a1-.5)*.12;
+      const zz=z-stoneFace+Math.cos(u*5+phase)*.09+(a2-.5)*.09;
+      const sc=.13+a3*.15;
+      leavesFine.add(xx,cy+(a0-.5)*.18,zz,sc,sc,sc,(i%2?-1:1)*(1.0+a4*.8),mossPal[(a5*mossPal.length)|0],.53+a6*.28,(a7-.5)*.7);
+      if(i%9===0&&i+3<k)timber.segment([xx,cy+.11,zz+.027],[xx+.03,cy-.19,zz+.012],.013,.8,0x555941);
     }
   };
   const column=(x,z,h,w=1)=>{
@@ -210,6 +316,8 @@ export function createWorld({THREE:T,scene,renderer}) {
   }
   const heart=new T.Mesh(new T.IcosahedronGeometry(.15,1),mat({color:0xdda553,emissive:0xf0a13f,emissiveIntensity:1.4,roughness:.3}));relic.add(heart);group.add(relic);
   // Dark canopies flank the sight line without filling the playable route.
+  const pickPlant=a=>a[(plant()*a.length)|0];
+  const sprigShade=(col)=>col===0x626447?0x697554:col===0x193737?0x526452:0x4d644c;
   const tree=(x,z,sc,dead=false)=>{
     const y=terrainHeight(x,z),lean=rnd(-.35,.35),sz=rnd(-.4,.4);
     const J=[x+lean*sc,y+2.1*sc,z+sz*sc],K=[x+lean*1.8*sc,y+3.65*sc,z+sz*1.3*sc],W=pick(woodPal);
@@ -224,17 +332,26 @@ export function createWorld({THREE:T,scene,renderer}) {
       timber.segment(bb,cc,.063*sc,1,W);
       if(dead)continue;
       const px=rnd(.98,1.6)*sc,py=rnd(.44,.76)*sc,pz=rnd(.9,1.42)*sc,col=pick(crownPal),rx=rnd(-.25,.25),rz=rnd(-.2,.2);
-      const detailed=z<42&&Math.abs(x)<18;
-      leaves.add(cc[0],cc[1],cc[2],px*(detailed?.71:1),py*(detailed?.76:1),pz*(detailed?.72:1),a,col,rx,rz);
-      if(detailed)crownLeaves.add(cc[0],cc[1],cc[2],px*1.12,py*1.18,pz*1.13,a,col,rx,rz);
-      leaves.add(bb[0]+rnd(-.42,.42)*sc,bb[1]+.39*sc,bb[2]+rnd(-.35,.35)*sc,rnd(.8,1.42)*sc,rnd(.44,.71)*sc,rnd(.67,1.34)*sc,a,pick(crownPal));
+      const detailed=z<42&&Math.abs(x)<18, f=detailed?crownLeaves:crownFar;
+      const tipShade=pickPlant([0x556848,0x60714a,0x465c45,0x4a6651,0x586747]);
+      const mid=cc.map((v,k)=>(v+bb[k])*.5);
+      f.add(mid[0],mid[1]+.09*sc,mid[2],px*1.06,py*1.40,pz*1.00,a,tipShade,rx,rz);
+      const xx=bb[0]+rnd(-.42,.42)*sc,yy=bb[1]+.39*sc,zz=bb[2]+rnd(-.35,.35)*sc;
+      const ww=rnd(.8,1.42)*sc,hh=rnd(.44,.71)*sc,dd=rnd(.67,1.34)*sc;pick(crownPal);
+      f.add(xx,yy,zz,ww*.96,hh*1.13,dd*.97,a+.9,sprigShade(col),rx*.5,rz*.7);
       if(z<34&&Math.abs(x)<13)for(let k=0;k<3;k++){
         const aa=a+rnd(-.48,.48),dist=rnd(.73,1.34)*sc,ly=cc[1]+rnd(-.36,.30)*sc;
-        leaves.add(cc[0]+Math.cos(aa)*dist,ly,cc[2]+Math.sin(aa)*dist,rnd(.28,.56)*sc,rnd(.16,.27)*sc,rnd(.26,.55)*sc,aa,pick(crownPal));
-        if(k===0)timber.segment(bb,[cc[0]+Math.cos(aa)*dist,ly,cc[2]+Math.sin(aa)*dist],.041*sc,1,W);
+        const mx=cc[0]+Math.cos(aa)*dist,mz=cc[2]+Math.sin(aa)*dist;
+        const ww=rnd(.28,.56)*sc,hh=rnd(.16,.27)*sc,dd=rnd(.26,.55)*sc;pick(crownPal);
+        if(k===0){
+          const hinge=cc.map((v,n)=>v*.79+[mx,ly,mz][n]*.21);
+          timber.segment(bb,hinge,.050*sc,1,W);
+          timber.segment(hinge,[mx,ly,mz],.027*sc,1,W);
+          f.add(mx-.12*sc*Math.cos(aa),ly,mz-.12*sc*Math.sin(aa),ww*2.16,hh*1.9,dd*2.12,aa,tipShade,.28,-.25);
+        }
       }
     }
-    if(!dead)leaves.add(K[0],K[1]+.81*sc,K[2],1.4*sc,.76*sc,1.23*sc,.06,pick(crownPal));
+    if(!dead){pick(crownPal);(z<42&&Math.abs(x)<18?crownLeaves:crownFar).add(K[0],K[1]+.4*sc,K[2],1.25*sc,.81*sc,1.05*sc,.18,pickPlant([0x465e47,0x596c57,0x4f6548]));}
   };
   for(const side of [-1,1])for(let row=0;row<3;row++)for(let i=0;i<12;i++){
     const z=-4.8+i*4.7+rnd(-1.12,1.12),x=side*(5.8+row*5.2+rnd(-1.25,1.25));
@@ -249,6 +366,15 @@ export function createWorld({THREE:T,scene,renderer}) {
     grass.add(x,y-.01,z,sc*rnd(.87,1.4),sc,sc,a,pick(mossPal),rnd(-.21,.21),rnd(-.18,.18));
     if(i%27===0)rubble.add(x,y+.07,z,rnd(.12,.43),rnd(.09,.26),rnd(.09,.35),a,pick(stonePal));
   }
+  // Ground layers are concentrated along the visible verge and at ruined feet.
+  // Keep fern and sedge roots outside the route and playable disk.
+  for(const sign of [-1,1])for(let j=0;j<38;j++){
+    const z=-2+j*.54+pr(-.45,.45), x=sign*pr(2.40,5.25)+route(z),r=Math.hypot(x,z-25);
+    if(r<10.7 || z<15&&z>11 && Math.abs(x)<2.6)continue;
+    const y=terrainHeight(x,z),sc=pr(.34,.89);
+    ferns.add(x,y-.019,z,sc,sc*.88,sc,pr(0,6.28),pickPlant([0x435e47,0x5d6e46,0x556d51,0x3d5745]));
+    grass.add(x+sign*.26,y-.02,z+.15,sc,sc*.86,sc,pr(0,6.28),pickPlant(mossPal));
+  }
   // Amber porch lamps: lit mesh, metal cage and only a pair of local lights.
   const lampMat=mat({color:0xf5b75d,emissive:0xda8932,emissiveIntensity:2.15,roughness:.46});
   for(const side of [-1,1]){
@@ -262,7 +388,7 @@ export function createWorld({THREE:T,scene,renderer}) {
   for(let i=0;i<36;i++){const x=rnd(-11,11),y=rnd(.3,3.7),z=rnd(7,36);sparks.push([x,y,z,rnd(0,7)]);positions.push(x,y,z);}
   sparkGeo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   const specks=new T.Points(sparkGeo,new T.PointsMaterial({color:0xe1c895,size:.037,transparent:true,opacity:.51,depthWrite:false}));specks.name='Evening dust';group.add(specks);
-  for(const b of [masonry,slab,rubble,timber,iron,glass,leaves,crownLeaves,leavesFine,grass])b.finish();
+  for(const b of [masonry,slab,rubble,timber,iron,glass,crownLeaves,crownFar,leavesFine,grass,ferns])b.finish();
   return {group,update(dt,t){
     const p=sparkGeo.attributes.position;
     for(let i=0;i<sparks.length;i++){const [x,y,z,a]=sparks[i];p.setXYZ(i,x+.14*Math.sin(t*.63+a),y+.11*Math.sin(t*.81+a*2),z+.12*Math.cos(t*.49+a));}
