@@ -5,7 +5,7 @@ const lerp = (a,b,t) => a+(b-a)*t;
 
 export function createHero(T) {
   const root = new T.Group(), body = new T.Group();
-  root.name = 'Seed Warden'; root.add(body);
+  root.name = 'Watermelon Knight'; root.add(body);
 
   function surface(kind, c0, c1) {
     const n = 128, px = new Uint8Array(n*n*4), mask = new Uint8Array(n*n*4);
@@ -51,6 +51,11 @@ export function createHero(T) {
     return {map,bumpMap:wrap(mask)};
   }
   const rind=new T.MeshPhysicalMaterial({...surface('rind','#17372e','#80974a'),roughness:.57,clearcoat:.20,clearcoatRoughness:.46,bumpScale:.017});
+  // The standing head uses a fresher rind glaze; the existing dodge shell
+  // retains its own muted material and contact mesh.
+  const headRind=new T.MeshPhysicalMaterial({...surface('rind','#0c392a','#8ba33f'),roughness:.38,clearcoat:.35,clearcoatRoughness:.38,bumpScale:.012});
+  const steel=new T.MeshStandardMaterial({...surface('metal','#394549','#a2aaa5'),roughness:.39,metalness:.56,bumpScale:.007});
+  const darkSteel=new T.MeshStandardMaterial({...surface('metal','#292c30','#6b7672'),roughness:.46,metalness:.56,bumpScale:.008});
   const brass=new T.MeshStandardMaterial({...surface('metal','#413422','#c69b53'),roughness:.54,metalness:.54,bumpScale:.009});
   const iron=new T.MeshStandardMaterial({...surface('metal','#141e20','#748481'),roughness:.46,metalness:.56,bumpScale:.008});
   const edge=new T.MeshStandardMaterial({color:0xbdcabb,metalness:.61,roughness:.36});
@@ -58,9 +63,7 @@ export function createHero(T) {
   const cloth=new T.MeshStandardMaterial({...surface('cape','#301e28','#9b4135'),roughness:.91,bumpScale:.016,side:T.DoubleSide});
   const wrapMat=new T.MeshStandardMaterial({...surface('cloth','#393124','#aa9973'),roughness:.95,bumpScale:.01});
   const green=new T.MeshStandardMaterial({color:0x535e38,metalness:.18,roughness:.75,side:T.DoubleSide});
-  const glint=new T.MeshStandardMaterial({color:0xf4c279,emissive:0x88381b,emissiveIntensity:.35,roughness:.64});
   const leatherDark = new T.MeshStandardMaterial({ color:0x2d2521, roughness:.93 });
-  const glass=new T.MeshStandardMaterial({color:0x28453f,metalness:.45,roughness:.22});
   
   function part(p,geo,mat,x=0,y=0,z=0) {
     const o=new T.Mesh(geo,mat);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o;
@@ -110,22 +113,12 @@ export function createHero(T) {
     const o=part(p,g,m,...position);if(rotation)o.rotation.set(...rotation);return o;
   }
   const seed=[[-.42,-.45],[-.51,-.13],[-.32,.28],[.06,.60],[.38,.23],[.48,-.15],[.32,-.50],[.01,-.63]];
-  const helm=node(body,0,1.39,.10);
-  part(helm,loft([[-.20,.015,.012,0],[-.16,.196,.153,.031],[-.078,.291,.187,.012],[.068,.321,.205,-.021],[.17,.28,.20,-.047],[.255,.19,.144,-.055],[.30,.05,.046,-.04],[.31,.001,.001,-.04]],{sides:48,section:2.42,wrinkle:.027}),rind);
-  const maskShape=[[-.56,.10],[-.44,.36],[-.09,.39],[.22,.37],[.52,.22],[.50,-.04],[.28,-.36],[0,-.50],[-.33,-.36],[-.45,-.12]];
-  plate(helm,leatherDark,maskShape,.44,.26,.025,[0,-.078,.17]);
-  // The vision slit is a dark, recessed horizontal strip, not toy eyes.
-  const brow=[[-.58,-.2],[-.44,.23],[-.08,.30],[.51,.14],[.58,-.06],[.23,-.16],[-.09,-.07],[-.38,-.20]];
-  plate(helm,iron,brow,.48,.17,.026,[0,.044,.158],[-.085,0,-.09]);
-  for(const i of [-1,1]){
-    const vit=dot(helm,glint,i*.083,.009,.216,.040,.013,.012);
-    vit.rotation.z=i*.14;
-  }
-  plate(helm,brass,seed,.069,.133,.013,[0,-.067,.201],[-.20,0,.05]);
-  cord(helm,wrapMat,[[-.203,-.081,.191],[-.125,-.112,.211],[0,-.130,.211],[.12,-.113,.21],[.189,-.082,.199]],.012,14);
-  cord(helm,brass,[[-.227,.092,.107],[-.155,.109,.163],[-.030,.111,.188],[.151,.085,.174],[.228,.061,.103]],.011,14);
-  const crown=plate(helm,brass,seed,.097,.285,.019,[-.035,.197,.157],[-.44,0,-.19]); crown.castShadow=false;
-  cord(helm,leather,[[-.02,.276,-.058],[-.061,.365,-.060],[-.110,.414,-.032]],.018,8);
+  // No helmet or metal face: this is a whole oval melon seated above a gorget.
+  const helm=node(body,0,1.716,.026);
+  const fruit=part(helm,loft([[-.217,.001,.001,.006],[-.204,.081,.073,.008],[-.180,.136,.122,.009],[-.139,.177,.155,.009],[-.082,.208,.174,.004],[-.016,.220,.182,0],[.051,.215,.178,-.005],[.113,.197,.163,-.010],[.162,.155,.130,-.014],[.198,.096,.088,-.022],[.218,.042,.038,-.025],[.227,.001,.001,-.027]],{sides:48,section:2.06,wrinkle:.013}),headRind);
+  fruit.name='Whole striped watermelon'; fruit.rotation.set(-.12,-.29,-.10);
+  const stemMount=node(helm,-.022,.214,-.029);
+  cord(stemMount,leather,[[0,0,0],[-.018,.034,.002],[-.044,.063,.009],[-.060,.055,.026]],.015,12);
   function leaf(p, m, x,y,z, scale, r) {
     const g=new T.PlaneGeometry(1,1,12,18),a=g.attributes.position;
     for(let i=0;i<a.count;i++){
@@ -134,46 +127,61 @@ export function createHero(T) {
     }
     a.needsUpdate=true;g.computeVertexNormals();const o=part(p,g,m,x,y,z);o.scale.fromArray(scale);o.rotation.fromArray(r);return o;
   }
-  leaf(helm,green,-.11,.404,-.037,[.14,.21,.13],[-.21,-.53,.71]);
-  
-  const rib=node(body,0,1.01,0);
-  part(rib,loft([[-.40,.018,.018],[-.32,.19,.13,.027],[-.16,.245,.165,.034],[.025,.311,.199,.017],[.20,.336,.213,-.026],[.299,.257,.180,-.035],[.335,.113,.103,-.020],[.343,.001,.001,-.02]],{sides:44,wrinkle:.021,bias:.013,section:2.28}),rind);
-  part(rib,loft([[-.255,.252,.181,.030],[-.207,.260,.185,.03],[-.157,.243,.181,.033]],{sides:42,section:2.28}),leather);
-  plate(rib,brass,seed,.128,.134,.026,[.031,-.208,.220],[-.12,0,-.09]);
-  cord(rib,leather,[[-.262,.212,.105],[-.253,.14,.187],[-.119,.05,.226],[.084,-.065,.233],[.255,-.164,.135]],.043,19);
-  cord(rib,wrapMat,[[-.273,.235,.104],[-.264,.164,.200],[-.132,.074,.241],[.082,-.035,.249],[.239,-.132,.157]],.010,19);
-  plate(rib,green,seed,.226,.297,.030,[.061,.105,.216],[-.20,.11,-.42]);
-  plate(rib,iron,seed,.156,.222,.021,[.075,.113,.245],[-.17,.12,-.42]);
-  dot(rib,brass,.080,.122,.282,.027,.039,.012);
-  
+  leaf(stemMount,green,-.044,.054,.014,[.058,.079,.058],[.44,-.28,.85]);
+
+  const rib=node(body,0,1.185,0);
+  // Convex breastplate and backplate share one solid, articulated shell.
+  const cuirass=part(rib,loft([[-.23,.163,.120,.010],[-.19,.174,.128,.010],[-.107,.171,.133,.007],[-.018,.192,.146,.007],[.057,.226,.161,.012],[.154,.254,.157,.005],[.212,.250,.135,-.013],[.257,.204,.118,-.015],[.283,.102,.088,-.005],[.292,.004,.004,-.002]],{sides:44,section:2.42}),steel);
+  cuirass.name='Tempered-steel cuirass';
+  // Raised center ridge and brass bindings follow the curved steel instead
+  // of a flat decal. Upper flare leaves a black gap below the melon.
+  cord(rib,edge,[[0,-.165,.129],[0,-.057,.155],[0,.045,.172],[0,.139,.171],[0,.210,.142]],.010,18);
+  for(const sign of [-1,1]){
+    cord(rib,brass,[[0,.197,.151],[sign*.095,.218,.135],[sign*.161,.246,.094],[sign*.199,.239,.052]],.012,13);
+    cord(rib,edge,[[sign*.062,-.175,-.126],[sign*.157,-.088,-.114],[sign*.197,.070,-.120],[sign*.205,.190,-.105]],.010,13);
+  }
+  part(rib,loft([[.251,.127,.107],[.273,.143,.114],[.313,.127,.101],[.339,.092,.085]],{sides:30,section:2.15}),darkSteel);
+  cord(rib,edge,[[-.104,.318,.048],[-.064,.328,.084],[0,.329,.096],[.064,.328,.084],[.104,.318,.048]],.009,13);
+  const fauld=loft([[-.393,.213,.158],[-.368,.213,.152],[-.342,.200,.145],[-.298,.192,.135]],{sides:38,section:2.28});
+  part(rib,fauld,darkSteel,0,.045,0);
+  part(rib,fauld,steel,0,.083,0);
+  part(rib,loft([[-.257,.191,.138],[-.224,.182,.132],[-.198,.177,.125]],{sides:34,section:2.28}),leather);
+  plate(rib,brass,[[-.5,-.42],[-.49,.4],[.5,.4],[.49,-.42]],.100,.083,.023,[0,-.224,.139]);
+  const flared=[[-.42,-.49],[-.56,.10],[-.48,.45],[.48,.45],[.55,.1],[.41,-.49],[0,-.58]];
+  const shoulderCap=loft([[-.127,.103,.107],[-.075,.133,.131],[-.012,.144,.146],[.054,.121,.129],[.090,.062,.080],[.099,.004,.004]],{sides:28,section:2.35});
+  const shoulderLame=loft([[-.071,.101,.100],[-.047,.123,.114],[-.010,.132,.118],[.035,.115,.108]],{sides:24,section:2.20});
+  for(const sign of [-1,1])
+    plate(rib,steel,flared,.148,.179,.022,[sign*.104,-.337,.125],[-.20,sign*.35,sign*.09]);
+
   const arms=[],feet=[],shins=[],boots=[],soles=[];
   for(const sign of [-1,1]) {
-    const sh=node(rib,sign*.317,.207,-.002);arms.push(sh);
-    part(sh,loft([[-.271,.040,.052],[-.234,.113,.091,.024],[-.080,.119,.103], [.019,.073,.067]],{sides:20,section:2.25}),leather);
-    const pauldron=plate(sh,iron,seed,sign<0?.299:.208,sign<0?.39:.289,.026,[sign*.047,-.053,.030],[.11,sign*.44,-sign*.57]);
-    if(sign<0) {
-      leaf(sh,green,-.12,-.138,.139,[.16,.30,.18],[.14,.38,.60]);
-      plate(sh,brass,seed,.116,.248,.018,[-.129,-.062,.113],[-.15,-.55,.67]);
-    } else {
-      cord(sh,wrapMat,[[.044,.055,.079],[.10,-.034,.107],[.058,-.112,.092]],.014,11);
-    }
-    const fore=node(sh,sign*.049,-.244,.009);sh.userData.elbow=fore;
-    part(fore,loft([[-.251,.015,.020,.032],[-.22,.093,.078,.029],[-.128,.119,.098,.022],[-.031,.104,.094], [.015,.072,.067]],{sides:24,section:2.45}),leatherDark);
-    plate(fore,iron,seed,.149,.24,.025,[sign*.004,-.117,.099],[.12,sign*.08,sign*.104]);
-    part(fore,loft([[-.215,.092,.083,.029],[-.19,.098,.088,.03],[-.158,.097,.088,.032]],{sides:20,section:2.5}),wrapMat);
-    dot(fore,leather,0,-.254,.042,.084,.094,.086);
-    
-    const hip=node(body,sign*.148,.704,.014);feet.push(hip);
-    part(hip,loft([[-.26,.045,.054],[-.221,.100,.087,.014],[-.113,.125,.113],[0,.111,.106]],{sides:24,section:2.4}),leather);
-    const shin=node(hip,sign*.026,-.241,.017);shins.push(shin);
-    part(shin,loft([[-.354,.084,.102,.024],[-.235,.088,.098,.018],[-.118,.113,.110,.01],[-.026,.113,.097,.018],[.018,.076,.065]],{sides:26,section:2.38}),leatherDark);
-    plate(shin,green,seed,.150,.303,.025,[0,-.117,.121],[.13,0,sign*.06]);
-    const ankle=node(shin,0,-.343,.060);boots.push(ankle);
-    const boot=part(ankle,loft([[-.462,.022,.042,.062],[-.446,.123,.207,.082],[-.402,.140,.224,.079],[-.348,.116,.206,.067],[-.296,.091,.114,.027],[-.279,.066,.065,.016]],{sides:28,section:3,wrinkle:.017}),leather,0,.343,-.060);
+    const sh=node(rib,sign*.249,.225,0);arms.push(sh);
+    const capPlate=part(sh,shoulderCap,steel,sign*.038,-.005,0);
+    capPlate.rotation.z=sign*.19;
+    for(let l=0;l<2;l++)part(sh,shoulderLame,l?darkSteel:steel,sign*(.048-l*.012),-.095-l*.044,.004);
+    cord(sh,edge,[[sign*.129,-.057,-.085],[sign*.148,-.062,0],[sign*.120,-.059,.096],[sign*.056,-.071,.127]],.008,14);
+    part(sh,loft([[-.274,.042,.050],[-.231,.073,.066,.009],[-.135,.084,.078],[-.027,.062,.061]],{sides:20,section:2.15}),darkSteel);
+    const fore=node(sh,sign*.016,-.268,.008);sh.userData.elbow=fore;
+    dot(fore,steel,sign*.022,.003,.040,.078,.069,.069);
+    part(fore,loft([[-.218,.054,.052,.014],[-.174,.062,.065,.006],[-.087,.078,.081],[-.036,.077,.077], [.009,.057,.056]],{sides:24,section:2.25}),steel);
+    cord(fore,edge,[[0,-.041,.081],[0,-.102,.078],[0,-.174,.058],[0,-.201,.053]],.008,12);
+    dot(fore,leatherDark,0,-.235,.030,.060,.074,.068);
+    plate(fore,steel,flared,.090,.096,.012,[sign*.006,-.241,.073],[.18,0,sign*.04]);
+
+    const hip=node(body,sign*.109,.867,.014);feet.push(hip);
+    part(hip,loft([[-.318,.047,.052],[-.277,.073,.074,.008],[-.143,.090,.083],[0,.091,.089]],{sides:24,section:2.26}),darkSteel);
+    plate(hip,steel,flared,.125,.251,.021,[sign*.002,-.156,.075],[-.06,sign*.07,0]);
+    const shin=node(hip,sign*.014,-.314,.016);shins.push(shin);
+    const greave=part(shin,loft([[-.426,.056,.067,.018],[-.355,.060,.071,.013],[-.241,.070,.076,.009],[-.141,.091,.089],[-.070,.089,.087,.008],[.008,.062,.065,.016]],{sides:26,section:2.32}),steel);
+    greave.name='Steel greave';
+    dot(shin,steel,0,-.009,.061,.084,.080,.064);
+    cord(shin,edge,[[0,-.085,.099],[0,-.160,.091],[0,-.250,.083],[0,-.379,.081]],.009,12);
+    const ankle=node(shin,0,-.425,.044);boots.push(ankle);
+    const boot=part(ankle,loft([[-.462,.022,.042,.062],[-.446,.074,.145,.051],[-.402,.082,.161,.058],[-.348,.072,.146,.046],[-.296,.061,.081,.021],[-.279,.053,.055,.012]],{sides:28,section:2.72,wrinkle:.014}),darkSteel,0,.343,-.060);
     soles.push(boot);
-    cord(ankle,brass,[[-.092,-.006,.108],[-.047,.008,.128],[.027,.014,.121],[.091,.003,.083]],.011,9);
+    cord(ankle,edge,[[-.057,-.006,.071],[-.030,.008,.089],[.021,.014,.085],[.058,.003,.058]],.008,9);
   }
-  const hand=node(arms[1].userData.elbow,.012,-.25,.028);
+  const hand=node(arms[1].userData.elbow,.012,-.236,.028);
   const sword=node(hand);
   part(sword,new T.CylinderGeometry(.031,.036,.22,12),leather,0,.018,0);
   dot(sword,brass,0,-.103,0,.052,.043,.046);
@@ -197,21 +205,21 @@ export function createHero(T) {
   part(sword,bladeGeo,[iron,edge]);
 
   const capeGeo=new T.PlaneGeometry(1,1,18,20), cp=capeGeo.attributes.position;
-  const cape=part(rib,capeGeo,cloth,-.06,0,0);cape.frustumCulled=false;
+  const cape=part(rib,capeGeo,cloth,-.088,0,0);cape.frustumCulled=false;
   const pins=[];
   function clothPose(a,motion,strike) {
     for(let i=0;i<cp.count;i++) {
       const u=(i%19)/18-.5,v=Math.floor(i/19)/20;
-      const w=lerp(.46,.81,rise(v))*u;
+      const w=lerp(.34,.53,rise(v))*u;
       cp.setXYZ(i,
-        w-.052*v+.053*v*v*Math.sin(a*3.8+u*4.3-v*4.9),
-        .245-v*(.90+.085*u)+.047*v*v*u*Math.sin(a*3.8-v*3.2)+.032*v**4*Math.cos(u*15),
-        -.159-.226*v-.092*Math.sin(Math.PI*v) + .042*Math.sin(u*17)*v + v*v*(Math.sin(a*4.1-v*7.0+u*3.1)*.061-.18*motion-.105*strike));
+        w-.077*v+.053*v*v*Math.sin(a*3.8+u*4.3-v*4.9),
+        .195-v*(.79+.16*u)+.047*v*v*u*Math.sin(a*3.8-v*3.2)+.032*v**4*Math.cos(u*15),
+        -.141-.197*v-.092*Math.sin(Math.PI*v) + .042*Math.sin(u*17)*v + v*v*(Math.sin(a*4.1-v*7.0+u*3.1)*.061-.18*motion-.105*strike));
     }
     cp.needsUpdate=true;capeGeo.computeVertexNormals();
   }
   for(const s of [-1,1]){
-    pins.push(dot(rib,brass,s*.215,.192,-.149,.044,.045,.022));
+    pins.push(dot(rib,brass,s*.151,.185,-.139,.034,.035,.016));
   }
   
   // The tucked pose is actually modeled, including guard folds and brass ribs.
@@ -266,14 +274,14 @@ export function createHero(T) {
       const walkT=planted?phase/.57:(phase-.57)/.43;
       const stepZ=weight*(planted?lerp(.25,-.25,walkT):lerp(-.25,.25,rise(walkT)))+sign*.045*sweep;
       const lift=planted?0:.17*Math.sin(walkT*Math.PI)*weight;
-      const a1=.241,a2=.343, targetY=-.581-body.position.y+lift+.062*blend;
-      const scaled=Math.min(.582,Math.hypot(targetY,stepZ));
+      const a1=.314,a2=.425, targetY=-.735-body.position.y+lift+.137*blend;
+      const scaled=Math.min(.737,Math.hypot(targetY,stepZ));
       const knee=Math.acos(Math.max(-1,Math.min(1,(scaled*scaled-a1*a1-a2*a2)/(2*a1*a2))));
       const thigh=Math.atan2(-stepZ,-targetY)-Math.atan2(a2*Math.sin(knee),a1+a2*Math.cos(knee));
       feet[i].rotation.set(thigh,sign*.04,sign*.025);
       shins[i].rotation.x=knee;
       boots[i].rotation.x=-(thigh+knee)+(planted?0:.19*Math.sin(walkT*TAU)*weight);
-      feet[i].position.y=.705;
+      feet[i].position.y=.867;
       arms[i].rotation.set(-p*.34*weight+.16*blend,sign*.10,sign*(.18+.03*weight));
       arms[i].userData.elbow.rotation.set(-.28-Math.max(0,p)*.43*weight,-sign*.03,sign*.04);
     }
