@@ -32,10 +32,27 @@ export function createWorld({THREE:T,scene,renderer}) {
     }};
   };
   const mat=(props)=>new T.MeshStandardMaterial(props);
-  // Unique bevel-cut masonry silhouette, inexpensive repeated instances.
-  const stoneShape=()=>{
-    const f=new T.Shape();[[-.47,-.44],[.37,-.48],[.49,-.31],[.5,.33],[.38,.48],[-.35,.49],[-.5,.32],[-.49,-.26]].forEach(([x,y],i)=>i?f.lineTo(x,y):f.moveTo(x,y));f.closePath();
-    const g=new T.ExtrudeGeometry(f,{depth:.83,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.07,bevelThickness:.07,curveSegments:1});g.translate(0,0,-.415);return g;
+  // Distinct chipped profiles: dressed ashlar, sheared corner, peeled lip and
+  // broken quarry face. All fit the old approximate visual block envelope.
+  const stoneProfiles=[
+    [[-.47,-.44],[.37,-.48],[.49,-.31],[.5,.33],[.38,.48],[-.35,.49],[-.5,.32],[-.49,-.26]],
+    [[-.46,-.45],[.41,-.48],[.49,-.34],[.47,.31],[.33,.49],[-.26,.46],[-.35,.37],[-.49,.30],[-.49,-.31]],
+    [[-.47,-.32],[-.35,-.46],[.24,-.48],[.40,-.38],[.49,-.31],[.48,.38],[.37,.45],[-.39,.47],[-.48,.31]],
+    [[-.47,-.45],[.40,-.47],[.50,-.28],[.48,.14],[.34,.21],[.46,.31],[.23,.48],[-.28,.46],[-.46,.34]],
+    [[-.49,-.34],[-.29,-.46],[.37,-.47],[.49,-.33],[.46,.36],[.34,.48],[-.34,.49],[-.49,.37]]
+  ];
+  const stoneShape=(v=0)=>{
+    const f=new T.Shape();stoneProfiles[v].forEach(([x,y],i)=>i?f.lineTo(x,y):f.moveTo(x,y));f.closePath();
+    // Narrow fractured edges on dressed blocks, wide cuts only on old rubble.
+    const g=new T.ExtrudeGeometry(f,{depth:.83,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:[.07,.036,.042,.052,.031][v],bevelThickness:[.07,.045,.052,.06,.03][v],curveSegments:1});g.translate(0,0,-.415);
+    if(v){
+      const uv=g.attributes.uv,vert=g.attributes.position;
+      for(let i=0;i<uv.count;i++){
+        const x=vert.getX(i),y=vert.getY(i),z=vert.getZ(i);
+        uv.setXY(i,.63+v*.17+(x*.86+z*.33)*.77,.61+v*.19+(y*.94+z*.27)*.84);
+      }
+    }
+    return g;
   };
   // Shared procedural rough color and bump. No network or canvas requirement.
   const texSize=128, data=new Uint8Array(texSize*texSize*4); 
@@ -44,8 +61,42 @@ export function createWorld({THREE:T,scene,renderer}) {
     const k=(j*texSize+i)*4;data[k]=data[k+1]=data[k+2]=188+n;data[k+3]=255;
   }
   const grain=new T.DataTexture(data,texSize,texSize,T.RGBAFormat);grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.magFilter=T.LinearFilter;grain.minFilter=T.LinearMipmapLinearFilter;grain.generateMipmaps=true;grain.needsUpdate=true;
-  const stoneMat=mat({color:0xffffff,map:grain,bumpMap:grain,bumpScale:.038,roughness:.86});
-  const masonry=batch('Broken masonry',stoneShape(),stoneMat);
+  // Separate color and wetness maps. Pores affect normal relief, not broad
+  // lighting ramps; passing world lights still reveal player and windup cues.
+  const stoneSize=192, albedo=new Uint8Array(stoneSize*stoneSize*4), micros=new Uint8Array(albedo.length);
+  const hs=(x,y)=>{let i=Math.imul(x+221,0x9e3779b1)^Math.imul(y+57,0x7feb352d);i=Math.imul(i^(i>>>16),0x846ca68b);return ((i^(i>>>16))>>>0)/4294967296;};
+  const nv=(u,v,f)=>{
+    const px=u*f,py=v*f,x=Math.floor(px),y=Math.floor(py),s=px-x,t=py-y;
+    const i=s*s*(3-2*s),j=t*t*(3-2*t);
+    const wrap=a=>(a%f+f)%f;
+    const A=hs(wrap(x),wrap(y))*(1-i)+hs(wrap(x+1),wrap(y))*i;
+    const B=hs(wrap(x),wrap(y+1))*(1-i)+hs(wrap(x+1),wrap(y+1))*i;
+    return A*(1-j)+B*j;
+  };
+  for(let y=0;y<stoneSize;y++)for(let x=0;x<stoneSize;x++){
+    const u=x/stoneSize,v=y/stoneSize,k=(y*stoneSize+x)*4;
+    const strata=nv(u+.059*nv(u,v,9),v*.998,7), coarse=nv(u,v,22), detail=nv(u,v,72), drip=nv(u,v*.42,19);
+    const damp=smooth(.40,.73,.56*strata+.28*drip+.16*coarse);
+    const grit=hs(x,y),pore=smooth(.73,.99,detail*.66+grit*.34);
+    const value=202+(coarse-.5)*24+(detail-.5)*13+(strata-.5)*24-pore*19-damp*22;
+    albedo[k]=value+3;albedo[k+1]=value+2;albedo[k+2]=value+1+damp*4;albedo[k+3]=255;
+    micros[k]=139+(coarse-.5)*38+(detail-.5)*66-pore*42;micros[k+1]=208-damp*103+detail*21;micros[k+2]=127;micros[k+3]=255;
+  }
+  const rockTexture=(pixels,sRGB)=>{
+    const t=new T.DataTexture(pixels,stoneSize,stoneSize,T.RGBAFormat);t.wrapS=t.wrapT=T.RepeatWrapping;
+    t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;t.generateMipmaps=true;t.needsUpdate=true;
+    if(sRGB)t.colorSpace=T.SRGBColorSpace;return t;
+  };
+  const microMap=rockTexture(micros,false),stoneMat=mat({color:0xffffff,map:rockTexture(albedo,true),bumpMap:microMap,bumpScale:.048,roughness:.91,roughnessMap:microMap});
+  const ashlar=[1,2,3,4].map((k)=>batch('Fractured ashlar profile '+k,stoneShape(k),stoneMat));
+  const dampCast=new T.Color();
+  const masonry={add(x,y,z,w,h,d,ry=0,oldCol,rx=0,rz=0){
+    const q=hs(Math.round(x*43+y*73),Math.round(z*51+y*13)),m=hs(Math.round(z*23+x*57),Math.round(y*61));
+    const weight=smooth(.05,.72,q)*(.35+.65*(1-smooth(.25,3.4,y)));
+    dampCast.set(oldCol).lerp(c.setHex(0x526352),weight*.36).multiplyScalar(.87+m*.24);
+    const i=q<.25?0:q<.48?1:q<.60?2:3;
+    ashlar[i].add(x,y,z,w,h,d,ry,dampCast,rx,rz);
+  },finish(){for(const b of ashlar)b.finish();}};
   const slab=batch('Wet stone setts',stoneShape(),mat({color:0xffffff,map:grain,bumpMap:grain,bumpScale:.024,roughness:.42}),{cast:false});
   const rubble=batch('Slate and fallen stone',new T.DodecahedronGeometry(1,0),mat({color:0xffffff,map:grain,roughness:.89}));
   const timber=batch('Gnarled orchard limbs',new T.CylinderGeometry(.57,1,1,7),mat({color:0xffffff,map:grain,roughness:.92}));
@@ -255,7 +306,20 @@ export function createWorld({THREE:T,scene,renderer}) {
     masonry.add(x,y+.17,z,w*1.38,.33,w*1.31,.02,0x555951);
     masonry.add(x,y+.44,z,w*1.23,.21,w*1.19,.02,0x7f7e6c);
     let k=.58;
-    for(;k+.39<h;k+=.43)masonry.add(x+rnd(-.046,.046),y+k+.20,z+rnd(-.038,.038),w*rnd(.81,.99),rnd(.38,.43),w*rnd(.81,1.0),rnd(-.08,.08),pick(stonePal),rnd(-.042,.045),rnd(-.035,.04));
+    const courses=[];
+    for(;k+.39<h;k+=.43)courses.push([x+rnd(-.046,.046),y+k+.20,z+rnd(-.038,.038),w*rnd(.81,.99),rnd(.38,.43),w*rnd(.81,1.0),rnd(-.08,.08),pick(stonePal),rnd(-.042,.045),rnd(-.035,.04)]);
+    // Mix long structural stones with isolated short repairs. Unchanged bottoms,
+    // tops and clearance; which joints survive varies around the perimeter.
+    for(let i=0;i<courses.length;){
+      const a=courses[i],b=courses[i+1],phase=hs(Math.round(x*27)+i*21,Math.round(z*13));
+      if(b && phase>.34){
+        const low=a[1]-a[4]*.5,high=b[1]+b[4]*.5;
+        masonry.add((a[0]+b[0])*.5,(low+high)*.5,(a[2]+b[2])*.5,(a[3]+b[3])*.51,high-low,(a[5]+b[5])*.51,(a[6]+b[6])*.50,a[7],a[8]*.58,a[9]*.58);
+        i+=2;
+      }else{
+        masonry.add(...a);i++;
+      }
+    }
     masonry.add(x,y+k+.09,z,w*1.23,.21,w*1.21,rnd(-.065,.065),0x818071);
     if(rng()>.25) ivy(x,y+Math.min(1.65,h*.55),z);
   };
@@ -267,7 +331,10 @@ export function createWorld({THREE:T,scene,renderer}) {
       const f=j/9,x=ax+(bx-ax)*f,z=az+(bz-az)*f, y=terrainHeight(x,z);
       if(i===3&&Math.abs(x)<2.8)continue;
       const height=(i===3?2:j%4===0?2:1)+(rng()>.72?1:0);
-      for(let k=0;k<height;k++)masonry.add(x+rnd(-.064,.064),y+.23+k*.40,z,rnd(.55,.78),rnd(.35,.40),d/9*rnd(.87,1.02),ang+rnd(-.1,.1),pick(stonePal));
+      for(let k=0;k<height;k++){
+        const stagger=k && (j>1&&j<8) && !(i===3&&Math.abs(x)<3.4) ? Math.min(.16,d*.016)*((i+j)%2?1:-1):0;
+        masonry.add(x+rnd(-.064,.064)+stagger*Math.sin(ang),y+.23+k*.40,z+stagger*Math.cos(ang),rnd(.55,.78),rnd(.35,.40),d/9*rnd(.87,1.02),ang+rnd(-.1,.1),pick(stonePal));
+      }
       if(j%3===0){rubble.add(x+rnd(-.45,.45),y+.21,z+rnd(-.42,.42),rnd(.34,.64),.23,.31,rnd(0,7),pick(stonePal));if(rng()>.52)ivy(x,y+.46,z,18);}
     }
   }
