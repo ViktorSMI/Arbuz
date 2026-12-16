@@ -1,3 +1,4 @@
+import {createArenaWater} from './environment/arena-water.js';
 /* Procedural, offline orchard and ruined conservatory. */
 export function terrainHeight(x,z) {
   const radial=Math.hypot(x,z-25), blend=smooth(9.7,15.5,radial);
@@ -98,6 +99,8 @@ export function createWorld({THREE:T,scene,renderer}) {
     ashlar[i].add(x,y,z,w,h,d,ry,dampCast,rx,rz);
   },finish(){for(const b of ashlar)b.finish();}};
   const slab=batch('Wet stone setts',stoneShape(),mat({color:0xffffff,map:grain,bumpMap:grain,bumpScale:.024,roughness:.42}),{cast:false});
+  const arenaMat=mat({color:0xffffff,map:grain,bumpMap:grain,bumpScale:.023,roughness:.58});
+  const arenaSlab=batch('Rain-stained arena paving',stoneShape(),arenaMat,{cast:false}), floorTiles=[];
   const rubble=batch('Slate and fallen stone',new T.DodecahedronGeometry(1,0),mat({color:0xffffff,map:grain,roughness:.89}));
   const timber=batch('Gnarled orchard limbs',new T.CylinderGeometry(.57,1,1,7),mat({color:0xffffff,map:grain,roughness:.92}));
   const iron=batch('Wrought iron ribs',new T.CylinderGeometry(.94,1,1,6),mat({color:0x333d38,metalness:.56,roughness:.47}));
@@ -254,6 +257,7 @@ export function createWorld({THREE:T,scene,renderer}) {
   const pp=[],pc=[];
   for(const [x,z,rx,rz,n] of [[-2.5,2,.61,1.37,11],[2.68,3.91,.77,1.56,13],[-2.15,7.9,.45,1.34,12],[2.32,10,.36,1.0,10],[-2.4,17.7,.86,1.08,12],[5.1,27.3,1.33,.46,11],[-4.8,30.9,1.59,.70,15]]){
     const ends=Array.from({length:n},(_,i)=>{const a=i*2*Math.PI/n,f=rnd(.80,1.15);return [x+Math.cos(a)*rx*f,z+Math.sin(a)*rz*f];});
+    if(z>18)continue; // The arena itself is one connected wet material, not decals.
     for(let i=0;i<n;i++)for(const [u,v,w] of [[x,z,1], [...ends[(i+1)%n],.68], [...ends[i],.68]]){
       pp.push(u,terrainHeight(u,v)+.002,v);
       c.setHex(w===1?0x545b58:0x424c46);pc.push(c.r,c.g,c.b);
@@ -272,8 +276,11 @@ export function createWorld({THREE:T,scene,renderer}) {
   for(let row=-10;row<=10;row++)for(let col=-9;col<=9;col++){
     const z=25+row*.86,x=col*.98+(row%2?.46:0);
     if(Math.hypot(x,z-25)>9.95||rng()<.08)continue;
-    slab.add(x,-.039+rnd(-.01,.018),z+rnd(-.05,.05),rnd(.86,.98),rnd(.055,.09),rnd(.76,.84),rnd(-.05,.05),pick(stonePal));
+    const y=-.039+rnd(-.01,.018),zz=z+rnd(-.05,.05),sx=rnd(.86,.98),sy=rnd(.055,.09),sz=rnd(.76,.84),ay=rnd(-.05,.05),colr=pick(stonePal);
+    arenaSlab.add(x,y,zz,sx,sy,sz,ay,colr);
+    floorTiles.push({row,col,x,z:zz,sx,sz,c:Math.cos(ay),s:Math.sin(ay),top:y+sy*.55});
   }
+  const water=createArenaWater(T,arenaMat,floorTiles);
   // Oculus inlaid in the playable floor (no collision).
   const ring=(r,t,col,y=.014)=>{
     const g=new T.RingGeometry(r-t,r,96);g.rotateX(-Math.PI/2);
@@ -455,8 +462,8 @@ export function createWorld({THREE:T,scene,renderer}) {
   for(let i=0;i<36;i++){const x=rnd(-11,11),y=rnd(.3,3.7),z=rnd(7,36);sparks.push([x,y,z,rnd(0,7)]);positions.push(x,y,z);}
   sparkGeo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   const specks=new T.Points(sparkGeo,new T.PointsMaterial({color:0xe1c895,size:.037,transparent:true,opacity:.51,depthWrite:false}));specks.name='Evening dust';group.add(specks);
-  for(const b of [masonry,slab,rubble,timber,iron,glass,crownLeaves,crownFar,leavesFine,grass,ferns])b.finish();
-  return {group,update(dt,t){
+  for(const b of [masonry,slab,arenaSlab,rubble,timber,iron,glass,crownLeaves,crownFar,leavesFine,grass,ferns])b.finish();
+  return {group,water,update(dt,t){
     const p=sparkGeo.attributes.position;
     for(let i=0;i<sparks.length;i++){const [x,y,z,a]=sparks[i];p.setXYZ(i,x+.14*Math.sin(t*.63+a),y+.11*Math.sin(t*.81+a*2),z+.12*Math.cos(t*.49+a));}
     p.needsUpdate=true;
