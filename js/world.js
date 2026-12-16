@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WORLD_SIZE, WATER_LEVEL, BOSS_ARENA_POS, BOSS_ARENA_R } from './constants.js';
-import { scene, sunLight, hemiLight, renderer } from './scene.js';
+import { scene, sunLight, hemiLight, renderer, hdrRendering } from './scene.js';
 import { getTerrainHeight, terrainMat, pathDistance } from './terrain.js';
 import { landStyle, randomSeed } from './art/palette.js';
 import { material, surface, glow } from './art/materials.js';
@@ -223,7 +223,7 @@ function buildMotes(rng,index) {
 export const skyMat=createSkyMaterial(timeUniform);
 const sky=new THREE.Mesh(new THREE.SphereGeometry(270,24,16),skyMat); sky.name='orchard-sky'; sky.frustumCulled=false; scene.add(sky);
 export const sunMesh=new THREE.Mesh(new THREE.SphereGeometry(2.3,12,8),new THREE.MeshBasicMaterial({color:'#ffedbf'})); sunMesh.visible=false; scene.add(sunMesh);
-const water=makeCampaignWater(WORLD_SIZE,WATER_LEVEL);
+const water=makeCampaignWater(WORLD_SIZE,WATER_LEVEL,hdrRendering);
 export const waterMat=water.material;
 scene.add(water.mesh);
 

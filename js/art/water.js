@@ -54,10 +54,11 @@ const shader={
     }`,
 };
 
-export function makeCampaignWater(size,level) {
+export function makeCampaignWater(size,level,hdr) {
   const water=new Reflector(new THREE.PlaneGeometry(size*2,size*2),{
     shader,color:0x70938f, multisample:0,clipBias:.002,
   });
+  if (!hdr) water.getRenderTarget().texture.type=THREE.UnsignedByteType;
   water.name='campaign-water';
   water.position.y=level;water.rotation.x=-Math.PI/2;
   const m=water.material,u=m.uniforms;

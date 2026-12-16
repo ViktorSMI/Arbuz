@@ -10,6 +10,7 @@ let composer = null;
 let bloomPass = null;
 let vignettePass = null;
 let fxaaPass = null;
+let checkedPresentation = false;
 
 // --- Screen Shake ---
 let shakeIntensity = 0;
@@ -101,6 +102,56 @@ function initPostProcessing(renderer, scene, camera) {
   fxaaPass.uniforms.resolution.value.set(1 / composer.readBuffer.width, 1 / composer.readBuffer.height);
 
   return composer;
+}
+
+function hasVisiblePixels(renderer) {
+  const gl = renderer.getContext();
+  const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+  const pixels = new Uint8Array(4);
+  // The first frame is the outdoor main menu, so a completely dark
+  // backbuffer is a rendering failure, not the content of an unlit level.
+  for (const [x, y] of [[.25,.75],[.75,.7],[.5,.5],[.22,.24],[.78,.26]]) {
+    gl.readPixels(Math.floor(x*width), Math.floor(y*height), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    if (Math.max(pixels[0], pixels[1], pixels[2]) > 12) return true;
+  }
+  return false;
+}
+
+export function drawCampaignFrame(renderer, scene, camera) {
+  if (!composer) {
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (checkedPresentation) {
+    composer.render();
+    return;
+  }
+
+  const gl = renderer.getContext();
+  if (gl.isContextLost() || !gl.drawingBufferWidth || !gl.drawingBufferHeight) return;
+  checkedPresentation = true;
+  try {
+    composer.render();
+    if (hasVisiblePixels(renderer)) return;
+    // If only the final anti-aliasing pass failed, keep lighting and bloom.
+    fxaaPass.enabled = false;
+    composer.render();
+    if (hasVisiblePixels(renderer)) return;
+  } catch (error) {
+    console.warn('Arbuz: using direct rendering after a post-processing failure.', error);
+  }
+
+  for (const pass of composer.passes) pass.dispose?.();
+  composer.dispose();
+  composer = bloomPass = vignettePass = fxaaPass = null;
+  renderer.setRenderTarget(null);
+  renderer.render(scene, camera);
+}
+
+export function getCampaignRenderMode() {
+  if (!composer) return 'compatible';
+  return fxaaPass.enabled ? 'hdr' : 'hdr-no-fxaa';
 }
 
 function resizePostProcessing(width, height) {

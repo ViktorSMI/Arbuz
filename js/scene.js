@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CAM_FOV } from './constants.js';
+import { canRenderHalfFloat } from './art/render-capabilities.js';
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -11,6 +12,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.14;
 document.body.prepend(renderer.domElement);
+
+const forceCompat = new URLSearchParams(window.location.search).get('renderer') === 'compat';
+export const hdrRendering = !forceCompat && canRenderHalfFloat(renderer.getContext());
 
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb);
@@ -38,16 +42,18 @@ scene.add(sunLight);
 export const hemiLight = new THREE.HemisphereLight(0x87ceeb, 0x556b2f, 0.6);
 scene.add(hemiLight);
 // Local neutral environment gives metal and chitin readable reflections.
-const pmrem = new THREE.PMREMGenerator(renderer);
-const room = new RoomEnvironment();
-const environmentTarget = pmrem.fromScene(room, .04);
-scene.environment = environmentTarget.texture;
-scene.environmentIntensity = .65;
+if (hdrRendering) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const environmentTarget = pmrem.fromScene(room, .04);
+  scene.environment = environmentTarget.texture;
+  scene.environmentIntensity = .65;
+  room.dispose();
+  pmrem.dispose();
+}
 const fillLight = new THREE.DirectionalLight('#c0d9d1', .8);
 fillLight.position.set(-15, 12, -20);
 scene.add(fillLight);
-room.dispose();
-pmrem.dispose();
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;

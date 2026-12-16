@@ -28420,10 +28420,10 @@ void main() {
           const mainLight = new PointLight(16777215, 900, 28, 2);
           mainLight.position.set(0.418, 16.199, 0.3);
           this.add(mainLight);
-          const room2 = new Mesh(geometry, roomMaterial);
-          room2.position.set(-0.757, 13.219, 0.717);
-          room2.scale.set(31.713, 28.305, 28.591);
-          this.add(room2);
+          const room = new Mesh(geometry, roomMaterial);
+          room.position.set(-0.757, 13.219, 0.717);
+          room.scale.set(31.713, 28.305, 28.591);
+          this.add(room);
           const box1 = new Mesh(geometry, boxMaterial);
           box1.position.set(-10.906, 2.009, 1.846);
           box1.rotation.set(0, -0.195, 0);
@@ -28528,13 +28528,49 @@ void main() {
     }
   });
 
+  // js/art/render-capabilities.js
+  function canRenderHalfFloat(gl) {
+    if (gl.isContextLost()) return false;
+    if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) return false;
+    const texture = gl.createTexture();
+    const framebuffer = gl.createFramebuffer();
+    if (!texture || !framebuffer) {
+      if (texture) gl.deleteTexture(texture);
+      if (framebuffer) gl.deleteFramebuffer(framebuffer);
+      return false;
+    }
+    const oldTexture = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    const oldDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    const oldRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 2, 2, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
+      gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+      return gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    } finally {
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, oldDraw);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, oldRead);
+      gl.bindTexture(gl.TEXTURE_2D, oldTexture);
+      gl.deleteFramebuffer(framebuffer);
+      gl.deleteTexture(texture);
+    }
+  }
+  var init_render_capabilities = __esm({
+    "js/art/render-capabilities.js"() {
+    }
+  });
+
   // js/scene.js
-  var renderer, scene, camera, ambientLight, sunLight, hemiLight, pmrem, room, environmentTarget, fillLight;
+  var renderer, forceCompat, hdrRendering, scene, camera, ambientLight, sunLight, hemiLight, fillLight;
   var init_scene = __esm({
     "js/scene.js"() {
       init_three_module();
       init_RoomEnvironment();
       init_constants();
+      init_render_capabilities();
       renderer = new WebGLRenderer({ antialias: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
@@ -28544,6 +28580,8 @@ void main() {
       renderer.toneMapping = ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.14;
       document.body.prepend(renderer.domElement);
+      forceCompat = new URLSearchParams(window.location.search).get("renderer") === "compat";
+      hdrRendering = !forceCompat && canRenderHalfFloat(renderer.getContext());
       scene = new Scene();
       scene.background = new Color(8900331);
       scene.fog = new FogExp2(8900331, 5e-3);
@@ -28565,16 +28603,18 @@ void main() {
       scene.add(sunLight);
       hemiLight = new HemisphereLight(8900331, 5597999, 0.6);
       scene.add(hemiLight);
-      pmrem = new PMREMGenerator(renderer);
-      room = new RoomEnvironment();
-      environmentTarget = pmrem.fromScene(room, 0.04);
-      scene.environment = environmentTarget.texture;
-      scene.environmentIntensity = 0.65;
+      if (hdrRendering) {
+        const pmrem = new PMREMGenerator(renderer);
+        const room = new RoomEnvironment();
+        const environmentTarget = pmrem.fromScene(room, 0.04);
+        scene.environment = environmentTarget.texture;
+        scene.environmentIntensity = 0.65;
+        room.dispose();
+        pmrem.dispose();
+      }
       fillLight = new DirectionalLight("#c0d9d1", 0.8);
       fillLight.position.set(-15, 12, -20);
       scene.add(fillLight);
-      room.dispose();
-      pmrem.dispose();
       window.addEventListener("resize", () => {
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
@@ -31361,13 +31401,14 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
   });
 
   // js/art/water.js
-  function makeCampaignWater(size, level) {
+  function makeCampaignWater(size, level, hdr) {
     const water2 = new Reflector(new PlaneGeometry(size * 2, size * 2), {
       shader,
       color: 7377807,
       multisample: 0,
       clipBias: 2e-3
     });
+    if (!hdr) water2.getRenderTarget().texture.type = UnsignedByteType;
     water2.name = "campaign-water";
     water2.position.y = level;
     water2.rotation.x = -Math.PI / 2;
@@ -31817,7 +31858,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       sunMesh = new Mesh(new SphereGeometry(2.3, 12, 8), new MeshBasicMaterial({ color: "#ffedbf" }));
       sunMesh.visible = false;
       scene.add(sunMesh);
-      water = makeCampaignWater(WORLD_SIZE, WATER_LEVEL);
+      water = makeCampaignWater(WORLD_SIZE, WATER_LEVEL, hdrRendering);
       waterMat = water.material;
       scene.add(water.mesh);
     }
@@ -33700,6 +33741,47 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
     fxaaPass.uniforms.resolution.value.set(1 / composer.readBuffer.width, 1 / composer.readBuffer.height);
     return composer;
   }
+  function hasVisiblePixels(renderer2) {
+    const gl = renderer2.getContext();
+    const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+    const pixels = new Uint8Array(4);
+    for (const [x, y] of [[0.25, 0.75], [0.75, 0.7], [0.5, 0.5], [0.22, 0.24], [0.78, 0.26]]) {
+      gl.readPixels(Math.floor(x * width), Math.floor(y * height), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      if (Math.max(pixels[0], pixels[1], pixels[2]) > 12) return true;
+    }
+    return false;
+  }
+  function drawCampaignFrame(renderer2, scene2, camera2) {
+    if (!composer) {
+      renderer2.render(scene2, camera2);
+      return;
+    }
+    if (checkedPresentation) {
+      composer.render();
+      return;
+    }
+    const gl = renderer2.getContext();
+    if (gl.isContextLost() || !gl.drawingBufferWidth || !gl.drawingBufferHeight) return;
+    checkedPresentation = true;
+    try {
+      composer.render();
+      if (hasVisiblePixels(renderer2)) return;
+      fxaaPass.enabled = false;
+      composer.render();
+      if (hasVisiblePixels(renderer2)) return;
+    } catch (error) {
+      console.warn("Arbuz: using direct rendering after a post-processing failure.", error);
+    }
+    for (const pass of composer.passes) pass.dispose?.();
+    composer.dispose();
+    composer = bloomPass = vignettePass = fxaaPass = null;
+    renderer2.setRenderTarget(null);
+    renderer2.render(scene2, camera2);
+  }
+  function getCampaignRenderMode() {
+    if (!composer) return "compatible";
+    return fxaaPass.enabled ? "hdr" : "hdr-no-fxaa";
+  }
   function resizePostProcessing(width, height) {
     if (composer) {
       composer.setSize(width, height);
@@ -33723,7 +33805,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
   function getComposer() {
     return composer;
   }
-  var composer, bloomPass, vignettePass, fxaaPass, shakeIntensity, shakeDuration, shakeTimer, VignetteShader, baseBloomStrength;
+  var composer, bloomPass, vignettePass, fxaaPass, checkedPresentation, shakeIntensity, shakeDuration, shakeTimer, VignetteShader, baseBloomStrength;
   var init_postprocessing = __esm({
     "js/postprocessing.js"() {
       init_three_module();
@@ -33737,6 +33819,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       bloomPass = null;
       vignettePass = null;
       fxaaPass = null;
+      checkedPresentation = false;
       shakeIntensity = 0;
       shakeDuration = 0;
       shakeTimer = 0;
@@ -39388,6 +39471,16 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
 
   // js/main.js
   var main_exports = {};
+  function drawFrame() {
+    drawCampaignFrame(renderer, scene, camera);
+  }
+  function requestGamePointerLock() {
+    try {
+      renderer.domElement.requestPointerLock?.()?.catch(() => {
+      });
+    } catch {
+    }
+  }
   function resetSession(locationIndex = 0) {
     resetBoss();
     removePortal();
@@ -39427,7 +39520,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
     let dt = Math.min(clock.getDelta(), 0.05);
     renderer.info.reset();
     if (artReview.tick(dt)) {
-      getComposer().render();
+      drawFrame();
       scheduledFrame = requestAnimationFrame(update);
       return;
     }
@@ -39441,11 +39534,11 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       } else if (settingsOpen) {
         settingsPanel.style.display = "none";
         settingsOpen = false;
-        if (!touch.active) renderer.domElement.requestPointerLock();
+        if (!touch.active) requestGamePointerLock();
       } else if (inventoryOpen) {
         invPanel.style.display = "none";
         inventoryOpen = false;
-        if (!touch.active) renderer.domElement.requestPointerLock();
+        if (!touch.active) requestGamePointerLock();
       } else {
         settingsPanel.style.display = "flex";
         settingsOpen = true;
@@ -39456,7 +39549,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       if (inventoryOpen) {
         invPanel.style.display = "none";
         inventoryOpen = false;
-        if (!touch.active) renderer.domElement.requestPointerLock();
+        if (!touch.active) requestGamePointerLock();
       } else {
         invPanel.style.display = "flex";
         inventoryOpen = true;
@@ -39491,9 +39584,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
         camera.position.set(-3.4, player.pos.y + 2.35, -5.7);
         camera.lookAt(1.05, player.pos.y + 1.2, 0);
       }
-      const pausedComposer = getComposer();
-      if (pausedComposer) pausedComposer.render();
-      else renderer.render(scene, camera);
+      drawFrame();
       for (const key in keysJustPressed) delete keysJustPressed[key];
       scheduledFrame = requestAnimationFrame(update);
       return;
@@ -39837,7 +39928,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       document.getElementById("shop-panel").style.display = "none";
       shopOpen = false;
       activeCaravan = null;
-      if (!touch.active) renderer.domElement.requestPointerLock();
+      if (!touch.active) requestGamePointerLock();
     }
     if (keysJustPressed["KeyV"] && !dialogueOpen && !shopOpen) {
       const nearNpc2 = getNearestNpc();
@@ -40036,13 +40127,11 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       const sw = getEquippedSword();
       equipDisp.textContent = sw ? sw.name : "";
     }
-    const comp = getComposer();
-    if (comp) comp.render();
-    else renderer.render(scene, camera);
+    drawFrame();
     for (const k in keysJustPressed) delete keysJustPressed[k];
     scheduledFrame = requestAnimationFrame(update);
   }
-  var composer2, worldRefs, dayNightRefs, shopOpen, activeCaravan, gameStarted, settingsOpen, inventoryOpen, gameLocation, lastTarget, targetShowTimer, lockTarget, lockActive, dialogueOpen, dialogueNpc, wasInWater, lockReticle, npcPrompt, npcDialogueEl, npcDialogueName, npcDialogueText, npcRewardEl, slashGeo, slashMat, slashMesh, blocker, deathScreen, upgradePanel, portalPrompt, lockInfo, btnContinue, initialPlayer, settingsPanel, invPanel, scheduledFrame, frameFrozen, artReview, contactShadows, clock;
+  var worldRefs, dayNightRefs, shopOpen, activeCaravan, gameStarted, settingsOpen, inventoryOpen, gameLocation, lastTarget, targetShowTimer, lockTarget, lockActive, dialogueOpen, dialogueNpc, wasInWater, lockReticle, npcPrompt, npcDialogueEl, npcDialogueName, npcDialogueText, npcRewardEl, slashGeo, slashMat, slashMesh, blocker, deathScreen, upgradePanel, portalPrompt, lockInfo, btnContinue, initialPlayer, settingsPanel, invPanel, scheduledFrame, frameFrozen, artReview, contactShadows, clock;
   var init_main = __esm({
     "js/main.js"() {
       init_contact_shadows();
@@ -40085,7 +40174,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       init_caravans();
       init_lore();
       init_stealing();
-      composer2 = initPostProcessing(renderer, scene, camera);
+      if (hdrRendering) initPostProcessing(renderer, scene, camera);
       window.addEventListener("resize", () => resizePostProcessing(window.innerWidth, window.innerHeight));
       loadSettings();
       worldRefs = { terrainMat, grassMat, leafMats, scene, ambientLight, hemiLight, sunLight, waterMat, skyMat };
@@ -40134,7 +40223,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
           else player[key] = value && typeof value === "object" ? structuredClone(value) : value;
         }
         resetSession(0);
-        if (!touch.active) renderer.domElement.requestPointerLock();
+        if (!touch.active) requestGamePointerLock();
         blocker.style.display = "none";
         gameStarted = true;
         document.body.dataset.gameState = "playing";
@@ -40172,19 +40261,19 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
         bossState.currentBossIndex = Math.max(0, Math.min(5, Math.trunc(Number(save.bossIndex) || 0)));
         applyBiome(gameLocation - 1, worldRefs);
         startMusic(gameLocation - 1);
-        if (!touch.active) renderer.domElement.requestPointerLock();
+        if (!touch.active) requestGamePointerLock();
       });
       settingsPanel = document.getElementById("settings-panel");
       invPanel = document.getElementById("inventory-panel");
       document.getElementById("btn-settings-close")?.addEventListener("click", () => {
         settingsPanel.style.display = "none";
         settingsOpen = false;
-        if (!touch.active) renderer.domElement.requestPointerLock();
+        if (!touch.active) requestGamePointerLock();
       });
       document.getElementById("btn-inv-close")?.addEventListener("click", () => {
         invPanel.style.display = "none";
         inventoryOpen = false;
-        if (!touch.active) renderer.domElement.requestPointerLock();
+        if (!touch.active) requestGamePointerLock();
       });
       document.getElementById("set-volume")?.addEventListener("input", (e) => {
         const v = e.target.value / 100;
@@ -40214,11 +40303,11 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
         bossState.bossDefeated = false;
         setupArena();
         switchToExploreMusic();
-        if (!touch.active) renderer.domElement.requestPointerLock();
+        if (!touch.active) requestGamePointerLock();
       });
       renderer.domElement.addEventListener("click", () => {
         if (gameStarted && !pointer.locked && !touch.active) {
-          renderer.domElement.requestPointerLock();
+          requestGamePointerLock();
           if (lockInfo) lockInfo.style.display = "none";
         }
       });
@@ -40247,7 +40336,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
             player.speed += 0.5;
           }
           upgradePanel.style.display = "none";
-          if (!touch.active) renderer.domElement.requestPointerLock();
+          if (!touch.active) requestGamePointerLock();
         });
       });
       setupInterface({
@@ -40292,7 +40381,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
           frameFrozen = true;
           cancelAnimationFrame(scheduledFrame);
           renderer.info.reset();
-          getComposer().render();
+          drawFrame();
           renderer.getContext().finish();
           return renderer.domElement.toDataURL("image/png");
         },
@@ -40322,7 +40411,8 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
             defeated: bossState.bossDefeated
           } : null,
           art: playerMesh.userData.artVersion,
-          quality: getSetting("quality")
+          quality: getSetting("quality"),
+          renderMode: getCampaignRenderMode()
         }),
         teleport: (x, z) => {
           player.pos.set(x, getTerrainHeight(x, z), z);
@@ -40401,7 +40491,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
         document.getElementById("victory-screen").style.display = "none";
         gameStarted = true;
         document.body.dataset.gameState = "playing";
-        if (!touch.active) renderer.domElement.requestPointerLock();
+        if (!touch.active) requestGamePointerLock();
       });
       document.getElementById("btn-victory-menu")?.addEventListener("click", () => {
         gameStarted = false;

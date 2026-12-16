@@ -12,7 +12,7 @@ import {
   ATTACK_RANGE, ATTACK_DMG, ATTACK_CD, COMBO_WINDOW,
   CAM_SENSITIVITY, BOSS_ARENA_POS, BOSS_ARENA_R, WATER_LEVEL,
 } from './constants.js';
-import { scene, renderer, camera, sunLight } from './scene.js';
+import { scene, renderer, camera, sunLight, hdrRendering } from './scene.js';
 import { getTerrainHeight } from './terrain.js';
 import { obstacles } from './world.js';
 import { player, playerMesh, camState } from './player.js';
@@ -30,7 +30,7 @@ import { updateSkills, getSkillStates, clearSkillEntities } from './skills.js';
 import { updateLootDrops, clearLootDrops, rollLootDrop, getDmgMultiplier, getDefMultiplier, getEquippedSword } from './equipment.js';
 import { applyBiome, getBiome } from './biomes.js';
 import { updateDayNight, isNight, getTimeOfDay } from './daynight.js';
-import { initPostProcessing, getComposer, resizePostProcessing, setBloomIntensity, triggerScreenShake, getScreenShakeOffset, setLowHpEffect } from './postprocessing.js';
+import { initPostProcessing, getComposer, drawCampaignFrame, getCampaignRenderMode, resizePostProcessing, setBloomIntensity, triggerScreenShake, getScreenShakeOffset, setLowHpEffect } from './postprocessing.js';
 import { spawnDamageNumber, updateDamageNumbers, clearDamageNumbers } from './damage-numbers.js';
 import { updateProjectiles, clearProjectiles } from './projectiles.js';
 import { updateHazards, clearHazards } from './hazards.js';
@@ -46,7 +46,15 @@ import { spawnLoreItems, updateLoreItems, clearLoreItems, getFoundLoreCount } fr
 import { canSteal, attemptSteal, showStealResult } from './stealing.js';
 
 // Инициализация post-processing
-const composer = initPostProcessing(renderer, scene, camera);
+if (hdrRendering) initPostProcessing(renderer, scene, camera);
+function drawFrame() {
+  drawCampaignFrame(renderer, scene, camera);
+}
+function requestGamePointerLock() {
+  // WebKit may reject the promise when the tab lacks focus; the scene
+  // and keyboard controls must still start.
+  try { renderer.domElement.requestPointerLock?.()?.catch(() => {}); } catch {}
+}
 window.addEventListener('resize', () => resizePostProcessing(window.innerWidth, window.innerHeight));
 
 // Загрузка настроек
@@ -125,7 +133,7 @@ document.getElementById('btn-play').addEventListener('click', () => {
     else player[key] = value && typeof value === 'object' ? structuredClone(value) : value;
   }
   resetSession(0);
-  if (!touch.active) renderer.domElement.requestPointerLock();
+  if (!touch.active) requestGamePointerLock();
   blocker.style.display = 'none';
   gameStarted = true;
   document.body.dataset.gameState = "playing";
@@ -159,7 +167,7 @@ if (btnContinue) btnContinue.addEventListener('click', () => {
   bossState.currentBossIndex = Math.max(0, Math.min(5, Math.trunc(Number(save.bossIndex) || 0)));
   applyBiome(gameLocation - 1, worldRefs);
   startMusic(gameLocation - 1);
-  if (!touch.active) renderer.domElement.requestPointerLock();
+  if (!touch.active) requestGamePointerLock();
 });
 
 // Настройки
@@ -169,13 +177,13 @@ const invPanel = document.getElementById('inventory-panel');
 document.getElementById('btn-settings-close')?.addEventListener('click', () => {
   settingsPanel.style.display = 'none';
   settingsOpen = false;
-  if (!touch.active) renderer.domElement.requestPointerLock();
+  if (!touch.active) requestGamePointerLock();
 });
 
 document.getElementById('btn-inv-close')?.addEventListener('click', () => {
   invPanel.style.display = 'none';
   inventoryOpen = false;
-  if (!touch.active) renderer.domElement.requestPointerLock();
+  if (!touch.active) requestGamePointerLock();
 });
 
 document.getElementById('set-volume')?.addEventListener('input', e => {
@@ -207,12 +215,12 @@ document.getElementById('btn-respawn').addEventListener('click', () => {
   bossState.bossDefeated = false;
   setupArena();
   switchToExploreMusic();
-  if (!touch.active) renderer.domElement.requestPointerLock();
+  if (!touch.active) requestGamePointerLock();
 });
 
 renderer.domElement.addEventListener('click', () => {
   if (gameStarted && !pointer.locked && !touch.active) {
-    renderer.domElement.requestPointerLock();
+    requestGamePointerLock();
     if (lockInfo) lockInfo.style.display = 'none';
   }
 });
@@ -235,7 +243,7 @@ document.querySelectorAll('.upgr-btn').forEach(btn => {
     if (stat === 'stamina') { player.maxStamina += 15; player.stamina = Math.min(player.stamina + 15, player.maxStamina); }
     if (stat === 'speed') { player.speed += 0.5; }
     upgradePanel.style.display = 'none';
-    if (!touch.active) renderer.domElement.requestPointerLock();
+    if (!touch.active) requestGamePointerLock();
   });
 });
 
@@ -272,7 +280,7 @@ const artReview = createReviewBridge({
     frameFrozen = true;
     cancelAnimationFrame(scheduledFrame);
     renderer.info.reset();
-    getComposer().render();
+    drawFrame();
     renderer.getContext().finish();
     return renderer.domElement.toDataURL('image/png');
   },
@@ -287,7 +295,7 @@ const artReview = createReviewBridge({
     animation: playerMesh.userData.animationState, enemies: enemies.length, boss: bossState.bossActive,
     guardian: bossState.bossObj ? { x: bossState.bossObj.x, z: bossState.bossObj.z, hp: bossState.bossObj.hp,
       alive: bossState.bossObj.alive, defeated: bossState.bossDefeated } : null,
-    art: playerMesh.userData.artVersion, quality: getSetting('quality') }),
+    art: playerMesh.userData.artVersion, quality: getSetting('quality'), renderMode: getCampaignRenderMode() }),
   teleport: (x, z) => { player.pos.set(x, getTerrainHeight(x, z), z); player.vel.set(0, 0, 0); },
   refill: () => { player.hp = player.maxHp; player.stamina = player.maxStamina; },
   defeatPlayer: () => { player.hp = 0; player.alive = false; deathScreen.style.display = 'flex'; document.exitPointerLock(); },
@@ -314,7 +322,7 @@ function update() {
   if (frameFrozen) return;
   let dt = Math.min(clock.getDelta(), 0.05);
   renderer.info.reset();
-  if (artReview.tick(dt)) { getComposer().render(); scheduledFrame = requestAnimationFrame(update); return; }
+  if (artReview.tick(dt)) { drawFrame(); scheduledFrame = requestAnimationFrame(update); return; }
 
   if (keysJustPressed['KeyJ'] && gameStarted && player.alive) {
     if (interfaceState.journalOpen) closeJournal(); else showJournal(player, gameLocation, bossState);
@@ -325,11 +333,11 @@ function update() {
     } else if (settingsOpen) {
       settingsPanel.style.display = 'none';
       settingsOpen = false;
-      if (!touch.active) renderer.domElement.requestPointerLock();
+      if (!touch.active) requestGamePointerLock();
     } else if (inventoryOpen) {
       invPanel.style.display = 'none';
       inventoryOpen = false;
-      if (!touch.active) renderer.domElement.requestPointerLock();
+      if (!touch.active) requestGamePointerLock();
     } else {
       settingsPanel.style.display = 'flex';
       settingsOpen = true;
@@ -340,7 +348,7 @@ function update() {
     if (inventoryOpen) {
       invPanel.style.display = 'none';
       inventoryOpen = false;
-      if (!touch.active) renderer.domElement.requestPointerLock();
+      if (!touch.active) requestGamePointerLock();
     } else {
       invPanel.style.display = 'flex';
       inventoryOpen = true;
@@ -381,8 +389,7 @@ function update() {
       camera.position.set(-3.4, player.pos.y + 2.35, -5.7);
       camera.lookAt(1.05, player.pos.y + 1.2, 0);
     }
-    const pausedComposer = getComposer();
-    if (pausedComposer) pausedComposer.render(); else renderer.render(scene, camera);
+    drawFrame();
     for (const key in keysJustPressed) delete keysJustPressed[key];
     scheduledFrame = requestAnimationFrame(update);
     return;
@@ -742,7 +749,7 @@ function update() {
     document.getElementById('shop-panel').style.display = 'none';
     shopOpen = false;
     activeCaravan = null;
-    if (!touch.active) renderer.domElement.requestPointerLock();
+    if (!touch.active) requestGamePointerLock();
   }
 
   // Воровство — F рядом с НПС (не в диалоге)
@@ -959,9 +966,7 @@ function update() {
     equipDisp.textContent = sw ? sw.name : '';
   }
 
-  const comp = getComposer();
-  if (comp) comp.render();
-  else renderer.render(scene, camera);
+  drawFrame();
   for (const k in keysJustPressed) delete keysJustPressed[k];
   scheduledFrame = requestAnimationFrame(update);
 }
@@ -1003,7 +1008,7 @@ document.getElementById('btn-newgame-plus')?.addEventListener('click', () => {
   document.getElementById('victory-screen').style.display = 'none';
   gameStarted = true;
   document.body.dataset.gameState = "playing";
-  if (!touch.active) renderer.domElement.requestPointerLock();
+  if (!touch.active) requestGamePointerLock();
 });
 
 document.getElementById('btn-victory-menu')?.addEventListener('click', () => {
