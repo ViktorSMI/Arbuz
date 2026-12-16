@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111918"><title>Арбузило</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b1214;color:#f1e7d2;font-family:system-ui,sans-serif}body{touch-action:none}canvas{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none}button{font:inherit;color:inherit;cursor:pointer;touch-action:none}button:focus-visible{outline:2px solid #edce91;outline-offset:6px}[hidden]{display:none!important}
+#grade{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse farthest-side at 52% 43%,transparent 46%,#0c101481 145%);box-shadow:inset 0 0 85px #0a111648}
+#veil{position:fixed;inset:0;display:grid;align-content:center;justify-items:start;padding:8vw;background:linear-gradient(90deg,#0c1419dd 0%,#121c214f 56%,transparent 92%);text-shadow:0 2px 28px #0008}
+#veil.center{justify-items:center;text-align:center;background:radial-gradient(ellipse,#10182281,#0e151be5)}
+#veil h1{font:400 clamp(48px,8.8vw,132px)/.9 Georgia,'Times New Roman',serif;letter-spacing:-.065em;margin:0 0 26px;color:#f4e0b9;text-wrap:balance}
+#veil h1.small{font-size:clamp(38px,6.8vw,92px)}
+#veil button{padding:.9em 1.45em;border:1px solid #aa814c;background:#261d14c7;color:#ffe7bb;min-width:135px;letter-spacing:.07em;box-shadow:0 8px 34px #02050677}
+#veil button:hover{background:#624627}
+#hud{position:fixed;inset:0;pointer-events:none}
+#life{position:absolute;left:clamp(18px,4vw,58px);bottom:clamp(18px,5vh,51px);width:clamp(115px,21vw,316px);padding:0 0 0 9px;border-left:1px solid #e0b56f66;display:grid;gap:7px}
+.bar{height:5px;background:#101313bd;box-shadow:0 0 0 1px #ddc89738;overflow:hidden}
+.bar i{display:block;width:100%;height:100%;transform-origin:left center}
+#health{background:linear-gradient(90deg,#862f2c,#d07557)}#energy{background:linear-gradient(90deg,#858b40,#cec37b)}
+#enemy{position:absolute;top:clamp(19px,5vh,52px);left:50%;transform:translateX(-50%);width:min(440px,56vw);text-align:center;text-shadow:0 1px 12px #0d1112}
+#enemy span{font:400 clamp(15px,2.5vw,24px) Georgia,serif;letter-spacing:.12em;color:#f3deb2;display:block;margin-bottom:9px}
+#enemy .bar{height:3px}#bossbar{background:linear-gradient(90deg,#9d5940,#dda769)}
+#touch{display:none;position:fixed;inset:auto 17px 43px;pointer-events:none;justify-content:space-between;align-items:end}#touch button{pointer-events:auto;border:1px solid #ecd0a754;border-radius:12px;background:#11191499;color:#ead5a8;width:48px;height:48px;font-size:22px}
+.pad{display:grid;gap:3px;grid-template-columns:repeat(3,48px)}.pad button:first-child{grid-column:2}.pad button:nth-child(2){grid-column:1}.act{display:grid;gap:5px;grid-template-columns:repeat(2,48px)}
+@media (pointer:coarse){body.play #touch{display:flex}}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse,transparent 40%,#a21c1c9c 100%)}
+</style></head><body><div id="grade"></div><div id="flash"></div>
+<div id="hud" hidden><div id="life"><div class="bar" aria-label="Здоровье" role="meter"><i id="health"></i></div><div class="bar" aria-label="Выносливость" role="meter"><i id="energy"></i></div></div><div id="enemy" hidden><span>Хранитель плотины</span><div class="bar" aria-label="Здоровье стража" role="meter"><i id="bossbar"></i></div></div></div>
+<div id="touch"><div class="pad"><button data-key="KeyW" aria-label="Вперёд">↑</button><button data-key="KeyA" aria-label="Влево">←</button><button data-key="KeyS" aria-label="Назад">↓</button><button data-key="KeyD" aria-label="Вправо">→</button></div><div class="act"><button data-key="KeyJ" aria-label="Атака">⚔</button><button data-key="KeyK" aria-label="Защита">◈</button><button data-key="ShiftLeft" aria-label="Перекат">↝</button></div></div>
+<div id="veil"><h1 id="title">Арбузило</h1><button id="play" type="button">Играть</button></div>
+<script>/*__SCRIPT__*/</script></body></html>

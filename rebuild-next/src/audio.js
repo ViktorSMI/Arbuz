@@ -1,0 +1,43 @@
+const V=(x,a,b)=>Math.max(a,Math.min(b,x));
+export function makeSound(){
+  let ac,bus,noise,air,begun=false;
+  function ready(){
+    if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+      ac=new C();bus=ac.createGain();bus.gain.value=.32;bus.connect(ac.destination);
+      const count=ac.sampleRate*2;noise=ac.createBuffer(1,count,ac.sampleRate);
+      const w=noise.getChannelData(0);let a=0;for(let i=0;i<count;i++){a=.54*a+(.5-Math.random())*.61;w[i]=a;}
+    }
+    if(ac.state==='suspended')ac.resume().catch(()=>{});
+    if(!begun){begun=true;air=ac.createBufferSource();air.buffer=noise;air.loop=true;
+      const filter=ac.createBiquadFilter();filter.type='bandpass';filter.frequency.value=680;filter.Q.value=.85;
+      const gain=ac.createGain();gain.gain.value=.105;air.connect(filter);filter.connect(gain);gain.connect(bus);air.start();
+      tone(49,48,.045,2.4,'sine');
+    }
+  }
+  function tone(hz,to,volume,sec,type='triangle',delay=0){
+    if(!ac)return;const when=ac.currentTime+delay;
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(hz,when);o.frequency.exponentialRampToValueAtTime(Math.max(20,to),when+sec);
+    g.gain.setValueAtTime(.0001,when);g.gain.exponentialRampToValueAtTime(V(volume,.0001,1),when+Math.min(.05,sec*.24));g.gain.exponentialRampToValueAtTime(.0001,when+sec);
+    o.connect(g);g.connect(bus);o.start(when);o.stop(when+sec+.015);
+  }
+  function hiss(a,b,volume,sec,delay=0){
+    if(!ac)return;const when=ac.currentTime+delay,source=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
+    source.buffer=noise;f.type='bandpass';f.Q.value=.66;f.frequency.setValueAtTime(a,when);f.frequency.exponentialRampToValueAtTime(b,when+sec);
+    g.gain.setValueAtTime(.0001,when);g.gain.exponentialRampToValueAtTime(volume,when+Math.min(.03,sec*.2));g.gain.exponentialRampToValueAtTime(.0001,when+sec);
+    source.connect(f);f.connect(g);g.connect(bus);source.start(when,Math.random());source.stop(when+sec);
+  }
+  function event(id){
+    if(id==='swing')hiss(580,2500,.44,.19);
+    else if(id==='hero-hit'){tone(168,83,.55,.20);hiss(1300,450,.65,.16);tone(610,377,.14,.24);}
+    else if(id==='parry'){tone(542,520,.33,.28,'sine');tone(1360,1100,.28,.36,'sine');hiss(2400,4160,.39,.075);}
+    else if(id==='block'){tone(205,100,.35,.19);hiss(1100,420,.38,.18);}
+    else if(id==='roll'){hiss(440,168,.64,.38);tone(135,57,.23,.28);}
+    else if(id==='windup'){tone(64,87,.50,.51,'triangle');hiss(225,670,.26,.65);}
+    else if(id==='boss-swing'){hiss(138,1420,.60,.28);tone(98,32,.50,.26);}
+    else if(id==='hurt'||id==='defeat'){tone(100,37,.54,.45,'triangle');hiss(600,220,.47,.33);}
+    else if(id==='victory'){tone(110,55,.48,.9,'sine');hiss(840,102,.44,.66);[146.83,220,293.66].forEach((h,i)=>tone(h,h,.12,1.35,'sine',.38+i*.17));}
+    else if(id==='ending'){[196,293.66,392,493.88].forEach((h,i)=>tone(h,h,.17,1.7,'sine',i*.22));}
+    else if(id==='step')hiss(390+Math.random()*150,130,.22,.11);
+  }
+  return {ready,event};
+}

@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import {chromium,webkit} from 'playwright-core';
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+import {mkdir,writeFile} from 'node:fs/promises';
+
+const engine=process.env.ENGINE||'chromium';
+const isWK=engine==='webkit';
+const opts=isWK?{}:{executablePath:process.env.CHROMIUM_BIN,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']};
+const browser=await (isWK?webkit:chromium).launch(opts);
+const captures=process.env.CAPTURE_DIR;
+if(captures)await mkdir(captures,{recursive:true});
+const ctx=await browser.newContext({viewport:{width:Number(process.env.WIDTH||720),height:Number(process.env.HEIGHT||460)},deviceScaleFactor:Number(process.env.SCALE||.74),...(!isWK?{offline:true}:{}),...(process.env.VIDEO_DIR?{recordVideo:{dir:process.env.VIDEO_DIR,size:{width:960,height:600}}}:{})});
+const page=await ctx.newPage(),trace=[],errors=[],network=[],held=new Set();
+page.on('pageerror',e=>errors.push(e.message));page.on('console',e=>{if(e.type()==='error'||/GL_INVALID_FRAMEBUFFER_OPERATION/.test(e.text()))errors.push(e.text());});
+page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+const read=()=>page.evaluate(()=>window.__arbuz());
+const wait=(f,a,timeout=90000)=>page.waitForFunction(f,a,{polling:75,timeout});
+const mode=m=>wait(e=>window.__arbuz?.().mode===e,m);
+const stamp=(event,s)=>{trace.push({event,...s});console.log(JSON.stringify(trace.at(-1)));};
+const keys=async(next)=>{
+  for(const k of [...held])if(!next.has(k)){await page.keyboard.up(k);held.delete(k);}
+  for(const k of next)if(!held.has(k)){await page.keyboard.down(k);held.add(k);}
+};
+const steer=(dx,dz)=>Math.abs(dx)>Math.abs(dz)?(dx>0?'a':'d'):(dz>0?'w':'s');
+async function pixels(label){
+  const png=await page.locator('canvas').screenshot({timeout:90000});
+  if(captures)await writeFile(resolve(captures,label+'.png'),png);
+  const stats=await page.evaluate(async data=>{
+    const im=new Image();im.src=data;await im.decode();
+    const canvas=document.createElement('canvas');canvas.width=64;canvas.height=46;const ctx=canvas.getContext('2d');
+    ctx.drawImage(im,0,0,64,46);const b=ctx.getImageData(0,0,64,46).data;
+    let x=0,x2=0,dark=0;const colors=new Set();
+    for(let i=0;i<b.length;i+=4){const r=b[i],g=b[i+1],k=b[i+2],y=(r+g+k)/3;x+=y;x2+=y*y;if(y<9)dark++;colors.add(((r>>4)<<8)|((g>>4)<<4)|(k>>4));}
+    const n=b.length/4;return {dark,colors:colors.size,variance:x2/n-(x/n)**2};
+  },'data:image/png;base64,'+png.toString('base64'));
+  assert(stats.colors>24&&stats.variance>90&&stats.dark<1400,JSON.stringify({label,stats}));
+  return stats;
+}
+try{
+  const url=pathToFileURL(resolve(process.argv[2]||'index.html'));url.hash='review';
+  await page.goto(url.href,{timeout:95000});
+  await mode('title');await wait(()=>window.__arbuz().frame>4);
+  const title=await pixels('01-title');
+  stamp('title',{title});
+  await page.locator('#play').click();await mode('approach');
+  const approach=await pixels('02-approach');
+  stamp('approach',{approach});
+  if(process.env.PREVIEW_ONLY==='1'){
+    await page.keyboard.down('w');
+    await wait(()=>window.__arbuz().player.z>5);
+    await page.keyboard.up('w');await pixels('03-play');
+    assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
+  } else {
+    let roll1=false,roll2=false,waitEvade=false,sawFight=false,sawWon=false,best=Infinity;
+    const stop=Date.now()+210000;
+    while(Date.now()<stop){
+      const s=await read(),p=s.player,b=s.boss,k=new Set();let roll=false;
+      if(s.mode==='ending'){assert(sawFight&&sawWon&&s.gateOpen&&b.hp===0&&s.rolls>=2&&s.attacks>0&&s.evades>0&&p.z>=35.84);break;}
+      assert.notEqual(s.mode,'death',JSON.stringify(s));
+      if(s.mode==='approach'){k.add('w');if(!roll1){roll1=true;roll=true;}}
+      if(s.mode==='fight'){
+        if(!sawFight){stamp('arena',s);sawFight=true;}
+        const dx=b.x-p.x,dz=b.z-p.z,dist=Math.hypot(dx,dz),pattern=b.pattern?.id??b.pattern,rem=({rush:.78,sweep:.92,slam:1.12}[pattern]??.78)-b.age;
+        if(b.hp<best){best=b.hp;stamp('boss-health',s);}
+        if(waitEvade){if(b.phase==='recover'||b.phase==='idle') waitEvade=false;}
+        else if(!roll2){
+          if(dist>2.2&&b.phase!=='strike')k.add(steer(dx,dz));
+          if((b.phase==='windup'&&rem<=.14)||b.phase==='strike'){k.clear();roll2=true;waitEvade=true;roll=true;}
+        }else if(b.phase==='strike'||(b.phase==='windup'&&rem<=.05))k.add('k');
+        else if(['recover','stagger','idle'].includes(b.phase)){
+          if(dist>2.2)k.add(steer(dx,dz));else if(p.stamina>=40)k.add('j');
+        }
+      }
+      if(s.mode==='won'){
+        if(!sawWon){stamp('victory',s);sawWon=true;}
+        k.add(Math.abs(p.x)>.8?(p.x>0?'d':'a'):'w');
+      }
+      await keys(k);
+      if(roll)await page.keyboard.press('Shift');
+      await new Promise(r=>setTimeout(r,42));
+    }
+    await keys(new Set());
+    const final=await read();assert.equal(final.mode,'ending',JSON.stringify(final));
+    await pixels('04-ending');assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
+    stamp('finished',{...final,network,errors});
+  }
+}finally{
+  await keys(new Set()).catch(()=>{});
+  if(captures)await writeFile(resolve(captures,'trace.json'),JSON.stringify({engine,trace,network,errors},null,2));
+  await ctx.close();
+  await browser.close();
+}
