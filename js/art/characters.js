@@ -4,6 +4,7 @@ import { material, glow } from './materials.js';
 import { organicGeometry, seedGeometry, sculpt } from './sculpt.js';
 import { ART_VERSION } from './palette.js';
 import { cloneModelNode, modelAssetReady } from './model-assets.js';
+import { tailorHero } from './hero-costume.js';
 
 const twoSided = { side: THREE.DoubleSide };
 const unique = base => { const mat=base.clone(); mat.userData.sharedArtMaterial=false; return mat; };
@@ -109,6 +110,7 @@ function createHeroAsset() {
   sword.rotation.x=2.05; root.userData.sword=sword;
   root.userData.armL=root.userData.joints.armL; root.userData.armR=root.userData.joints.armR;
   root.userData.legL=root.userData.joints.legL; root.userData.legR=root.userData.joints.legR;
+  tailorHero(root);
   return root;
 }
 

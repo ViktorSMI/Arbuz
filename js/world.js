@@ -11,6 +11,7 @@ import { createTree, createGroundcover, foliageShader } from './art/botany.js';
 import { createSkyMaterial, setGroundPalette } from './art/landscape.js';
 import { cloneModelScene, modelAssetReady, tintModel } from './art/model-assets.js';
 import { createModelDetailField } from './art/model-details.js';
+import { makeCampaignWater } from './art/water.js';
 
 export const obstacles=[];
 export const grassMat=material('leaf','#ece5c6',{side:THREE.DoubleSide});
@@ -222,9 +223,9 @@ function buildMotes(rng,index) {
 export const skyMat=createSkyMaterial(timeUniform);
 const sky=new THREE.Mesh(new THREE.SphereGeometry(270,24,16),skyMat); sky.name='orchard-sky'; sky.frustumCulled=false; scene.add(sky);
 export const sunMesh=new THREE.Mesh(new THREE.SphereGeometry(2.3,12,8),new THREE.MeshBasicMaterial({color:'#ffedbf'})); sunMesh.visible=false; scene.add(sunMesh);
-export const waterMat=material('iron','#70938f',{transparent:true,opacity:.82,metalness:.25,roughness:.48,normalScale:new THREE.Vector2(.13,.13)}).clone();
-waterMat.map=null;
-const water=new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE*2,WORLD_SIZE*2),waterMat);water.rotation.x=-Math.PI/2;water.position.y=WATER_LEVEL;scene.add(water);
+const water=makeCampaignWater(WORLD_SIZE,WATER_LEVEL);
+export const waterMat=water.material;
+scene.add(water.mesh);
 
 export function updateWorld(dt,focus,index=0,timeOfDay=.25) {
   timeUniform.value+=Math.max(0,Math.min(dt,.05));
@@ -232,7 +233,7 @@ export function updateWorld(dt,focus,index=0,timeOfDay=.25) {
   if(current!==index || currentQuality!==quality){currentQuality=quality;buildWorld(index);}
   sky.position.copy(focus);
   const night=Math.max(0,-Math.sin(timeOfDay*Math.PI*2));
-  renderer.toneMappingExposure=1.06;
+  renderer.toneMappingExposure=.97;
   skyMat.uniforms.uSun.value.copy(sunLight.position).normalize();
   skyMat.uniforms.uNight.value=night;
   sunMesh.visible=false;
@@ -240,8 +241,9 @@ export function updateWorld(dt,focus,index=0,timeOfDay=.25) {
   sunLight.intensity*=1.45;
   sunLight.position.add(focus); sunLight.target.position.copy(focus); sunLight.target.updateMatrixWorld();
   scene.fog.density=.0065+night*.004;
+  water.update(timeUniform.value,sunLight,focus,quality,getTerrainHeight);
   if(lightMotes){lightMotes.position.set(focus.x,getTerrainHeight(focus.x,focus.z),focus.z);lightMotes.rotation.y=timeUniform.value*.025;}
   for(let i=0;i<lanterns.length;i++)lanterns[i].intensity=1.8+Math.sin(timeUniform.value*4+i)*.2;
   if(grass && Math.hypot(focus.x-BOSS_ARENA_POS.x,focus.z-BOSS_ARENA_POS.z)<BOSS_ARENA_R) grass.visible=quality!=='low'; else if(grass)grass.visible=true;
 }
-export function worldStats(){return {biome:current,obstacles:obstacles.length,grass:grass?.count||0,modelDetails:modelDetails?.userData.instanceCount||0,groups:worldRoot.children.length};}
+export function worldStats(){return {reflectionPasses:water.passes(),biome:current,obstacles:obstacles.length,grass:grass?.count||0,modelDetails:modelDetails?.userData.instanceCount||0,groups:worldRoot.children.length};}

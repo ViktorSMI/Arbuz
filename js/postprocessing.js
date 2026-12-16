@@ -62,7 +62,7 @@ const VignetteShader = {
 };
 
 // --- Low HP effect ---
-let baseBloomStrength = 0.3;
+let baseBloomStrength = 0.18;
 
 export function setLowHpEffect(hpPercent) {
   if (!bloomPass || !vignettePass) return;
@@ -88,7 +88,7 @@ function initPostProcessing(renderer, scene, camera) {
     renderer.domElement.clientWidth,
     renderer.domElement.clientHeight
   );
-  bloomPass = new UnrealBloomPass(resolution, 0.3, 0.4, 0.85);
+  bloomPass = new UnrealBloomPass(resolution, 0.18, 0.3, 1.18);
   composer.addPass(bloomPass);
 
   vignettePass = new ShaderPass(VignetteShader);

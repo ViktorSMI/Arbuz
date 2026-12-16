@@ -8,7 +8,7 @@ const context=await browser.newContext({viewport:{width:Number(process.env.WIDTH
 const page=await context.newPage(),requests=[],errors=[];
 page.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())});
 page.on('pageerror',e=>errors.push(e.message));
-const url=pathToFileURL(resolve(process.argv[2]??'../index.html'));url.search='test';
+const url=pathToFileURL(resolve(process.argv[2]??'index.html'));url.search='test';
 await page.goto(url.href);
 const read=()=>page.evaluate(()=>window.arbuzState());
 const wait=(predicate,arg)=>page.waitForFunction(predicate,arg,{polling:70,timeout:85000});

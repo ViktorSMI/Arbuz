@@ -2575,10 +2575,10 @@
     }
   }
   function WebGLShader(gl, type, string) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, string);
-    gl.compileShader(shader);
-    return shader;
+    const shader2 = gl.createShader(type);
+    gl.shaderSource(shader2, string);
+    gl.compileShader(shader2);
+    return shader2;
   }
   function handleSource(string, errorLine) {
     const lines = string.split("\n");
@@ -2604,14 +2604,14 @@
         return [encodingMatrix, "LinearTransferOETF"];
     }
   }
-  function getShaderErrors(gl, shader, type) {
-    const status = gl.getShaderParameter(shader, gl.COMPILE_STATUS);
-    const errors = gl.getShaderInfoLog(shader).trim();
+  function getShaderErrors(gl, shader2, type) {
+    const status = gl.getShaderParameter(shader2, gl.COMPILE_STATUS);
+    const errors = gl.getShaderInfoLog(shader2).trim();
     if (status && errors === "") return "";
     const errorMatches = /ERROR: 0:(\d+)/.exec(errors);
     if (errorMatches) {
       const errorLine = parseInt(errorMatches[1]);
-      return type.toUpperCase() + "\n\n" + errors + "\n\n" + handleSource(gl.getShaderSource(shader), errorLine);
+      return type.toUpperCase() + "\n\n" + errors + "\n\n" + handleSource(gl.getShaderSource(shader2), errorLine);
     } else {
       return errors;
     }
@@ -3250,9 +3250,9 @@
       let vertexShader, fragmentShader;
       let customVertexShaderID, customFragmentShaderID;
       if (shaderID) {
-        const shader = ShaderLib[shaderID];
-        vertexShader = shader.vertexShader;
-        fragmentShader = shader.fragmentShader;
+        const shader2 = ShaderLib[shaderID];
+        vertexShader = shader2.vertexShader;
+        fragmentShader = shader2.fragmentShader;
       } else {
         vertexShader = material2.vertexShader;
         fragmentShader = material2.fragmentShader;
@@ -3613,8 +3613,8 @@
       const shaderID = shaderIDs[material2.type];
       let uniforms;
       if (shaderID) {
-        const shader = ShaderLib[shaderID];
-        uniforms = UniformsUtils.clone(shader.uniforms);
+        const shader2 = ShaderLib[shaderID];
+        uniforms = UniformsUtils.clone(shader2.uniforms);
       } else {
         uniforms = material2.uniforms;
       }
@@ -15008,7 +15008,7 @@
           this.texture.generateMipmaps = texture.generateMipmaps;
           this.texture.minFilter = texture.minFilter;
           this.texture.magFilter = texture.magFilter;
-          const shader = {
+          const shader2 = {
             uniforms: {
               tEquirect: { value: null }
             },
@@ -15059,9 +15059,9 @@
           const geometry = new BoxGeometry(5, 5, 5);
           const material2 = new ShaderMaterial({
             name: "CubemapFromEquirect",
-            uniforms: cloneUniforms(shader.uniforms),
-            vertexShader: shader.vertexShader,
-            fragmentShader: shader.fragmentShader,
+            uniforms: cloneUniforms(shader2.uniforms),
+            vertexShader: shader2.vertexShader,
+            fragmentShader: shader2.fragmentShader,
             side: BackSide,
             blending: NoBlending
           });
@@ -28992,6 +28992,144 @@ void main() {
     }
   });
 
+  // js/art/hero-costume.js
+  function ensureUV(mesh2, xAxis = "x", yAxis = "y") {
+    const geo2 = mesh2.geometry;
+    if (geo2.hasAttribute("uv") && geo2.hasAttribute("normal")) return;
+    if (geo2.userData.sharedModelAsset) {
+      mesh2.geometry = geo2.clone();
+      mesh2.geometry.userData = { ...mesh2.geometry.userData, sharedModelAsset: false };
+    }
+    const g = mesh2.geometry;
+    if (!g.hasAttribute("normal")) g.computeVertexNormals();
+    if (g.hasAttribute("uv")) return;
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox, pos = g.attributes.position, uv = [];
+    for (let i = 0; i < pos.count; i++) {
+      const sample = (axis) => axis === "x" ? pos.getX(i) : axis === "z" ? pos.getZ(i) : pos.getY(i);
+      uv.push((sample(xAxis) - min[xAxis]) / Math.max(0.01, max[xAxis] - min[xAxis]), (sample(yAxis) - min[yAxis]) / Math.max(0.01, max[yAxis] - min[yAxis]));
+    }
+    g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  }
+  function putMaterial(node, mat2, x = "x", y = "y") {
+    if (!node?.isMesh) return;
+    ensureUV(node, x, y);
+    if (node.material !== mat2) {
+      if (!node.material.userData.sharedArtMaterial) node.material.dispose();
+      node.material = mat2;
+    }
+  }
+  function facePlate(parent) {
+    const rows = [[-0.33, 0.86, 0.041], [-0.25, 1.06, 0.053], [-0.04, 1.15, 0.051], [0.11, 1.09, 0.046], [0.18, 0.94, 0.037]];
+    const vertices = [], uv = [], idx = [], sides = 34;
+    for (let i = 0; i < rows.length; i++) for (let j = 0; j <= sides; j++) {
+      const [y, reach, offset] = rows[i], u = j / sides, theta = (u - 0.5) * reach * 2;
+      const radius = Math.sqrt(1 - (y / 0.76) ** 2);
+      vertices.push(Math.sin(theta) * (0.77 * radius + offset), y - 0.028 * Math.sin(theta * 3), Math.cos(theta) * (0.625 * radius + offset));
+      uv.push(u, i / (rows.length - 1));
+      if (i + 1 < rows.length && j < sides) {
+        const a = i * (sides + 1) + j, b = a + sides + 1;
+        idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+    g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    sculpt(parent, g, fabric());
+    const edge = [[-0.63, 0.1, 0.414], [-0.44, 0.145, 0.57], [-0.22, 0.18, 0.645], [0.015, 0.167, 0.669], [0.25, 0.134, 0.646], [0.48, 0.082, 0.566], [0.66, 0.02, 0.402]];
+    tube(parent, material("cloth", "#8d5f56", { roughness: 0.92 }), edge, 0.024, 12);
+    for (const sign2 of [-1, 1]) {
+      const dark = material("iron", "#303429", { metalness: 0.16 });
+      const backing = sculpt(parent, new SphereGeometry(1, 16, 8), dark, [sign2 * 0.223, 0.257, 0.594], [0.138, 0.054, 0.045]);
+      backing.rotation.y = sign2 * 0.25;
+      backing.rotation.z = sign2 * 0.15;
+      const eyeMat = new MeshStandardMaterial({ color: "#ecd293", emissive: "#8e571e", emissiveIntensity: 0.25, roughness: 0.67 });
+      const eye = sculpt(parent, new SphereGeometry(1, 14, 8), eyeMat, [sign2 * 0.221, 0.257, 0.622], [0.089, 0.021, 0.027]);
+      eye.rotation.y = sign2 * 0.25;
+      eye.rotation.z = sign2 * 0.15;
+      eye.userData.openScale = eye.scale.y;
+      eye.castShadow = false;
+      parent.userData.rigRoot.userData.eyes.push(eye);
+      tube(parent, helmet(), [[sign2 * 0.087, 0.304, 0.645], [sign2 * 0.225, 0.322, 0.604], [sign2 * 0.352, 0.301, 0.542]], 0.028, 7);
+    }
+  }
+  function tailorHero(root) {
+    const joints = root.userData.joints, hip = joints.hip, body = root.userData.body;
+    body.geometry = organicGeometry({ lobes: 10, depth: 0.016, taper: -0.035, bend: 0.022, rings: 32, sides: 56 });
+    body.geometry.scale(0.77, 0.76, 0.625);
+    const rind = material("rind", "#ededd4", { roughness: 0.77, normalScale: new Vector2(0.25, 0.25) }).clone();
+    rind.userData = { ...rind.userData, sharedArtMaterial: false };
+    putMaterial(body, rind);
+    hip.getObjectByName("face_mask").visible = false;
+    for (const e of root.userData.eyes) e.visible = false;
+    root.userData.eyes = [];
+    facePlate(hip);
+    const strap = [[-0.7, -0.22, 0.304], [-0.5, -0.29, 0.494], [-0.26, -0.307, 0.58], [0.08, -0.34, 0.585], [0.37, -0.39, 0.466], [0.59, -0.42, 0.319]];
+    tube(hip, leather(), strap, 0.048, 9);
+    const buckle = sculpt(hip, seedGeometry(0.15, 0.05, 0.012, 0.016), brass(), [0.043, -0.399, 0.616]);
+    buckle.rotation.z = 1.4;
+    for (const [s, side] of [[-1, "L"], [1, "R"]]) {
+      const arm = joints["arm" + side], elbow = joints["elbow" + side];
+      const shoulder = arm.getObjectByName("shoulder_plate");
+      putMaterial(shoulder, helmet());
+      if (side === "L") {
+        shoulder.scale.set(1.18, 1.08, 1.1);
+        for (let i = 0; i < 2; i++) {
+          const lame = sculpt(arm, seedGeometry(0.23 - i * 0.035, 0.103 - i * 0.014, 0.048, 0.021), helmet(), [-0.044, -0.223 - i * 0.086, 0.084 + i * 0.03]);
+          lame.rotation.z = 0.6;
+          lame.rotation.x = -0.19;
+        }
+      } else shoulder.scale.set(0.7, 0.79, 0.82);
+      putMaterial(arm.getObjectByName("upper_arm"), leather());
+      putMaterial(elbow.getObjectByName("forearm"), leather());
+      putMaterial(joints["wrist" + side].getObjectByName("hand"), leather());
+      joints["wrist" + side].getObjectByName("hand").scale.set(1.27, 1.18, 1.18);
+      putMaterial(joints["leg" + side].getObjectByName("thigh"), leather());
+      putMaterial(joints["knee" + side].getObjectByName("shin"), leather());
+      putMaterial(joints["ankle" + side].getObjectByName("foot"), leather(), "x", "z");
+      const boot2 = joints["ankle" + side].getObjectByName("foot");
+      boot2.scale.set(1.13, 1.14, 0.89);
+    }
+    putMaterial(joints.elbowL.getObjectByName("shield"), material("chitin", "#a0b284", { roughness: 0.64, metalness: 0.23 }), "x", "z");
+    putMaterial(root.userData.sword.getObjectByName("sword_blade"), material("iron", "#e7ece4", { roughness: 0.43, metalness: 0.82 }));
+    putMaterial(root.userData.sword.getObjectByName("sword_guard"), brass(), "x", "z");
+    putMaterial(joints.stem.children.find((o) => o.name === "stem"), leather());
+    const sprouts = joints.stem.children.filter((o) => o.name === "sprout");
+    for (const [i, sprout] of sprouts.entries()) {
+      putMaterial(sprout, material("leaf", "#b2bb71", { side: DoubleSide, roughness: 0.82 }), "x", "y");
+      sprout.scale.setScalar(i === 0 ? 0.71 : 0.3);
+      sprout.rotation.z += i === 0 ? 0.44 : -0.28;
+    }
+    const cape = root.userData.cloth[0];
+    putMaterial(cape, fabric());
+    const p = cape.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), t = MathUtils.clamp(-y / 1.25, 0, 1);
+      const hem = t * t * t * t * (0.06 * Math.sin(x * 13) + 0.082 * (x + 0.68));
+      p.setXYZ(i, x * (0.79 + 0.24 * t), y, p.getZ(i) - 0.084 * t * t - hem * 0.46);
+    }
+    p.needsUpdate = true;
+    cape.geometry.computeVertexNormals();
+    cape.geometry.computeBoundingSphere();
+    cape.userData.clothRest.set(p.array);
+    root.userData.costume = "seed-warden";
+  }
+  var fabric, leather, brass, helmet;
+  var init_hero_costume = __esm({
+    "js/art/hero-costume.js"() {
+      init_three_module();
+      init_materials();
+      init_sculpt();
+      init_geometry();
+      fabric = () => material("cloth", "#bc8a83", { side: DoubleSide, roughness: 0.94, normalScale: new Vector2(0.22, 0.22) });
+      leather = () => material("bark", "#987c68", { roughness: 0.82, normalScale: new Vector2(0.23, 0.23) });
+      brass = () => material("gold", "#e5bb7c", { roughness: 0.58, metalness: 0.72 });
+      helmet = () => material("iron", "#879481", { roughness: 0.67, metalness: 0.6 });
+    }
+  });
+
   // js/art/characters.js
   function eyes(parent, y, z, x = 0.24, size = 0.075, tint = "#e5c77b") {
     var _a;
@@ -29121,6 +29259,7 @@ void main() {
     root.userData.armR = root.userData.joints.armR;
     root.userData.legL = root.userData.joints.legL;
     root.userData.legR = root.userData.joints.legR;
+    tailorHero(root);
     return root;
   }
   function createHero() {
@@ -29339,9 +29478,9 @@ void main() {
     return root;
   }
   function humanoid(kind, boss = false) {
-    const root = rootRig(kind), iron = material("iron"), fabric = material("cloth", kind === "chef" ? "#e6d7b8" : "#96a5a0");
+    const root = rootRig(kind), iron = material("iron"), fabric2 = material("cloth", kind === "chef" ? "#e6d7b8" : "#96a5a0");
     const hip = joint(root, root, "hip", [0, 1.18, 0]);
-    const body = modelAssetReady("enemy_humanoid") ? assetNode(hip, "enemy_humanoid", "torso", unique(fabric)) : part(hip, unique(fabric), [0, 0, 0], [0.35, 0.48, 0.24]);
+    const body = modelAssetReady("enemy_humanoid") ? assetNode(hip, "enemy_humanoid", "torso", unique(fabric2)) : part(hip, unique(fabric2), [0, 0, 0], [0.35, 0.48, 0.24]);
     root.userData.body = body;
     if (body) body.userData.modelAssetArchetype = "enemy_humanoid.glb";
     const head = joint(root, hip, "head", [0, 0.64, 0]);
@@ -29358,12 +29497,12 @@ void main() {
     }
     for (const [s, side] of [[-1, "L"], [1, "R"]]) {
       const arm = joint(root, hip, `arm${side}`, [s * 0.36, 0.3, 0]);
-      link(arm, fabric, [0, 0, 0], [0, -0.36, 0], 0.115, 0.08);
+      link(arm, fabric2, [0, 0, 0], [0, -0.36, 0], 0.115, 0.08);
       const elbow = joint(root, arm, `elbow${side}`, [0, -0.36, 0]);
-      link(elbow, fabric, [0, 0, 0], [0, -0.3, 0], 0.09, 0.07);
+      link(elbow, fabric2, [0, 0, 0], [0, -0.3, 0], 0.09, 0.07);
       part(elbow, material("bone", "#c7c1aa"), [0, -0.32, 0], [0.085, 0.105, 0.07]);
       const leg = joint(root, hip, `leg${side}`, [s * 0.18, -0.38, 0]);
-      link(leg, fabric, [0, 0, 0], [0, -0.34, 0], 0.13, 0.095);
+      link(leg, fabric2, [0, 0, 0], [0, -0.34, 0], 0.13, 0.095);
       const knee = joint(root, leg, `knee${side}`, [0, -0.34, 0]);
       link(knee, iron, [0, 0, 0], [0, -0.3, 0.025], 0.1, 0.08);
       part(knee, iron, [0, -0.34, 0.1], [0.13, 0.095, 0.22]);
@@ -29437,6 +29576,7 @@ void main() {
       init_sculpt();
       init_palette();
       init_model_assets();
+      init_hero_costume();
       twoSided = { side: DoubleSide };
       unique = (base) => {
         const mat2 = base.clone();
@@ -30461,19 +30601,19 @@ void main() {
     soilUniforms.uVegetation.value = index === 1 || index === 4 ? 0.23 : index === 5 ? 0.12 : 1;
   }
   function terrainShader(mat2) {
-    mat2.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, soilUniforms);
-      shader.vertexShader = "varying vec3 vGroundPosition; varying vec3 vGroundNormal; varying float vGroundSlope;\n" + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+    mat2.onBeforeCompile = (shader2) => {
+      Object.assign(shader2.uniforms, soilUniforms);
+      shader2.vertexShader = "varying vec3 vGroundPosition; varying vec3 vGroundNormal; varying float vGroundSlope;\n" + shader2.vertexShader;
+      shader2.vertexShader = shader2.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
       vGroundPosition=(modelMatrix*vec4(position,1.0)).xyz;
       vGroundNormal=normalize(mat3(modelMatrix)*normal);
       vGroundSlope=1.0-clamp(vGroundNormal.y,0.0,1.0);
     `);
-      shader.fragmentShader = `varying vec3 vGroundPosition; varying vec3 vGroundNormal; varying float vGroundSlope;
+      shader2.fragmentShader = `varying vec3 vGroundPosition; varying vec3 vGroundNormal; varying float vGroundSlope;
       uniform vec3 uSoil,uMoss,uStone; uniform float uVegetation;
 ${glslNoise}
-` + shader.fragmentShader;
-      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
+` + shader2.fragmentShader;
+      shader2.fragmentShader = shader2.fragmentShader.replace("#include <map_fragment>", `
       float patches=orchardFbm(vGroundPosition.xz*.12);
       float road=abs(vGroundPosition.x-(vGroundPosition.z*.88+sin(vGroundPosition.z*.022)*10.0))/1.33;
       float verge=smoothstep(1.3,3.7+patches,road);
@@ -30812,10 +30952,10 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
   function foliageShader(mat2, time, strength = 1) {
     mat2.side = DoubleSide;
     mat2.vertexColors = true;
-    mat2.onBeforeCompile = (shader) => {
-      shader.uniforms.uFoliageTime = time;
-      shader.vertexShader = "uniform float uFoliageTime;\n" + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+    mat2.onBeforeCompile = (shader2) => {
+      shader2.uniforms.uFoliageTime = time;
+      shader2.vertexShader = "uniform float uFoliageTime;\n" + shader2.vertexShader;
+      shader2.vertexShader = shader2.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
       vec3 foliageOrigin = (modelMatrix * vec4(position, 1.0)).xyz;
       #ifdef USE_INSTANCING
         foliageOrigin = (modelMatrix * instanceMatrix * vec4(position,1.0)).xyz;
@@ -30825,7 +30965,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       transformed.x += gust * ${(0.08 * strength).toFixed(3)} * uv.y * uv.y;
       transformed.z += cos(uFoliageTime+phase) * ${(0.04 * strength).toFixed(3)} * uv.y;
     `);
-      shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+      shader2.fragmentShader = shader2.fragmentShader.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
       #if NUM_DIR_LIGHTS > 0
         float throughLeaf=pow(max(0.0,-dot(normal,directionalLights[0].direction)),2.0);
         reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * throughLeaf * .14;
@@ -31020,6 +31160,323 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       init_model_assets();
       init_materials();
       init_palette();
+    }
+  });
+
+  // node_modules/three/examples/jsm/objects/Reflector.js
+  var Reflector;
+  var init_Reflector = __esm({
+    "node_modules/three/examples/jsm/objects/Reflector.js"() {
+      init_three_module();
+      Reflector = class _Reflector extends Mesh {
+        constructor(geometry, options = {}) {
+          super(geometry);
+          this.isReflector = true;
+          this.type = "Reflector";
+          this.camera = new PerspectiveCamera();
+          const scope = this;
+          const color = options.color !== void 0 ? new Color(options.color) : new Color(8355711);
+          const textureWidth = options.textureWidth || 512;
+          const textureHeight = options.textureHeight || 512;
+          const clipBias = options.clipBias || 0;
+          const shader2 = options.shader || _Reflector.ReflectorShader;
+          const multisample = options.multisample !== void 0 ? options.multisample : 4;
+          const reflectorPlane = new Plane();
+          const normal = new Vector3();
+          const reflectorWorldPosition = new Vector3();
+          const cameraWorldPosition = new Vector3();
+          const rotationMatrix = new Matrix4();
+          const lookAtPosition = new Vector3(0, 0, -1);
+          const clipPlane = new Vector4();
+          const view = new Vector3();
+          const target = new Vector3();
+          const q = new Vector4();
+          const textureMatrix = new Matrix4();
+          const virtualCamera = this.camera;
+          const renderTarget = new WebGLRenderTarget(textureWidth, textureHeight, { samples: multisample, type: HalfFloatType });
+          const material2 = new ShaderMaterial({
+            name: shader2.name !== void 0 ? shader2.name : "unspecified",
+            uniforms: UniformsUtils.clone(shader2.uniforms),
+            fragmentShader: shader2.fragmentShader,
+            vertexShader: shader2.vertexShader
+          });
+          material2.uniforms["tDiffuse"].value = renderTarget.texture;
+          material2.uniforms["color"].value = color;
+          material2.uniforms["textureMatrix"].value = textureMatrix;
+          this.material = material2;
+          this.onBeforeRender = function(renderer2, scene2, camera2) {
+            reflectorWorldPosition.setFromMatrixPosition(scope.matrixWorld);
+            cameraWorldPosition.setFromMatrixPosition(camera2.matrixWorld);
+            rotationMatrix.extractRotation(scope.matrixWorld);
+            normal.set(0, 0, 1);
+            normal.applyMatrix4(rotationMatrix);
+            view.subVectors(reflectorWorldPosition, cameraWorldPosition);
+            if (view.dot(normal) > 0) return;
+            view.reflect(normal).negate();
+            view.add(reflectorWorldPosition);
+            rotationMatrix.extractRotation(camera2.matrixWorld);
+            lookAtPosition.set(0, 0, -1);
+            lookAtPosition.applyMatrix4(rotationMatrix);
+            lookAtPosition.add(cameraWorldPosition);
+            target.subVectors(reflectorWorldPosition, lookAtPosition);
+            target.reflect(normal).negate();
+            target.add(reflectorWorldPosition);
+            virtualCamera.position.copy(view);
+            virtualCamera.up.set(0, 1, 0);
+            virtualCamera.up.applyMatrix4(rotationMatrix);
+            virtualCamera.up.reflect(normal);
+            virtualCamera.lookAt(target);
+            virtualCamera.far = camera2.far;
+            virtualCamera.updateMatrixWorld();
+            virtualCamera.projectionMatrix.copy(camera2.projectionMatrix);
+            textureMatrix.set(
+              0.5,
+              0,
+              0,
+              0.5,
+              0,
+              0.5,
+              0,
+              0.5,
+              0,
+              0,
+              0.5,
+              0.5,
+              0,
+              0,
+              0,
+              1
+            );
+            textureMatrix.multiply(virtualCamera.projectionMatrix);
+            textureMatrix.multiply(virtualCamera.matrixWorldInverse);
+            textureMatrix.multiply(scope.matrixWorld);
+            reflectorPlane.setFromNormalAndCoplanarPoint(normal, reflectorWorldPosition);
+            reflectorPlane.applyMatrix4(virtualCamera.matrixWorldInverse);
+            clipPlane.set(reflectorPlane.normal.x, reflectorPlane.normal.y, reflectorPlane.normal.z, reflectorPlane.constant);
+            const projectionMatrix = virtualCamera.projectionMatrix;
+            q.x = (Math.sign(clipPlane.x) + projectionMatrix.elements[8]) / projectionMatrix.elements[0];
+            q.y = (Math.sign(clipPlane.y) + projectionMatrix.elements[9]) / projectionMatrix.elements[5];
+            q.z = -1;
+            q.w = (1 + projectionMatrix.elements[10]) / projectionMatrix.elements[14];
+            clipPlane.multiplyScalar(2 / clipPlane.dot(q));
+            projectionMatrix.elements[2] = clipPlane.x;
+            projectionMatrix.elements[6] = clipPlane.y;
+            projectionMatrix.elements[10] = clipPlane.z + 1 - clipBias;
+            projectionMatrix.elements[14] = clipPlane.w;
+            scope.visible = false;
+            const currentRenderTarget = renderer2.getRenderTarget();
+            const currentXrEnabled = renderer2.xr.enabled;
+            const currentShadowAutoUpdate = renderer2.shadowMap.autoUpdate;
+            renderer2.xr.enabled = false;
+            renderer2.shadowMap.autoUpdate = false;
+            renderer2.setRenderTarget(renderTarget);
+            renderer2.state.buffers.depth.setMask(true);
+            if (renderer2.autoClear === false) renderer2.clear();
+            renderer2.render(scene2, virtualCamera);
+            renderer2.xr.enabled = currentXrEnabled;
+            renderer2.shadowMap.autoUpdate = currentShadowAutoUpdate;
+            renderer2.setRenderTarget(currentRenderTarget);
+            const viewport = camera2.viewport;
+            if (viewport !== void 0) {
+              renderer2.state.viewport(viewport);
+            }
+            scope.visible = true;
+          };
+          this.getRenderTarget = function() {
+            return renderTarget;
+          };
+          this.dispose = function() {
+            renderTarget.dispose();
+            scope.material.dispose();
+          };
+        }
+      };
+      Reflector.ReflectorShader = {
+        name: "ReflectorShader",
+        uniforms: {
+          "color": {
+            value: null
+          },
+          "tDiffuse": {
+            value: null
+          },
+          "textureMatrix": {
+            value: null
+          }
+        },
+        vertexShader: (
+          /* glsl */
+          `
+		uniform mat4 textureMatrix;
+		varying vec4 vUv;
+
+		#include <common>
+		#include <logdepthbuf_pars_vertex>
+
+		void main() {
+
+			vUv = textureMatrix * vec4( position, 1.0 );
+
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+
+			#include <logdepthbuf_vertex>
+
+		}`
+        ),
+        fragmentShader: (
+          /* glsl */
+          `
+		uniform vec3 color;
+		uniform sampler2D tDiffuse;
+		varying vec4 vUv;
+
+		#include <logdepthbuf_pars_fragment>
+
+		float blendOverlay( float base, float blend ) {
+
+			return( base < 0.5 ? ( 2.0 * base * blend ) : ( 1.0 - 2.0 * ( 1.0 - base ) * ( 1.0 - blend ) ) );
+
+		}
+
+		vec3 blendOverlay( vec3 base, vec3 blend ) {
+
+			return vec3( blendOverlay( base.r, blend.r ), blendOverlay( base.g, blend.g ), blendOverlay( base.b, blend.b ) );
+
+		}
+
+		void main() {
+
+			#include <logdepthbuf_fragment>
+
+			vec4 base = texture2DProj( tDiffuse, vUv );
+			gl_FragColor = vec4( blendOverlay( base.rgb, color ), 1.0 );
+
+			#include <tonemapping_fragment>
+			#include <colorspace_fragment>
+
+		}`
+        )
+      };
+    }
+  });
+
+  // js/art/water.js
+  function makeCampaignWater(size, level) {
+    const water2 = new Reflector(new PlaneGeometry(size * 2, size * 2), {
+      shader,
+      color: 7377807,
+      multisample: 0,
+      clipBias: 2e-3
+    });
+    water2.name = "campaign-water";
+    water2.position.y = level;
+    water2.rotation.x = -Math.PI / 2;
+    const m = water2.material, u = m.uniforms;
+    m.uniforms = { ...UniformsUtils.clone(UniformsLib.fog), ...u };
+    m.color = u.color.value;
+    m.fog = true;
+    m.transparent = true;
+    m.depthWrite = false;
+    let passes = 0, active = false, scale = 0, oldWidth = 0, oldHeight = 0;
+    const onBeforeRender = water2.onBeforeRender;
+    water2.onBeforeRender = function(renderer2, scene2, camera2) {
+      const drawReflection = active && camera2.position.y > level + 0.02;
+      u.reflectivity.value = drawReflection ? 1 : 0;
+      if (drawReflection) {
+        onBeforeRender.call(this, renderer2, scene2, camera2);
+        passes++;
+      }
+    };
+    return {
+      mesh: water2,
+      material: m,
+      passes: () => passes,
+      update(time, sun, focus, quality, terrainHeight) {
+        u.elapsed.value = time;
+        u.sunDir.value.copy(sun.position).sub(sun.target.position).normalize();
+        const outer = quality === "high" ? 85 : 60;
+        active = false;
+        if (quality !== "low") outerLoop: for (let z = -outer; z <= outer; z += 12) for (let x = -outer; x <= outer; x += 12) {
+          if (x * x + z * z > outer * outer) continue;
+          if (terrainHeight(focus.x + x, focus.z + z) < level + 0.06) {
+            active = true;
+            break outerLoop;
+          }
+        }
+        if (active) {
+          scale = quality === "high" ? 0.64 : 0.42;
+          const w = Math.max(1, Math.min(960, Math.round(innerWidth * scale)));
+          const h = Math.max(1, Math.min(540, Math.round(innerHeight * scale)));
+          if (w !== oldWidth || h !== oldHeight) {
+            water2.getRenderTarget().setSize(w, h);
+            oldWidth = w;
+            oldHeight = h;
+          }
+        }
+      }
+    };
+  }
+  var shader;
+  var init_water = __esm({
+    "js/art/water.js"() {
+      init_three_module();
+      init_Reflector();
+      shader = {
+        name: "CampaignWater",
+        uniforms: {
+          color: { value: null },
+          textureMatrix: { value: null },
+          tDiffuse: { value: null },
+          elapsed: { value: 0 },
+          reflectivity: { value: 0 },
+          sunDir: { value: new Vector3() }
+        },
+        vertexShader: `
+    uniform mat4 textureMatrix;
+    varying vec4 mirrorUV;
+    varying vec3 surfaceWorld;
+    #include <common>
+    #include <fog_pars_vertex>
+    void main() {
+      surfaceWorld=(modelMatrix*vec4(position,1.)).xyz;
+      mirrorUV=textureMatrix*vec4(position,1.);
+      vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+      gl_Position=projectionMatrix*mvPosition;
+      #include <fog_vertex>
+    }`,
+        fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform vec3 color,sunDir;
+    uniform float elapsed,reflectivity;
+    varying vec4 mirrorUV;
+    varying vec3 surfaceWorld;
+    #include <common>
+    #include <fog_pars_fragment>
+    void main() {
+      vec2 p=surfaceWorld.xz;
+      vec3 view=normalize(cameraPosition-surfaceWorld);
+      vec2 ripple=vec2(
+        sin(dot(p,vec2(2.6,7.8))+elapsed*1.36)+.37*sin(dot(p,vec2(10.3,-13.4))-elapsed*2.14),
+        cos(dot(p,vec2(-8.,3.3))-elapsed*1.05)+.44*sin(dot(p,vec2(15.3,17.9))+elapsed*1.87)
+      );
+      vec3 n=normalize(vec3(ripple.x*.038,1.,ripple.y*.043));
+      float facing=clamp(dot(n,view),0.,1.);
+      float fresnel=.16+.70*pow(1.-facing,3.);
+      vec3 base=color*(.19+.075*ripple.x+.03*ripple.y);
+      vec3 water=base+vec3(.045,.071,.072)*fresnel;
+      if(reflectivity>.001) {
+        vec2 uv=clamp(mirrorUV.xy/mirrorUV.w+ripple*.0025,vec2(.003),vec2(.997));
+        vec3 reflection=texture2D(tDiffuse,uv).rgb;
+        water=mix(water,reflection,fresnel*reflectivity);
+      }
+      float glint=pow(max(dot(n,normalize(view+sunDir)),0.),165.);
+      water+=glint*vec3(.80,.62,.39)*.45;
+      gl_FragColor=vec4(water,.85);
+      #include <fog_fragment>
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+      };
     }
   });
 
@@ -31288,7 +31745,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
     }
     sky.position.copy(focus);
     const night = Math.max(0, -Math.sin(timeOfDay2 * Math.PI * 2));
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 0.97;
     skyMat.uniforms.uSun.value.copy(sunLight.position).normalize();
     skyMat.uniforms.uNight.value = night;
     sunMesh.visible = false;
@@ -31298,6 +31755,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
     sunLight.target.position.copy(focus);
     sunLight.target.updateMatrixWorld();
     scene.fog.density = 65e-4 + night * 4e-3;
+    water.update(timeUniform.value, sunLight, focus, quality, getTerrainHeight);
     if (lightMotes) {
       lightMotes.position.set(focus.x, getTerrainHeight(focus.x, focus.z), focus.z);
       lightMotes.rotation.y = timeUniform.value * 0.025;
@@ -31307,9 +31765,9 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
     else if (grass) grass.visible = true;
   }
   function worldStats() {
-    return { biome: current, obstacles: obstacles.length, grass: grass?.count || 0, modelDetails: modelDetails?.userData.instanceCount || 0, groups: worldRoot.children.length };
+    return { reflectionPasses: water.passes(), biome: current, obstacles: obstacles.length, grass: grass?.count || 0, modelDetails: modelDetails?.userData.instanceCount || 0, groups: worldRoot.children.length };
   }
-  var obstacles, grassMat, leafMats, timeUniform, worldRoot, current, grass, lightMotes, modelDetails, lanterns, currentQuality, skyMat, sky, sunMesh, waterMat, water;
+  var obstacles, grassMat, leafMats, timeUniform, worldRoot, current, grass, lightMotes, modelDetails, lanterns, currentQuality, skyMat, sky, sunMesh, water, waterMat;
   var init_world = __esm({
     "js/world.js"() {
       init_three_module();
@@ -31325,6 +31783,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       init_landscape();
       init_model_assets();
       init_model_details();
+      init_water();
       obstacles = [];
       grassMat = material("leaf", "#ece5c6", { side: DoubleSide });
       leafMats = [material("canopy", "#c7d4a4"), material("canopy", "#e0dba8"), material("canopy", "#9caf8d")];
@@ -31339,10 +31798,10 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       modelDetails = null;
       lanterns = [];
       currentQuality = "";
-      grassMat.onBeforeCompile = (shader) => {
-        shader.uniforms.uWindTime = timeUniform;
-        shader.vertexShader = "uniform float uWindTime;\n" + shader.vertexShader;
-        shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      grassMat.onBeforeCompile = (shader2) => {
+        shader2.uniforms.uWindTime = timeUniform;
+        shader2.vertexShader = "uniform float uWindTime;\n" + shader2.vertexShader;
+        shader2.vertexShader = shader2.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
     #ifdef USE_INSTANCING
       float phase = instanceMatrix[3].x * .17 + instanceMatrix[3].z * .11;
       transformed.x += sin(uWindTime * 1.7 + phase + position.y * 2.) * .15 * position.y * position.y;
@@ -31358,12 +31817,9 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       sunMesh = new Mesh(new SphereGeometry(2.3, 12, 8), new MeshBasicMaterial({ color: "#ffedbf" }));
       sunMesh.visible = false;
       scene.add(sunMesh);
-      waterMat = material("iron", "#70938f", { transparent: true, opacity: 0.82, metalness: 0.25, roughness: 0.48, normalScale: new Vector2(0.13, 0.13) }).clone();
-      waterMat.map = null;
-      water = new Mesh(new PlaneGeometry(WORLD_SIZE * 2, WORLD_SIZE * 2), waterMat);
-      water.rotation.x = -Math.PI / 2;
-      water.position.y = WATER_LEVEL;
-      scene.add(water);
+      water = makeCampaignWater(WORLD_SIZE, WATER_LEVEL);
+      waterMat = water.material;
+      scene.add(water.mesh);
     }
   });
 
@@ -31616,7 +32072,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       scene.add(pedestal);
       scene.background = new Color("#273c38");
       document.getElementById("game-root").style.visibility = "hidden";
-      return { kind, index, joints: Object.keys(actor.userData.joints || { hip: actor.userData.hip }), size: size.toArray(), modelAsset: actor.userData.modelAsset || actor.userData.body?.userData.modelAssetArchetype || actor.userData.visual?.userData.body?.userData.modelAssetArchetype || null };
+      return { kind, index, costume: actor.userData.costume || null, joints: Object.keys(actor.userData.joints || { hip: actor.userData.hip }), size: size.toArray(), modelAsset: actor.userData.modelAsset || actor.userData.body?.userData.modelAssetArchetype || actor.userData.visual?.userData.body?.userData.modelAssetArchetype || null };
     }
     if (location.hash === "#art-review") window.__arbuzReview = {
       ...callbacks,
@@ -32433,20 +32889,20 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       init_three_module();
       init_Pass();
       ShaderPass = class extends Pass {
-        constructor(shader, textureID) {
+        constructor(shader2, textureID) {
           super();
           this.textureID = textureID !== void 0 ? textureID : "tDiffuse";
-          if (shader instanceof ShaderMaterial) {
-            this.uniforms = shader.uniforms;
-            this.material = shader;
-          } else if (shader) {
-            this.uniforms = UniformsUtils.clone(shader.uniforms);
+          if (shader2 instanceof ShaderMaterial) {
+            this.uniforms = shader2.uniforms;
+            this.material = shader2;
+          } else if (shader2) {
+            this.uniforms = UniformsUtils.clone(shader2.uniforms);
             this.material = new ShaderMaterial({
-              name: shader.name !== void 0 ? shader.name : "unspecified",
-              defines: Object.assign({}, shader.defines),
+              name: shader2.name !== void 0 ? shader2.name : "unspecified",
+              defines: Object.assign({}, shader2.defines),
               uniforms: this.uniforms,
-              vertexShader: shader.vertexShader,
-              fragmentShader: shader.fragmentShader
+              vertexShader: shader2.vertexShader,
+              fragmentShader: shader2.fragmentShader
             });
           }
           this.fsQuad = new FullScreenQuad(this.material);
@@ -33149,13 +33605,13 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       OutputPass = class extends Pass {
         constructor() {
           super();
-          const shader = OutputShader;
-          this.uniforms = UniformsUtils.clone(shader.uniforms);
+          const shader2 = OutputShader;
+          this.uniforms = UniformsUtils.clone(shader2.uniforms);
           this.material = new RawShaderMaterial({
-            name: shader.name,
+            name: shader2.name,
             uniforms: this.uniforms,
-            vertexShader: shader.vertexShader,
-            fragmentShader: shader.fragmentShader
+            vertexShader: shader2.vertexShader,
+            fragmentShader: shader2.fragmentShader
           });
           this.fsQuad = new FullScreenQuad(this.material);
           this._outputColorSpace = null;
@@ -33233,7 +33689,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       renderer2.domElement.clientWidth,
       renderer2.domElement.clientHeight
     );
-    bloomPass = new UnrealBloomPass(resolution, 0.3, 0.4, 0.85);
+    bloomPass = new UnrealBloomPass(resolution, 0.18, 0.3, 1.18);
     composer.addPass(bloomPass);
     vignettePass = new ShaderPass(VignetteShader);
     composer.addPass(vignettePass);
@@ -33311,7 +33767,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
     }
   `
       };
-      baseBloomStrength = 0.3;
+      baseBloomStrength = 0.18;
     }
   });
 
@@ -37796,7 +38252,6 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       const yMin = 20;
       const yMax = 120;
       const y = yMin + (yMax - yMin) * sunFactor;
-      const xz = Math.cos(sunAngle);
       sunLight2.position.set(
         Math.cos(sunAngle) * radius,
         y,
@@ -37825,7 +38280,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
   var init_daynight = __esm({
     "js/daynight.js"() {
       init_three_module();
-      timeOfDay = 0.25;
+      timeOfDay = 0.39;
       cycleSpeed = 1 / 600;
       _dayColor = new Color(16774368);
       _nightColor = new Color(4482730);
@@ -40044,10 +40499,10 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
   }
 
   // ui/game-menu.html
-  var game_menu_default = '  <div id="blocker">\n    <section class="menu-card" aria-labelledby="game-title">\n      <div class="menu-main">\n        <p class="menu-kicker">Последний арбуз</p>\n        <h1 id="game-title">ARBUZ <span>SOULS</span></h1>\n        <p class="menu-lead">Арбузилла — последний арбуз. Ему предстоит победить шесть стражей и остановить Жан-Пьера Дюваля, который охотится за его семечкой.</p>\n        <div class="menu-actions">\n          <button id="btn-play" class="menu-button primary" type="button">Начать путь</button>\n          <button id="btn-continue" class="menu-button continue" type="button" style="display:none">Продолжить</button>\n          <a class="menu-button ghost" href="index.html">Другие режимы</a>\n        </div>\n        <details class="menu-foot"><summary>Управление</summary>WASD — движение · R — бег · Shift — уворот<br>ЛКМ — удар · ПКМ — блок · E — взаимодействие<br>J — журнал · Tab — инвентарь · Esc — пауза</details>\n      </div>\n      <aside class="menu-side">\n        <div class="menu-watermelon">🍉</div>\n        <h2>Пророчество</h2>\n        <p>Когда последний арбуз победит шесть стражей, семена прорастут и сады вернутся.</p>\n      </aside>\n    </section>\n  </div>\n';
+  var game_menu_default = '<div id="blocker">\n  <section class="menu-card campaign-menu" aria-labelledby="game-title">\n    <div class="menu-main">\n      <h1 id="game-title">Арбузило</h1>\n      <div class="menu-actions">\n        <button id="btn-play" class="menu-button primary" type="button">Играть</button>\n        <button id="btn-continue" class="menu-button continue" type="button" style="display:none">Продолжить</button>\n      </div>\n    </div>\n  </section>\n</div>\n';
 
   // ui/game-hud.html
-  var game_hud_default = '  <div id="hud">\n    <div id="hp-bar" class="bar-wrap"><div class="bar-fill"></div><div class="bar-label">ЗДОРОВЬЕ</div></div>\n    <div id="stam-bar" class="bar-wrap"><div class="bar-fill"></div><div class="bar-label">ВЫНОСЛИВОСТЬ</div></div>\n  </div>\n  <div id="xp-bar"><div class="bar-wrap"><div class="bar-fill" style="width:0%"></div><div class="bar-label">XP</div></div></div>\n  <div id="level-display">Ур. 1</div>\n  <div id="kill-counter">Убийств: 0</div>\n  <div id="seeds-counter">🌰 Семечки: 0</div>\n  <div id="reputation-display">Репутация: 0</div>\n  <div id="companion-status"></div>\n\n  <aside id="mission-card" aria-live="polite">\n    <div class="mission-kicker">Текущая цель</div>\n    <div id="mission-act">Акт I</div>\n    <div id="mission-objective">Начните кампанию</div>\n    <div class="mission-progress"><div id="mission-progress-fill"></div></div>\n    <div id="mission-secondary">J — журнал заданий</div>\n  </aside>\n\n  <div id="compass">🍉 Исследуйте мир</div>\n  <div id="time-indicator">☀️</div>\n  <canvas id="minimap" width="320" height="320" aria-label="Мини-карта"></canvas>\n  <div id="equip-display"></div>\n\n  <div id="crosshair"></div>\n  <div id="lock-reticle"></div>\n  <div id="block-indicator">🛡️</div>\n  <div id="parry-flash"></div>\n\n  <div id="enemy-hp">\n    <div class="name"></div>\n    <div class="bar-wrap"><div class="bar-fill"></div></div>\n  </div>\n  <div id="boss-hp">\n    <div class="name"></div>\n    <div class="bar-wrap"><div class="bar-fill"></div></div>\n  </div>\n\n  <div id="portal-prompt">[E] Перейти в следующий акт</div>\n  <div id="npc-prompt">[E] Поговорить</div>\n  <div id="caravan-prompt">[E] Торговать &nbsp; [X] Ограбить</div>\n  <div id="lock-info">Кликните, чтобы вернуться в игру</div>\n\n  <div id="tutorial-card">\n    <div id="tutorial-title">Обучение</div>\n    <div id="tutorial-text">Используйте WASD для движения</div>\n    <div id="tutorial-progress">1 / 6</div>\n  </div>\n\n  <div id="skill-bar" aria-label="Способности">\n    <div class="skill-slot" data-skill="0"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">Q</div><div class="skill-name">Рывок</div></div>\n    <div class="skill-slot" data-skill="1"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">F</div><div class="skill-name">Удар</div></div>\n    <div class="skill-slot" data-skill="2"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">C</div><div class="skill-name">Семя</div></div>\n    <div class="skill-slot" data-skill="3"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">1</div><div class="skill-name">Лоза</div></div>\n    <div class="skill-slot" data-skill="4"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">2</div><div class="skill-name">Щит</div></div>\n    <div class="skill-slot" data-skill="5"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">3</div><div class="skill-name">Дождь</div></div>\n    <div class="skill-slot" data-skill="6"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">4</div><div class="skill-name">Корка</div></div>\n  </div>\n\n  <div id="npc-dialogue">\n    <div id="npc-dialogue-name"></div>\n    <div id="npc-dialogue-text"></div>\n    <div id="npc-reward"></div>\n    <div class="npc-continue">[E] продолжить</div>\n  </div>\n\n  <section id="dialogue-panel" aria-live="polite">\n    <div id="dlg-speaker"></div>\n    <div id="dlg-text"></div>\n    <div id="dlg-choices"></div>\n    <div id="dlg-result"></div>\n  </section>\n\n  <section id="lore-popup">\n    <div id="lore-popup-title">📜 Камень памяти</div>\n    <div id="lore-popup-text"></div>\n    <div id="lore-popup-counter">Найдено: 0 / 18</div>\n    <div class="npc-continue">[E] закрыть</div>\n  </section>\n';
+  var game_hud_default = '  <div id="hud">\n    <div id="hp-bar" class="bar-wrap"><div class="bar-fill"></div><div class="bar-label">ЗДОРОВЬЕ</div></div>\n    <div id="stam-bar" class="bar-wrap"><div class="bar-fill"></div><div class="bar-label">ВЫНОСЛИВОСТЬ</div></div>\n  </div>\n  <div id="xp-bar"><div class="bar-wrap"><div class="bar-fill" style="width:0%"></div><div class="bar-label">XP</div></div></div>\n  <div id="level-display">Ур. 1</div>\n  <div id="kill-counter">Убийств: 0</div>\n  <div id="seeds-counter">🌰 Семечки: 0</div>\n  <div id="reputation-display">Репутация: 0</div>\n  <div id="companion-status"></div>\n\n  <aside id="mission-card" aria-live="polite">\n    <div class="mission-kicker">Текущая цель</div>\n    <div id="mission-act">Акт I</div>\n    <div id="mission-objective">Начните кампанию</div>\n    <div class="mission-progress"><div id="mission-progress-fill"></div></div>\n    <div id="mission-secondary">J — журнал заданий</div>\n  </aside>\n\n  <div id="compass">🍉 Исследуйте мир</div>\n  <div id="time-indicator">☀️</div>\n  <canvas id="minimap" width="320" height="320" aria-label="Мини-карта"></canvas>\n  <div id="equip-display"></div>\n\n  <div id="crosshair"></div>\n  <div id="lock-reticle"></div>\n  <div id="block-indicator">🛡️</div>\n  <div id="parry-flash"></div>\n\n  <div id="enemy-hp">\n    <div class="name"></div>\n    <div class="bar-wrap"><div class="bar-fill"></div></div>\n  </div>\n  <div id="boss-hp">\n    <div class="name"></div>\n    <div class="bar-wrap"><div class="bar-fill"></div></div>\n  </div>\n\n  <div id="portal-prompt">[E] Перейти в следующий акт</div>\n  <div id="npc-prompt">[E] Поговорить</div>\n  <div id="caravan-prompt">[E] Торговать &nbsp; [X] Ограбить</div>\n  <div id="lock-info">Кликните, чтобы вернуться в игру</div>\n\n  <div id="skill-bar" aria-label="Способности">\n    <div class="skill-slot" data-skill="0"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">Q</div><div class="skill-name">Рывок</div></div>\n    <div class="skill-slot" data-skill="1"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">F</div><div class="skill-name">Удар</div></div>\n    <div class="skill-slot" data-skill="2"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">C</div><div class="skill-name">Семя</div></div>\n    <div class="skill-slot" data-skill="3"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">1</div><div class="skill-name">Лоза</div></div>\n    <div class="skill-slot" data-skill="4"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">2</div><div class="skill-name">Щит</div></div>\n    <div class="skill-slot" data-skill="5"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">3</div><div class="skill-name">Дождь</div></div>\n    <div class="skill-slot" data-skill="6"><span class="skill-icon">🔒</span><div class="skill-cd-overlay"></div><div class="skill-key">4</div><div class="skill-name">Корка</div></div>\n  </div>\n\n  <div id="npc-dialogue">\n    <div id="npc-dialogue-name"></div>\n    <div id="npc-dialogue-text"></div>\n    <div id="npc-reward"></div>\n    <div class="npc-continue">[E] продолжить</div>\n  </div>\n\n  <section id="dialogue-panel" aria-live="polite">\n    <div id="dlg-speaker"></div>\n    <div id="dlg-text"></div>\n    <div id="dlg-choices"></div>\n    <div id="dlg-result"></div>\n  </section>\n\n  <section id="lore-popup">\n    <div id="lore-popup-title">📜 Камень памяти</div>\n    <div id="lore-popup-text"></div>\n    <div id="lore-popup-counter">Найдено: 0 / 18</div>\n    <div class="npc-continue">[E] закрыть</div>\n  </section>\n';
 
   // ui/game-panels.html
   var game_panels_default = '  <div id="shop-panel" class="modal">\n    <section class="panel narrow">\n      <div class="panel-head">\n        <div><div class="panel-kicker">Странствующий караван</div><h2>Торговец</h2></div>\n        <button id="btn-shop-close" class="panel-close" type="button" aria-label="Закрыть">✕</button>\n      </div>\n      <div id="shop-items"></div>\n      <div id="shop-seeds">🌰 Семечки: 0</div>\n      <div class="panel-actions"><button class="panel-button ghost" data-close-shop type="button">Закрыть [E / Esc]</button></div>\n    </section>\n  </div>\n\n  <div id="upgrade-panel" class="modal">\n    <section class="panel narrow">\n      <div class="panel-head"><div><div class="panel-kicker">Новый уровень</div><h2>Выберите улучшение</h2></div></div>\n      <div class="upgrade-grid">\n        <button class="upgr-btn upgrade-button" data-stat="hp" type="button"><strong>❤️ Здоровье</strong><span>+20 к максимальному HP</span></button>\n        <button class="upgr-btn upgrade-button" data-stat="damage" type="button"><strong>⚔️ Урон</strong><span>+25% к силе атак</span></button>\n        <button class="upgr-btn upgrade-button" data-stat="stamina" type="button"><strong>💪 Стамина</strong><span>+15 к запасу выносливости</span></button>\n        <button class="upgr-btn upgrade-button" data-stat="speed" type="button"><strong>👟 Скорость</strong><span>+0.5 к скорости движения</span></button>\n      </div>\n    </section>\n  </div>\n\n  <div id="settings-panel" class="modal">\n    <section class="panel narrow">\n      <div class="panel-head">\n        <div><div class="panel-kicker">Пауза</div><h2>Настройки</h2></div>\n        <button id="btn-settings-close" class="panel-close" type="button" aria-label="Закрыть">✕</button>\n      </div>\n      <div class="form-grid">\n        <div class="form-row"><label for="set-quality">Графика</label><select id="set-quality"><option value="low">Низкая</option><option value="medium" selected>Средняя</option><option value="high">Высокая</option></select></div>\n        <div class="form-row"><label for="set-volume">Музыка<small>Громкость саундтрека</small></label><input id="set-volume" type="range" min="0" max="100" value="18"></div>\n        <div class="form-row"><label for="set-sfx">Эффекты<small>Удары, шаги и окружение</small></label><input id="set-sfx" type="range" min="0" max="100" value="25"></div>\n        <div class="form-row"><label for="set-sens">Чувствительность<small>Скорость камеры</small></label><input id="set-sens" type="range" min="1" max="10" value="2"></div>\n        <div class="form-row"><span>Bloom<small>Свечение ярких объектов</small></span><input id="set-bloom" class="toggle" type="checkbox" checked></div>\n      </div>\n      <div class="panel-divider"></div>\n      <div class="panel-actions">\n        <button id="btn-save-now" class="panel-button primary" type="button">Сохранить</button>\n        <button id="btn-open-journal" class="panel-button ghost" type="button">Журнал [J]</button>\n        <button id="btn-return-menu" class="panel-button ghost" type="button">В главное меню</button>\n      </div>\n      <div id="save-status" class="menu-foot">Сохранение хранится в этом браузере</div>\n    </section>\n  </div>\n\n  <div id="inventory-panel" class="modal">\n    <section class="panel wide">\n      <div class="panel-head">\n        <div><div class="panel-kicker">Снаряжение</div><h2>Инвентарь</h2></div>\n        <button id="btn-inv-close" class="panel-close" type="button" aria-label="Закрыть">✕</button>\n      </div>\n      <div class="inventory-layout">\n        <div class="inventory-section">\n          <h3>Экипировано</h3>\n          <div id="inv-sword" class="equipped-item">Меч: Обычный</div>\n          <div id="inv-armor" class="equipped-item">Броня: Нет</div>\n        </div>\n        <div class="inventory-section">\n          <h3>Рюкзак</h3>\n          <div id="inv-items"><div class="inventory-empty">Пусто</div></div>\n        </div>\n      </div>\n      <div class="panel-actions"><button class="panel-button ghost" data-close-inventory type="button">Закрыть [Tab]</button></div>\n    </section>\n  </div>\n\n  <div id="quest-panel" class="modal">\n    <section class="panel wide">\n      <div class="panel-head">\n        <div><div class="panel-kicker">Путь Арбузиллы</div><h2>Журнал кампании</h2></div>\n        <button id="btn-quest-close" class="panel-close" type="button" aria-label="Закрыть">✕</button>\n      </div>\n      <div id="campaign-stats"></div>\n      <div id="quest-list"></div>\n      <div class="panel-actions"><button class="panel-button ghost" data-close-journal type="button">Вернуться в игру [J]</button></div>\n    </section>\n  </div>\n';

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-let timeOfDay = 0.25;
+let timeOfDay = 0.39;
 const cycleSpeed = 1 / 600;
 
 const _dayColor = new THREE.Color(0xfff4e0);
@@ -27,7 +27,6 @@ function updateDayNight(dt, refs) {
     const yMin = 20;
     const yMax = 120;
     const y = yMin + (yMax - yMin) * sunFactor;
-    const xz = Math.cos(sunAngle);
     sunLight.position.set(
       Math.cos(sunAngle) * radius,
       y,

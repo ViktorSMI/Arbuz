@@ -26,7 +26,7 @@ checks.push=(...items)=>{console.log('Passed: '+items.join('; '));const n=record
 page.on('pageerror',e=>errors.push(e.message));
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
 page.on('request',r=>{if(/^https?:/.test(r.url()))external.push(r.url());});
-const url=pathToFileURL(path.resolve('index3d.html')).href+'#art-review';
+const url=pathToFileURL(path.resolve('index.html')).href+'#art-review';
 const snap=async name=>{
   console.log('Screenshot: '+name);
   // Read actual rendered WebGL pixels in the same task as render(), before
@@ -41,9 +41,9 @@ const snap=async name=>{
 const inspect=()=>page.evaluate(()=>window.__arbuzReview.inspect());
 const ready=async()=>{await page.waitForSelector('#btn-play',{state:'visible',timeout:30000});await page.waitForSelector('#loading-screen',{state:'detached',timeout:30000});};
 try{
-  // Exercise the actual relative link before opening instrumentation.
+  // Exercise the shipped entry point before opening instrumentation.
   await page.goto(pathToFileURL(path.resolve('index.html')).href,{timeout:30000});
-  await page.locator('a[href="index3d.html"]').first().click();await ready();checks.push('launcher link opens the local game');
+  await ready();checks.push('index.html opens the campaign directly');
   await page.goto('about:blank');
   await page.goto(url,{timeout:30000});await ready();await page.waitForFunction(()=>Boolean(window.__arbuzReview));await snap('01-menu');
   const opening=await inspect();assert.equal(opening.art,'orchard-2');assert(opening.models.ready&&opening.models.models>=16);checks.push('offline boot, GLB model pack and hero');

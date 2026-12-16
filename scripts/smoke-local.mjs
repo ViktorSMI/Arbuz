@@ -2,7 +2,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
-const gameUrl = pathToFileURL(path.resolve('index3d.html')).href;
+const gameUrl = pathToFileURL(path.resolve('index.html')).href;
 const browser = await chromium.launch({
   headless: true,
   args: ['--use-gl=swiftshader', '--enable-webgl'],

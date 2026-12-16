@@ -6,12 +6,12 @@
 
 Node.js для игры не нужен.
 
-Откройте `index.html`. Предыдущая версия доступна через `index3d.html`.
+Откройте `index.html`. Для одиночной игры Node.js и сервер не нужны.
 
 ### Режимы
 
 - `index.html` — Арбузило;
-- `index3d.html` — предыдущая версия Arbuz Souls;
+- `rebuild/index.html` — отдельная песочница;
 - `arcade.html` — World Conquest, классический 2D-режим;
 - `projection-hall/index.html` — Projection Hall.
 
@@ -26,14 +26,7 @@ npm start
 
 После запуска relay доступен по адресу `ws://localhost:3456/ws`. Клиентская игра при этом остаётся браузерной.
 
-## Сборка Арбузило
-
-```bash
-npm --prefix rebuild ci
-npm --prefix rebuild run build
-```
-
-## Пересборка предыдущей версии
+## Пересборка игры
 
 Готовый `js/game.bundle.js` хранится в репозитории, поэтому игрокам ничего собирать не нужно. После изменения исходников разработчик может обновить его командой:
 
@@ -73,7 +66,7 @@ npm run build
 
 ```text
 index.html                 — Арбузило
-rebuild/                   — исходники Арбузило
+rebuild/                   — песочница
 index3d.html               — автономная оболочка 3D-игры
 arcade.html                — 2D-режим World Conquest
 js/game.bundle.js          — готовая браузерная сборка
