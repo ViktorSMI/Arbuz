@@ -16,13 +16,14 @@ const until=(fn,arg,ms=85000)=>page.waitForFunction(fn,arg,{polling:160,timeout:
 const press=k=>page.keyboard.press(k);
 const state=()=>page.evaluate(()=>window.__arbuzReview.read());
 const teleport=(x,z)=>page.evaluate(([a,b])=>window.__arbuzReview.teleport(a,b),[x,z]);
-const hp=()=>page.locator('#boss-hp .bar-fill').evaluate(el=>Number.parseFloat(el.style.width)||0);
 const report=(s,v)=>console.log(s,JSON.stringify(v));
 try{
   await page.goto(url,{timeout:90000});
   await until(()=>!!window.__arbuzReview&&!!window.__ARBZ_MODEL_ASSETS__?.ready&&!document.getElementById('loading-screen'));
   assert.equal(await page.locator('#game-title').textContent(),'Арбузило');
   assert.equal(await page.locator('#blocker details').count(),0);
+  assert.equal(await page.locator('#mission-card').isVisible(),false);
+  assert.equal(await page.locator('#compass').isVisible(),false);
   const hero=await page.evaluate(()=>window.__arbuzReview.show('hero',0));
   assert.equal(hero.costume,'seed-warden');assert.equal(hero.modelAsset,'hero_arbuzilla.glb');
   await page.evaluate(()=>window.__arbuzReview.close());
@@ -41,34 +42,32 @@ try{
   await teleport(120,117);
   await page.locator('#boss-hp').waitFor({state:'visible',timeout:90000});
   assert.match(await page.locator('#boss-hp').textContent(),/ХРУЩ/i);
-  let baseline=await hp(), lowest=baseline;
-  assert.ok(baseline>0);
-  let portal=page.locator('#portal-prompt');
-  for(let i=0;i<85;i++){
-    if(await portal.isVisible())break;
-    if(await page.locator('.upgr-btn[data-stat="damage"]').isVisible()){
-      await page.locator('.upgr-btn[data-stat="damage"]').click();continue;
+  await until(()=>window.__arbuzReview.read().guardian?.alive);
+  const baseline=(await state()).guardian.hp;
+  let lowest=baseline;
+  await page.mouse.down({button:'left'});
+  try {
+    for(let i=0;i<260;i++){
+      const guardian=await page.evaluate(()=>{
+        const review=window.__arbuzReview, g=review.read().guardian;
+        // Keep the player in range and alive; every hit and death still uses the game engine.
+        if(g?.hp>0) { review.teleport(g.x,g.z-.7);review.refill(); }
+        return g;
+      });
+      if(guardian&&guardian.hp<lowest){lowest=guardian.hp;report('first guardian hp',lowest);}
+      if(guardian?.hp<=0)break;
+      await page.waitForTimeout(300);
     }
-    await page.evaluate(()=>window.__arbuzReview.refill());
-    if(i%5===0&&await page.locator('#boss-hp').isVisible()){
-      const lock=await page.locator('#lock-info').isVisible();
-      if(!lock)await page.mouse.click(282,160,{button:'middle'});
-    }
-    if(await page.locator('#boss-hp').isVisible()) {
-      await page.keyboard.down('w');await page.mouse.down({button:'left'});
-      await page.waitForTimeout(1100);
-      await page.mouse.up({button:'left'});await page.keyboard.up('w');
-      const now=await hp();
-      if(now<lowest){lowest=now;report('first guardian hp percent',{lowest,iteration:i});}
-      if(now>0&&i%9===8)await teleport(120,117);
-    } else {
-      await teleport(120,120);await page.waitForTimeout(1000);
-    }
-  }
-  assert.ok(lowest<baseline,'Normal attacks must damage the first guardian');
-  await portal.waitFor({state:'visible',timeout:75000});
-  await press('e');
+  } finally { await page.mouse.up({button:'left'}); }
+  assert.ok(lowest<=0,'Normal attacks must defeat the first guardian');
+  await until(()=>window.__arbuzReview.read().guardian?.defeated);
+  const upgrade=page.locator('.upgr-btn[data-stat="hp"]');
+  if(await upgrade.isVisible())await upgrade.click();
+  await teleport(120,120);
+  await page.locator('#portal-prompt').waitFor({state:'visible',timeout:75000});
+  await page.keyboard.down('e');
   await until(()=>window.__arbuzReview.read().location===2);
+  await page.keyboard.up('e');
   report('guardian defeated and portal used',{location:2});
   await press('Escape');
   await page.locator('#settings-panel').waitFor({state:'visible',timeout:90000});

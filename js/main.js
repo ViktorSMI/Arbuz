@@ -285,6 +285,8 @@ const artReview = createReviewBridge({
   read: () => ({ state: document.body.dataset.gameState, location: gameLocation,
     position: player.pos.toArray(), velocity: player.vel.toArray(), ground: getTerrainHeight(player.pos.x,player.pos.z), hp: player.hp, stamina: player.stamina, grounded: player.grounded,
     animation: playerMesh.userData.animationState, enemies: enemies.length, boss: bossState.bossActive,
+    guardian: bossState.bossObj ? { x: bossState.bossObj.x, z: bossState.bossObj.z, hp: bossState.bossObj.hp,
+      alive: bossState.bossObj.alive, defeated: bossState.bossDefeated } : null,
     art: playerMesh.userData.artVersion, quality: getSetting('quality') }),
   teleport: (x, z) => { player.pos.set(x, getTerrainHeight(x, z), z); player.vel.set(0, 0, 0); },
   refill: () => { player.hp = player.maxHp; player.stamina = player.maxStamina; },

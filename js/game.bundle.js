@@ -40314,6 +40314,13 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
           animation: playerMesh.userData.animationState,
           enemies: enemies.length,
           boss: bossState.bossActive,
+          guardian: bossState.bossObj ? {
+            x: bossState.bossObj.x,
+            z: bossState.bossObj.z,
+            hp: bossState.bossObj.hp,
+            alive: bossState.bossObj.alive,
+            defeated: bossState.bossDefeated
+          } : null,
           art: playerMesh.userData.artVersion,
           quality: getSetting("quality")
         }),
