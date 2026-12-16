@@ -65,9 +65,8 @@ try{
   if(await upgrade.isVisible())await upgrade.click();
   await teleport(120,120);
   await page.locator('#portal-prompt').waitFor({state:'visible',timeout:75000});
-  await page.keyboard.down('e');
+  await press('e');
   await until(()=>window.__arbuzReview.read().location===2);
-  await page.keyboard.up('e');
   report('guardian defeated and portal used',{location:2});
   await press('Escape');
   await page.locator('#settings-panel').waitFor({state:'visible',timeout:90000});

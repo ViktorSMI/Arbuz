@@ -39877,7 +39877,7 @@ float orchardFbm(vec2 p) { return orchardNoise(p)*.57 + orchardNoise(p*2.03+7.4)
       const portalDist = player.pos.distanceTo(portalState.mesh.position);
       if (portalDist < 5) {
         portalPrompt.style.display = "block";
-        if (keys["KeyE"]) {
+        if (keysJustPressed["KeyE"]) {
           sfxPortalEnter();
           removePortal();
           clearEnemies();

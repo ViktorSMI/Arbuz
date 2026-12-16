@@ -793,7 +793,7 @@ function update() {
     const portalDist = player.pos.distanceTo(portalState.mesh.position);
     if (portalDist < 5) {
       portalPrompt.style.display = 'block';
-      if (keys['KeyE']) {
+      if (keysJustPressed['KeyE']) {
         sfxPortalEnter();
         removePortal();
         clearEnemies();
