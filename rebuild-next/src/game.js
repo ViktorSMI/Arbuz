@@ -15,18 +15,18 @@ try{
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.45));renderer.setSize(innerWidth,innerHeight);
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
-renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;renderer.outputColorSpace=T.SRGBColorSpace;
+renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.00;renderer.outputColorSpace=T.SRGBColorSpace;
 document.body.prepend(renderer.domElement);
-const scene=new T.Scene();scene.background=new T.Color(0x768c8b);scene.fog=new T.FogExp2(0x758b84,.023);
+const scene=new T.Scene();scene.background=new T.Color(0x46657b);scene.fog=new T.FogExp2(0x52778e,.025);
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.12,145);
-const dusk=new T.HemisphereLight(0xc3e7eb,0x806d52,1.85);
-const sun=new T.DirectionalLight(0xffd4a0,3.28);
-sun.position.set(-12,13,41);sun.target.position.set(0,0,18);sun.castShadow=true;
+const dusk=new T.HemisphereLight(0xb4d2f1,0x665d57,1.10);
+const sun=new T.DirectionalLight(0xc5dcf1,2.48);
+sun.position.set(-13.5,10.5,43);sun.target.position.set(0,0,18);sun.castShadow=true;
 Object.assign(sun.shadow.camera,{left:-24,right:24,top:24,bottom:-22,near:1.5,far:75});
 const shadowSize=()=>innerWidth<900?1024:2048;
 sun.shadow.mapSize.setScalar(shadowSize());sun.shadow.radius=2.7;sun.shadow.normalBias=.023;sun.shadow.bias=-.00024;
-const fill=new T.DirectionalLight(0x93d2f6,1.12);fill.position.set(14,7,-15);
-const portrait=new T.PointLight(0xffc48c,21,8,2);portrait.position.set(-4.0,2.72,-2.80);
+const fill=new T.DirectionalLight(0xadc3cf,.56);fill.position.set(14,7,-15);
+const portrait=new T.PointLight(0xa9cbed,12,6.4,2);portrait.position.set(-2.6,3.54,4.90);
 scene.add(dusk,sun,sun.target,fill,portrait);
 const sunDir=sun.position.clone().sub(sun.target.position).normalize();
 const skyData=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{sun:{value:sunDir}},vertexShader:`
@@ -38,12 +38,12 @@ float h(vec2 v){return fract(sin(dot(v,vec2(21.17,89.63)))*43758.55);}
 float n(vec2 x){vec2 i=floor(x),u=fract(x);u=u*u*(3.-2.*u);return mix(mix(h(i),h(i+vec2(1.,0.)),u.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),u.x),u.y);}
 void main(){
  vec3 d=normalize(vDir);float y=max(d.y,0.);
- vec3 c=mix(vec3(.43,.50,.45),vec3(.115,.234,.30),pow(y,.50));
+ vec3 c=mix(vec3(.205,.313,.405),vec3(.061,.139,.249),pow(y,.50));
  float glow=max(0.,dot(d,sun));
- c+=vec3(.75,.39,.18)*pow(glow,9.)*.67+vec3(2.5,1.6,.75)*smoothstep(.99914,.99950,glow);
+ c+=vec3(.54,.25,.12)*pow(glow,9.)*.43+vec3(1.65,1.01,.51)*smoothstep(.99914,.99950,glow);
  vec2 p=d.xz/(.30+max(d.y,0.));float cloud=n(p*3.3)*.62+n(p*9.3)*.29+n(p*28.)*.09;
  float coverage=smoothstep(.50,.73,cloud)*smoothstep(.03,.15,y);
- c=mix(c,mix(vec3(.18,.27,.29),vec3(.72,.53,.34),pow(glow,6.)),coverage*.50);
+ c=mix(c,mix(vec3(.124,.225,.305),vec3(.55,.37,.265),pow(glow,6.)),coverage*.50);
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

@@ -1,4 +1,5 @@
 import {createArenaWater} from './environment/arena-water.js';
+import {installOrchardLighting} from './environment/orchard-lighting.js';
 /* Procedural, offline orchard and ruined conservatory. */
 export function terrainHeight(x,z) {
   const radial=Math.hypot(x,z-25), blend=smooth(9.7,15.5,radial);
@@ -450,14 +451,15 @@ export function createWorld({THREE:T,scene,renderer}) {
     grass.add(x+sign*.26,y-.02,z+.15,sc,sc*.86,sc,pr(0,6.28),pickPlant(mossPal));
   }
   // Amber porch lamps: lit mesh, metal cage and only a pair of local lights.
-  const lampMat=mat({color:0xf5b75d,emissive:0xda8932,emissiveIntensity:2.15,roughness:.46});
+  const lampMat=mat({color:0xf5b75d,emissive:0xda8932,emissiveIntensity:1.28,roughness:.46});
   for(const side of [-1,1]){
     const x=side*3.05,z=portalZ-.51,y=1.8;
     const flame=new T.Mesh(new T.CylinderGeometry(.092,.12,.30,6),lampMat);flame.position.set(x,y,z);group.add(flame);
     masonry.add(x,y-.2,z,.29,.097,.25,0,0x4d5045);
     for(let j=0;j<4;j++){const a=j*Math.PI*.5+.75,u=x+.13*Math.cos(a),v=z+.13*Math.sin(a);iron.segment([u,y-.17,v],[u,y+.21,v],.016,1,0x6d5e4e);}
-    const light=new T.PointLight(0xffbe76,16,4.8,2);light.position.set(x,y,z-.19);group.add(light);
+    const light=new T.PointLight(0xffae69,15,4.35,2);light.position.set(x,y,z-.19);group.add(light);
   }
+  installOrchardLighting(T,group,terrainHeight);
   const sparkGeo=new T.BufferGeometry(),sparks=[],positions=[];
   for(let i=0;i<36;i++){const x=rnd(-11,11),y=rnd(.3,3.7),z=rnd(7,36);sparks.push([x,y,z,rnd(0,7)]);positions.push(x,y,z);}
   sparkGeo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
