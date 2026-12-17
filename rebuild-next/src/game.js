@@ -247,6 +247,23 @@ function gameInput(){
   const i={dx:w*s-a*c,dz:w*c+a*s,attack:edge('KeyJ'),attackHeld:down('KeyJ'),roll:dodge.tap||pressed.has('ShiftLeft')||pressed.has('ShiftRight'),backstep:dodge.tap,interact:edge('KeyE'),jump:pressed.has('KeyF'),sprint:dodge.dash,lockTarget:targetLock,guard:down('KeyK')};
   pressed.clear();pointerPressed.clear();return i;
 }
+const guardClashes=[],guardClashPoint=new T.Vector3();
+let lastGuardClash=null;
+function guardSparks(kind,x,y,z){
+  if(kind==='parry')particles.burst(x,y,z,[1,.82,.46],37,5.2);
+  else particles.burst(x,y,z,[.94,.56,.28],12,3.0);
+}
+function flushGuardClashes(){
+  const root=hero.root.position;
+  for(const hit of guardClashes){
+    const nearby=state.mode==='fight'&&Math.hypot(root.x-hit.x,root.z-hit.z)<.55;
+    const blade=nearby?hero.guardContact(guardClashPoint):null;
+    const x=blade?.x??hit.x,y=blade?.y??hit.y,z=blade?.z??hit.z;
+    guardSparks(hit.kind,x,y,z);
+    if(review)lastGuardClash={kind:hit.kind,x,y,z,onBlade:Boolean(blade),frame:frame+1};
+  }
+  guardClashes.length=0;
+}
 function effect(ev){
   const id=ev.id,p=state.player,b=state.boss;
   heroAudio.event(id);
@@ -267,8 +284,14 @@ function effect(ev){
   if(id==='roll')particles.burst(p.x,groundAt(p.x,p.z)+.14,p.z,[.53,.67,.48],11,1.9);
   if(id==='ember-rest')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.20,ev.z,[1,.61,.28],14,1.25);
   if(id==='hurt'){flash=.86;bump=.28;particles.burst(p.x,groundAt(p.x,p.z)+.83,p.z,[1,.14,.07],18,3.3);}
-  if(id==='parry'){bump=.14;particles.burst(p.x,groundAt(p.x,p.z)+1.1,p.z,[1,.82,.46],37,5.2);}
-  if(id==='block')particles.burst(p.x,groundAt(p.x,p.z)+1.0,p.z,[.94,.56,.28],12,3.0);
+  if(id==='parry'||id==='block'){
+    if(id==='parry')bump=.14;
+    const y=groundAt(p.x,p.z)+(id==='parry'?1.1:1);
+    // Resolve the orchard parry after its visible stance is composed.
+    // Ordinary blocks and the other encounters keep their existing feedback.
+    if(id==='parry'&&state.mode==='fight')guardClashes.push({kind:id,x:p.x,y,z:p.z});
+    else guardSparks(id,p.x,y,p.z);
+  }
   if(id==='land'){nextFoot=state.player.distance+.66;heroAudio.event('step');}
   if(id==='evade')evades++;
   if(id==='victory'){bump=.38;particles.burst(b.x,terrainHeight(b.x,b.z)+1.1,b.z,[.99,.45,.17],72,6);$('enemy').hidden=true;}
@@ -368,7 +391,7 @@ function updateView(dt){
   bossShadow.position.set(b.x,by+.028,b.z);bossShadow.visible=guardian.root.visible;
   const sprintPose=p.sprinting&&p.sprintTravel>5.65
     &&p.sprintAxisX*Math.sin(p.face)+p.sprintAxisZ*Math.cos(p.face)>.70;
-  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:inside?cryptHeight:mode==='explore'?terrainHeight:undefined,dt,move:heroTravelWeight(mode,p),attack:p.attack,airCut:p.attackKind==='air',runCut:p.attackKind==='run',guard:p.block,sprint:sprintPose,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,jump:p.airTime,verticalSpeed:p.airV,land:p.landTime,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
+  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:inside?cryptHeight:mode==='explore'?terrainHeight:undefined,dt,move:heroTravelWeight(mode,p),attack:p.attack,airCut:p.attackKind==='air',runCut:p.attackKind==='run',guard:p.block,guardImpact:mode==='fight'&&guardClashes.length>0,sprint:sprintPose,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,jump:p.airTime,verticalSpeed:p.airV,land:p.landTime,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
   guardian.update({...bossPose(b),time:state.t,hit:b.hit});
   slash.visible=p.attack>.28&&p.attack<.68;slash.position.set(p.x,y+.88+(p.attackKind==='air'?rise:0),p.z);
   bladeArc.rotation.x=p.attackKind==='air'?-Math.PI*.37:-Math.PI*.43;
@@ -408,7 +431,7 @@ function loop(now){
     nextFoot=state.player.distance+.66;
     if(Math.hypot(state.player.vx,state.player.vz)>.65)heroAudio.event('step');
   }
-  updateView(dt);updateHud();particles.update(dt);tarnContacts.update(dt);renderer.render(scene,camera);frame++;
+  updateView(dt);flushGuardClashes();updateHud();particles.update(dt);tarnContacts.update(dt);renderer.render(scene,camera);frame++;
   requestAnimationFrame(loop);
 }
 function resize(){
@@ -422,6 +445,6 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-groundAt(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},wind:{gust:windSaddleGust(state.t),pressure:state.mode==='explore'?saddleWind(state.t,p.x,p.z):0,lee:windLeeWeight(p.x,p.z)},crypt:{...state.crypt,foe:{...state.crypt.foe}},waystationCacheOpened:state.waystationCacheOpened,waystationCacheClaimed:state.waystationCacheClaimed,forkBreachBroken:state.forkBreachBroken,tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,cryptArm,cryptCoverage,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-groundAt(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},wind:{gust:windSaddleGust(state.t),pressure:state.mode==='explore'?saddleWind(state.t,p.x,p.z):0,lee:windLeeWeight(p.x,p.z)},crypt:{...state.crypt,foe:{...state.crypt.foe}},waystationCacheOpened:state.waystationCacheOpened,waystationCacheClaimed:state.waystationCacheClaimed,forkBreachBroken:state.forkBreachBroken,tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',guardClash:lastGuardClash,view:{yaw:cameraYaw,pitch:camInputPitch,cryptArm,cryptCoverage,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
 }});
 requestAnimationFrame(loop);

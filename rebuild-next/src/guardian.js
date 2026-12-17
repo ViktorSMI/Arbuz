@@ -229,12 +229,16 @@ export function createGuardian(THREE) {
     // doesn't jump up before the claws come down.
     const brace=phase==='windup'?rise(0,.32)*(1-.45*wind):phase==='strike'?.55*wind:0;
     const recoil=phase==='stagger'?Math.sin(p*Math.PI):0;
+    // A successful parry knocks the carapace back, opening the view of
+    // the contact without moving the six feet or the encounter root.
+    // All contact distances and stagger timing are still owned by combat.
+    const knock=phase==='stagger'?1-rise(.065,.285):0;
     const fallen=phase==='dead'?ease(p):0;
     const walk=phase==='idle'?gaitWeight:phase==='windup'?braceWeight*(1-rise(0,.175)):0;
     const sweep=pattern?.id==='sweep', slam=pattern?.id==='slam';
     const sweepAngle=sweep?-.44*wind+.56*weight:0;
-    rig.position.set(Math.sin(time*8)*recoil*.043,.045+walk*.028*Math.sin(gaitPhase*4*Math.PI)-fallen*.245-.10*brace-.10*weight,-.12*wind+.14*weight-.14*recoil);
-    rig.rotation.set(-wind*(slam?.42:.28)+weight*(slam?.49:.33)+fallen*.09,
+    rig.position.set(Math.sin(time*8)*recoil*.043,.045+walk*.028*Math.sin(gaitPhase*4*Math.PI)-fallen*.245-.10*brace-.10*weight,-.12*wind+.14*weight-.14*recoil-.31*knock);
+    rig.rotation.set(-wind*(slam?.42:.28)+weight*(slam?.49:.33)+fallen*.09-.22*knock,
       sweepAngle+Math.sin(gaitPhase*2*Math.PI)*.033*walk,fallen*.33+Math.sin(time*30)*recoil*.045);
     head.position.y=1.72-fallen*.28;
     head.rotation.set(.06+.09*wind+.19*weight,-.075*Math.sin(time*.81)*(1-wind)*(1-weight),recoil*.11);

@@ -123,3 +123,18 @@ test('the clamped Keeper stops stepping and the first windup keeps the last chas
   }
   assert.ok(observed);
 });
+
+test('confirmed parry pulls the Keeper shell back without moving the six feet',()=>{
+  const {root,rig,update}=fixture(),heels=[];
+  root.traverse(o=>{if(o.name==='Keeper heel')heels.push(o);});
+  assert.equal(heels.length,6);
+  update({phase:'idle',time:9});
+  const contacts=heels.map(h=>h.position.toArray());
+  const idleChest=rig.position.z;
+  update({phase:'stagger',progress:0,time:9});
+  assert.ok(rig.position.z<idleChest-.29&&rig.rotation.x<-.20);
+  assert.deepEqual(heels.map(h=>h.position.toArray()),contacts);
+  update({phase:'stagger',progress:.32,time:9.342});
+  assert.deepEqual(heels.map(h=>h.position.toArray()),contacts);
+  assert.ok(rig.position.z>idleChest-.13);
+});

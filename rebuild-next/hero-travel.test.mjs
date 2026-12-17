@@ -556,3 +556,29 @@ test('free approach and guard strafe keep the old gait weight, along with non-wa
     assert.equal(heroTravelWeight(mode,{...p,...state}),4/5.3,{mode,state});
   }
 });
+
+test('a confirmed guard contact lands on the current blade even when a fast tap has ended',()=>{
+  const {hero}=fixture(),point=new T.Vector3(),world=new T.Vector3();
+  const expected=new T.Vector3(.063,.63,.007);
+  let swordBlade;
+  hero.root.traverse(o=>{if(o.isMesh&&Array.isArray(o.material))swordBlade=o;});
+  assert.ok(swordBlade);
+  assert.equal(hero.guardContact(point),null);
+  hero.root.position.set(1.6,.3,22.3);
+  for(const yaw of [0,.92,Math.PI]){
+    hero.root.rotation.y=yaw;
+    assert.equal(hero.guardContact(point),null);
+    hero.update({time:0,dt:1/120,guard:false,guardImpact:true});
+    assert.equal(hero.guardContact(point),point);
+    swordBlade.localToWorld(world.copy(expected));
+    assert.ok(point.distanceTo(world)<1e-7);
+    const inHero=hero.root.worldToLocal(point.clone());
+    assert.ok(inHero.z>.25&&inHero.y>1.1,[...inHero]);
+    assert.ok(inHero.distanceTo(new T.Vector3(0,1.1,0))>.3);
+    for(let i=0;i<24;i++)hero.update({time:0,dt:1/60,guard:false});
+  }
+  for(const pose of [{attack:.5},{jump:.13},{dead:true},{dodge:.3},{backstep:.28}]){
+    hero.update({dt:1/60,guard:true,guardImpact:true,...pose});
+    assert.equal(hero.guardContact(point),null,JSON.stringify(pose));
+  }
+});
