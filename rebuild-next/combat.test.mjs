@@ -1123,3 +1123,26 @@ test('the dry gauge loop returns to the ford road, with a solid gauge bed off th
   for(let i=0;i<120;i++)tick(s,{dz:-1},STEP);
   assert.ok(p.z>=gauge.z+gauge.depth*.5+.56&&p.z<=gauge.z+gauge.depth*.5+.565,[p.x,p.z]);
 });
+
+test('the slate portage joins both branches and the off-path sled is solid',async()=>{
+  const {FORK_PORTAGE, FORK_PORTAGE_SOLIDS}=await import('./src/environment/fork-portage.js');
+  const fork=[4.4,257.3],west=[0,263],east=[8.5,264.4],watch=[13.5,270];
+  for(const route of [
+    [fork,west,...FORK_PORTAGE,watch],
+    [watch,...FORK_PORTAGE.slice().reverse(),west,fork],
+    [watch,FORK_PORTAGE.at(-1),east,fork]
+  ]){
+    const s=dodgeSequence(),p=s.player;[p.x,p.z]=route.shift();
+    for(const [x,z] of route){
+      for(let i=0;i<400&&Math.hypot(x-p.x,z-p.z)>.34;i++)tick(s,{dx:x-p.x,dz:z-p.z},STEP);
+      assert.ok(Math.hypot(x-p.x,z-p.z)<=.34,[x,z,p.x,p.z]);
+    }
+  }
+  const sled=FORK_PORTAGE_SOLIDS[0],s=dodgeSequence(),p=s.player;
+  const sin=Math.sin(sled.yaw),cos=Math.cos(sled.yaw);
+  Object.assign(p,{x:sled.x-sin*2.1,z:sled.z-cos*2.1,face:sled.yaw});
+  tick(s,{dx:sin,dz:cos,roll:true},STEP);
+  for(let i=0;i<105;i++)tick(s,{dx:sin,dz:cos},STEP);
+  const gap=(p.x-sled.x)*sin+(p.z-sled.z)*cos;
+  assert.ok(gap<=-sled.depth*.5-.56&&gap>=-sled.depth*.5-.566,gap);
+});

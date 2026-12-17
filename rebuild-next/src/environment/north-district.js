@@ -25,6 +25,7 @@ import {createRidgeMicrotexture,installRidgeSurface} from './ridge-ground-materi
 import {createRidgeScree} from './ridge-scree.js';
 import {createRidgeLookout,RIDGE_LOOKOUT} from './ridge-lookout.js';
 import {createFarFork,WINDFALL,WATCH_POST} from './far-fork.js';
+import {createForkPortage,forkPortageCover} from './fork-portage.js';
 import {createCairnCut,NORTH_CAIRN} from './cairn-cut.js';
 import {createSlateQuarry,slateQuarryCover} from './slate-quarry.js';
 import {createPineBoughs} from './pine-boughs.js';
@@ -191,6 +192,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   createSlateQuarry(T,cairn,{height,grain});
   const farFork=new T.Group();farFork.name='Fifth sector: windfall and watch post';root.add(farFork);
   createFarFork(T,farFork,{height,grain});
+  createForkPortage(T,farFork,{height,grain});
   const forkBreach=createForkBreach(T,farFork,{height,grain});
   const ridgeLookout=new T.Group();ridgeLookout.name='Sixth sector: high meridian road';root.add(ridgeLookout);
   createRidgeLookout(T,ridgeLookout,{height,grain});
@@ -216,7 +218,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const valleyRoad=new T.Color(0x967f66),valleyFlint=new T.Color(0x79786a);
   const bankGravel=new T.Color(0x8c816d), bankDamp=new T.Color(0x676d60);
   const kilnEarth=new T.Color(0x8b7a63),kilnSilt=new T.Color(0x60574b),kilnReturnTint=new T.Color(0x978973);
-  const quarryDust=new T.Color(0x8f8b7e);
+  const quarryDust=new T.Color(0x8f8b7e),portageDust=new T.Color(0x8a806f),portageSlate=new T.Color(0x656e65);
   const yardTint=new T.Color(0x8f836b),yardWarm=new T.Color(0x77674e);
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
   const upland=new T.Color(0x999683),trackstone=new T.Color(0x9e9482),scree=new T.Color(0xb0ab96),turf=new T.Color(0x837b58);
@@ -258,6 +260,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     }
     const meadow=smooth(127,145,z)*(1-w*.90);
     color.lerp(soil,meadow*.47);
+    const portage=forkPortageCover(x,z)*smooth(.95,1.86,d);
+    if(portage>0)color.lerp(portageDust,portage*(.57+.25*cut)).lerp(portageSlate,portage*(1-cut)*.21);
     const airy=smooth(282,298,z);
     color.lerp(upland,airy*(.73-.21*w));
     color.lerp(trackstone,airy*w*.48);
