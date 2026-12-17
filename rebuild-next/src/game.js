@@ -16,6 +16,7 @@ import {WEST_TERRACE_SOLIDS} from './environment/west-terrace.js';
 import {SLATE_QUARRY_SOLIDS} from './environment/slate-quarry.js';
 import {FORD_GAUGE_SOLIDS} from './environment/ford-gauge.js';
 import {FORK_PORTAGE_SOLIDS} from './environment/fork-portage.js';
+import {WATCH_POST_WALLS} from './environment/watch-post-ruin.js';
 import {bindPlayPointer} from './play-pointer.js';
 import {createDodgeKey} from './dodge-key.js';
 import {DISTRICT_HOUSES} from './environment/north-district.js';
@@ -302,7 +303,7 @@ lockDot.visible=false;scene.add(lockDot);
 let camAt=new T.Vector3(-2.5,1.76,-2.9),camAim=new T.Vector3(.12,1.28,3.20);
 const want=new T.Vector3(),look=new T.Vector3(),camFocus=new T.Vector3(),displayCam=new T.Vector3();
 const exploreCamera=createExploreCamera(T,[world.group,world.district.group],southSeal);
-const lodgeGuard=createLodgeCameraGuard(DISTRICT_HOUSES,terrainHeight,[...WEST_TERRACE_SOLIDS,...SLATE_QUARRY_SOLIDS,...FORD_GAUGE_SOLIDS,...FORK_PORTAGE_SOLIDS]);
+const lodgeGuard=createLodgeCameraGuard(DISTRICT_HOUSES,terrainHeight,[...WEST_TERRACE_SOLIDS,...SLATE_QUARRY_SOLIDS,...FORD_GAUGE_SOLIDS,...FORK_PORTAGE_SOLIDS,...WATCH_POST_WALLS]);
 const lodgeEye=new T.Vector3(),lodgeLook=new T.Vector3(),cryptEye=new T.Vector3();
 let cryptArm=null,cryptCoverage=1;
 function updateView(dt){

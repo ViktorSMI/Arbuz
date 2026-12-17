@@ -1146,3 +1146,21 @@ test('the slate portage joins both branches and the off-path sled is solid',asyn
   const gap=(p.x-sled.x)*sin+(p.z-sled.z)*cos;
   assert.ok(gap<=-sled.depth*.5-.56&&gap>=-sled.depth*.5-.566,gap);
 });
+
+test('the roofless watch post has two clear approaches and solid pier walls',async()=>{
+  const {WATCH_POST_TRAIL,WATCH_POST_WALLS}=await import('./src/environment/watch-post-ruin.js');
+  for(const points of [WATCH_POST_TRAIL.slice(),WATCH_POST_TRAIL.slice().reverse()]){
+    const s=dodgeSequence(),p=s.player;[p.x,p.z]=points.shift();
+    for(const [x,z] of points){
+      for(let i=0;i<350&&Math.hypot(x-p.x,z-p.z)>.32;i++)tick(s,{dx:x-p.x,dz:z-p.z},STEP);
+      assert.ok(Math.hypot(x-p.x,z-p.z)<=.32,[x,z,p.x,p.z]);
+    }
+  }
+  const west=WATCH_POST_WALLS[0],s=dodgeSequence(),p=s.player;
+  const sin=Math.sin(west.yaw),cos=Math.cos(west.yaw);
+  Object.assign(p,{x:west.x-sin*2.1,z:west.z-cos*2.1,face:west.yaw});
+  tick(s,{dx:sin,dz:cos,roll:true},STEP);
+  for(let i=0;i<105;i++)tick(s,{dx:sin,dz:cos},STEP);
+  const gap=(p.x-west.x)*sin+(p.z-west.z)*cos;
+  assert.ok(gap<=-west.depth*.5-.56&&gap>=-west.depth*.5-.566,gap);
+});

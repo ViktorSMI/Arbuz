@@ -548,11 +548,16 @@ test('both new north arms connect to different landmarks on a clear dry grade an
   const scene=new T.Scene(),world=createWorld({THREE:T,scene}),d=world.district;
   const sector=d.group.getObjectByName('Fifth sector: windfall and watch post');
   assert.ok(sector.getObjectByName('Windfall: silver driftwood').count>=10);
-  assert.ok(sector.getObjectByName('Watch post: broken ashlar').count>=35);
+  const court=sector.getObjectByName('Watch post: roofless lantern court');
+  const limestone=court.getObjectByName('Watch post: chipped coursed limestone');
+  const lantern=court.getObjectByName('Watch post: amber slit recess');
+  assert.ok(limestone.isMesh&&lantern.isMesh&&court.children.length===2);
+  assert.ok(limestone.geometry.attributes.position.count>=250&&limestone.geometry.attributes.position.count<9600);
+  assert.ok(lantern.material.isMeshBasicMaterial&&lantern.material.vertexColors&&lantern.geometry.attributes.position.count<=120);
   assert.deepEqual(WINDFALL_TRACK[0],WATCH_POST_TRACK[0]);
   assert.deepEqual(WINDFALL_TRACK[0],CAIRN_EXTENSION.at(-1));
   assert.ok(terrainHeight(...WATCH_POST_TRACK.at(-1))-terrainHeight(...WINDFALL_TRACK.at(-1))>2.7);
-  const solids=sector.children.filter(o=>o.isInstancedMesh);
+  const solids=[...sector.children.filter(o=>o.isInstancedMesh),limestone];
   solids.push(d.group.getObjectByName('North cut: broken bedrock'),d.group.getObjectByName('North cut: fractured survey cairn'));
   for(const o of solids)o.material.side=T.DoubleSide;
   world.update(1/60,10,{x:4.4,z:257.3});scene.updateMatrixWorld(true);

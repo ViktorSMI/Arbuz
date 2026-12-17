@@ -25,6 +25,7 @@ import {createRidgeMicrotexture,installRidgeSurface} from './ridge-ground-materi
 import {createRidgeScree} from './ridge-scree.js';
 import {createRidgeLookout,RIDGE_LOOKOUT} from './ridge-lookout.js';
 import {createFarFork,WINDFALL,WATCH_POST} from './far-fork.js';
+import {watchPostCover} from './watch-post-ruin.js';
 import {createForkPortage,forkPortageCover} from './fork-portage.js';
 import {createCairnCut,NORTH_CAIRN} from './cairn-cut.js';
 import {createSlateQuarry,slateQuarryCover} from './slate-quarry.js';
@@ -218,6 +219,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const valleyRoad=new T.Color(0x967f66),valleyFlint=new T.Color(0x79786a);
   const bankGravel=new T.Color(0x8c816d), bankDamp=new T.Color(0x676d60);
   const kilnEarth=new T.Color(0x8b7a63),kilnSilt=new T.Color(0x60574b),kilnReturnTint=new T.Color(0x978973);
+  const watchDust=new T.Color(0x959380),watchFlint=new T.Color(0x747a6a);
   const quarryDust=new T.Color(0x8f8b7e),portageDust=new T.Color(0x8a806f),portageSlate=new T.Color(0x656e65);
   const yardTint=new T.Color(0x8f836b),yardWarm=new T.Color(0x77674e);
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
@@ -262,6 +264,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     color.lerp(soil,meadow*.47);
     const portage=forkPortageCover(x,z)*smooth(.95,1.86,d);
     if(portage>0)color.lerp(portageDust,portage*(.57+.25*cut)).lerp(portageSlate,portage*(1-cut)*.21);
+    const court=watchPostCover(x,z)*smooth(.95,1.81,d);
+    if(court>0)color.lerp(watchDust,court*(.53+.26*cut)).lerp(watchFlint,court*(1-cut)*.21);
     const airy=smooth(282,298,z);
     color.lerp(upland,airy*(.73-.21*w));
     color.lerp(trackstone,airy*w*.48);
