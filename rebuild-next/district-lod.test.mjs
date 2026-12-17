@@ -1300,3 +1300,23 @@ test('wind saddle fades into both old side slopes without a height step',()=>{
   }
   assert.ok(jump<.001,jump);
 });
+
+test('the forest seep is a small animated surface off both road branches, with a dry approach',async()=>{
+  const {createForestSeep,forestSeepCover,FOREST_SEEP_TRAIL}=await import('./src/environment/forest-seep.js');
+  const {terrainHeight}=await import('./src/world.js');
+  const root=new T.Group(),site=createForestSeep(T,root,{height:terrainHeight,grain:null});
+  const water=site.group.children.find(m=>m.isMesh&&m.material.isShaderMaterial);
+  assert.ok(water&&site.group.children.length<=3);
+  const pos=water.geometry.attributes.position;
+  assert.ok(pos.count<500&&water.geometry.index.count<=2400&&!water.material.depthWrite);
+  const before=Array.from(pos.array);
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+    assert.ok(Math.abs(y-terrainHeight(x,z)-.031)<.004,[x,y,z]);
+    for(const [u,v] of FOREST_SEEP_TRAIL)assert.ok(Math.hypot(x-u,z-v)>.59,[x,z,u,v]);
+  }
+  site.update(32.5);assert.equal(water.material.uniforms.uTime.value,32.5);
+  assert.deepEqual(before,Array.from(pos.array));
+  assert.equal(forestSeepCover(0,60),0);
+  assert.equal(forestSeepCover(-20,84),0);
+});

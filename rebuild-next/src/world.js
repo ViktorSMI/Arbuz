@@ -477,7 +477,7 @@ export function createWorld({THREE:T,scene,renderer}) {
   for(const b of [masonry,slab,arenaSlab,rubble,timber,iron,glass,crownLeaves,crownFar,leavesFine,grass,ferns])b.finish();
   const district=createNorthDistrict({THREE:T,scene,height:terrainHeight,grain:groundTex,groundSurface});
   return {group,water,district,update(dt,t,player){
-    district.update(player);
+    district.update(player,t);
     const p=sparkGeo.attributes.position;
     for(let i=0;i<sparks.length;i++){const [x,y,z,a]=sparks[i];p.setXYZ(i,x+.14*Math.sin(t*.63+a),y+.11*Math.sin(t*.81+a*2),z+.12*Math.cos(t*.49+a));}
     p.needsUpdate=true;

@@ -30,6 +30,7 @@ import {createSlateQuarry,slateQuarryCover} from './slate-quarry.js';
 import {createPineBoughs} from './pine-boughs.js';
 import {createTerrainTiles} from './district-terrain-tiles.js';
 import {createRoadIndex} from './road-index.js';
+import {createForestSeep,forestSeepCover} from './forest-seep.js';
 import {createCreek} from './wooded-saddle.js';
 import {createVillageMarket,MARKET_WELL} from './village-market.js';
 import {createSlateTarn,tarnGround,SLATE_TARN} from './slate-tarn.js';
@@ -204,6 +205,9 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const yards=new T.Group();yards.name='Village: connected working yards';root.add(yards);
   createVillageYards(T,yards,{height,grain,roadDistance});
   const westTerrace=createWestTerrace(T,root,{height,grain});
+  const seepNode=new T.Group();root.add(seepNode);
+  const forestSeep=createForestSeep(T,seepNode,{height,grain});
+  const seepLeaf=new T.Color(0x7c7356),seepWet=new T.Color(0x3c514a);
   const stationSilt=new T.Color(0x93836f),saddleDust=new T.Color(0xa19580);
   const meridianGravel=new T.Color(0x9b917a),basinGrass=new T.Color(0x777b65),basinStone=new T.Color(0x8b948c);
   const valleyRoad=new T.Color(0x967f66),valleyFlint=new T.Color(0x79786a);
@@ -220,6 +224,11 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     color.copy(soil).lerp(ridge,e*.84).lerp(pebble,cut*.28).lerp(sand,w*.86);
     color.multiplyScalar(.81+.22*cut+(1-smooth(1.1,3.8,d))*.05);
     color.lerp(quarryDust,slateQuarryCover(x,z)*smooth(.85,1.65,d)*(.46+.22*cut));
+    const seep=forestSeepCover(x,z);
+    if(seep>0){
+      const variation=.49+.22*Math.sin(x*2.8-z*1.94);
+      color.lerp(seepLeaf,seep*variation).lerp(seepWet,seep*(1-variation)*.64);
+    }
     const lived=Math.max(yardCover(x,z),westTerraceCover(x,z));
     if(lived>0){
       const dust=.50+.26*Math.sin(x*1.88+z*2.41)+.22*Math.cos(z*2.79-x*2.52);
@@ -509,12 +518,14 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   }
   // This milestone is a *fixed* district. Rendering batches are toggled at
   // coarse regional thresholds; no streamed kilometer-level world exists yet.
-  function update(player){
+  function update(player,t=0){
     terrain.update(player);
     if(!player)return;
     const {x,z}=player;
     root.visible=z>=31.3;
     zones.forest.visible=z<=112;
+    seepNode.visible=z>=45&&z<=105&&x>=-12&&x<=39;
+    if(seepNode.visible)forestSeep.update(t);
     zones.lodge.visible=z>41&&x<24;
     zones.ridge.visible=z>43&&x>-45;
     sector.visible=z>=103;
