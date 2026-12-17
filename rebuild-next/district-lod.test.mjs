@@ -440,8 +440,11 @@ test('the village waylamp lights the return bend without entering travel or foll
 test('fork pines keep their instanced batches and leave the low travel lane clear',()=>{
   const scene=new T.Scene(),world=createWorld({THREE:T,scene});
   const changed=[],stock=[],trunks=[];
+  const grove=world.district.group.getObjectByName('Slate tarn: wind-shaped shoreline grove');
   world.district.group.traverse(o=>{
     if(!o.isInstancedMesh)return;
+    // The shoreline grove has its own batching and path-visibility contract.
+    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove)return;
     if(o.name==='Pine trunks')trunks.push(o);
     if(o.name==='Pine branches')(o.geometry.name==='Seven folded needle boughs'?changed:stock).push(o);
   });
@@ -1119,4 +1122,40 @@ test('the dry tarn landing skirts the old shore rocks and has a walkable shelter
   }
   assert.ok(g<.275&&n>=620,{g,n});
   assert.ok(d.lodStats().activeDetail<=9);
+});
+
+test('the wind-shaped tarn grove keeps an instanced canopy away from the traveled shore',()=>{
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  const grove=d.group.getObjectByName('Slate tarn: wind-shaped shoreline grove');
+  assert.ok(grove);
+  const draws=[];
+  grove.traverse(o=>{if(o.isMesh)draws.push(o);});
+  assert.ok(draws.length>=2&&draws.length<=8);
+  assert.ok(draws.every(o=>o.isInstancedMesh&&o.count>0));
+  assert.ok(draws.every(o=>o.geometry.getAttribute('position').array.every(Number.isFinite)),
+    'Shoreline pine vertices must stay finite, including the tip ring');
+  const crowns=draws.filter(o=>o.name==='Pine branches'),stems=draws.filter(o=>o.name==='Pine trunks');
+  const treeCount=stems.reduce((s,o)=>s+o.count,0);
+  assert.ok(treeCount>=8&&treeCount<=35,treeCount);
+  assert.ok(crowns.length&&crowns.every(o=>o.material.alphaTest>0&&!o.material.transparent));
+  const tris=draws.reduce((n,o)=>n+(o.geometry.index?.count??o.geometry.attributes.position.count)*o.count/3,0);
+  assert.ok(tris<=24000,tris);
+  w.update(1/60,4,{x:17,z:153});
+  assert.equal(grove.parent.visible,false);
+  w.update(1/60,4,{x:-20,z:221});
+  assert.equal(grove.parent.visible,true);
+  scene.updateMatrixWorld(true);
+  let checked=0;
+  for(const path of [TARN_EXTENSION,TARN_LANDING_TRAIL,TARN_LANDING_INTERIOR,[TARN_EXTENSION.at(-1),...CAIRN_EXTENSION.slice(0,3)]]){
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i-1],dx=path[i][0]-x,dz=path[i][1]-z,len=Math.hypot(dx,dz),step=Math.ceil(len*4);
+      for(let j=0;j<=step;j++)for(const off of [-.57,0,.57]){
+        const X=x+dx*j/step+dz/len*off,Z=z+dz*j/step-dx/len*off,h=terrainHeight(X,Z);
+        const ray=new T.Raycaster(new T.Vector3(X,h+1.98,Z),new T.Vector3(0,-1,0),0,1.9);
+        assert.equal(ray.intersectObjects(draws,false).length,0,JSON.stringify({X,Z}));
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked>500);
 });

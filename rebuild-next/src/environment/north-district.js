@@ -1,3 +1,4 @@
+import {createTarnGrove,fitsTarnGrove} from './tarn-pines.js';
 import {createTarnLanding} from './tarn-landing.js';
 import {gradeTarnLanding,tarnLandingCover} from './tarn-landing-layout.js';
 import {createCharcoalKiln} from './charcoal-kiln.js';
@@ -322,14 +323,20 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   }
   // Smaller woodland drifts near the basin. The meadows leading to the
   // arch and the water remain open so the hero and destination read at once.
+  const tarnGrove=new T.Group();tarnGrove.name='Slate tarn: wind-shaped shoreline grove';tarn.add(tarnGrove);
+  const grove=createTarnGrove(T,tarnGrove,{height,grain,needles:boughs.material});
   const tarnRng=sample(0x726400),pt=SLATE_TARN;
   for(let i=0;i<153;i++){
     const x=-49+tarnRng()*99,z=177+tarnRng()*63,h=3.9+tarnRng()*4.92;
     const bowl=Math.hypot((x-pt.x)/pt.rx,(z-pt.z)/pt.rz);
     if(beforeCairnRoads.near(x,z).d<4.9||bowl<1.24||Math.hypot(x+9.2,z-207)<10.4)continue;
     if(roadDistance(x,z)<4.9){for(let j=0;j<5;j++)plantRng();continue;}
-    frostPine('tarn',x,z,h,334+i);
+    if(fitsTarnGrove(x,z)){
+      grove.add(x,z,h,334+i);
+      for(let j=0;j<5;j++)plantRng();
+    }else frostPine('tarn',x,z,h,334+i);
   }
+  grove.finish();
   for(const [x,z,w,h,d] of [[-22,181,5,2.8,3.6],[16.5,185,3.3,3.1,3.4],[-25.9,195,4.2,1.9,4.1],[3,207,3.5,2.6,4.0],[-36.5,214,5.7,3.8,4.7],[-14.3,227,6.9,4.2,4.6],[7.7,219,4.2,2.7,3.1]]){
     const y=height(x,z);
     add('tarn','Slate tarn: shore outcrops',boulder,stone,x,y+h*.19,z,w,h,d,0x68746e,z*.121,.29,-.26);
