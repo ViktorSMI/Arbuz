@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as THREE from 'three';
 import {createGuardian} from './src/guardian.js';
-import {PATTERNS} from './src/combat.js';
+import {PATTERNS,createGame,tick,STEP,bossPose} from './src/combat.js';
 
 const fixture=()=>{
   const g=createGuardian(THREE);
@@ -67,4 +67,59 @@ test('loaded scythes separate in silhouette and the brace has no strike-start ju
     assert(Math.abs(width()-idle)<1e-10);
     assert(Math.abs(rig.position.y+.055)<1e-10);
   }
+});
+
+function chaseFixture({x=0,z=24,bx=0,bz=28,windAt=40}={}){
+  const g=fixture(),s=createGame('fight'),heels=[];
+  Object.assign(s.player,{x,z});Object.assign(s.boss,{x:bx,z:bz,next:windAt});
+  g.root.traverse(o=>{if(o.name==='Keeper heel')heels.push(o);});
+  assert.equal(heels.length,6);
+  function frame(input={}) {
+    tick(s,input,STEP);tick(s,input,STEP);
+    g.root.position.set(s.boss.x,0,s.boss.z);g.root.rotation.y=s.boss.face;
+    g.update({...bossPose(s.boss),time:s.t,hit:s.boss.hit});
+    g.root.updateMatrixWorld(true);
+    return heels.map(h=>({local:h.position.clone(),world:h.getWorldPosition(new THREE.Vector3())}));
+  }
+  return {g,s,frame};
+}
+
+test('during a straight accepted chase each planted Keeper tripod holds the floor',()=>{
+  const {s,frame}=chaseFixture();let previous=null,lastZ=s.boss.z;
+  const steps=[];
+  for(let i=0;i<128;i++){
+    const now=frame({dz:-1});
+    if(i>35&&s.boss.phase==='idle'&&lastZ-s.boss.z>.033)
+      for(let j=0;j<now.length;j++)
+        if(now[j].local.y<.071001&&previous[j].local.y<.071001)
+          steps.push(now[j].world.distanceTo(previous[j].world));
+    previous=now;lastZ=s.boss.z;
+  }
+  assert.ok(steps.length>190,steps.length);
+  assert.ok(Math.max(...steps)<.003,Math.max(...steps));
+});
+
+test('the clamped Keeper stops stepping and the first windup keeps the last chase pose',()=>{
+  const boundary=chaseFixture({x:10.9,z:33,bx:8.45,bz:32});
+  const a=boundary.frame();let b;for(let i=0;i<40;i++)b=boundary.frame();
+  assert.ok(Math.hypot(boundary.s.boss.x-10.9,boundary.s.boss.z-33)>2.1);
+  for(let i=0;i<6;i++)assert.ok(a[i].world.distanceTo(b[i].world)<1e-9);
+  const chase=chaseFixture({windAt:.27});let prev=null,advance=0,observed=false;
+  for(let i=0;i<120;i++){
+    const oldPhase=chase.s.boss.phase,oldZ=chase.s.boss.z,feet=chase.frame({dz:-1});
+    advance+=oldZ-chase.s.boss.z;
+    if(oldPhase==='idle'&&chase.s.boss.phase==='windup'){
+      assert.ok(advance>.45);
+      assert.ok(Math.max(...feet.map((f,j)=>f.world.distanceTo(prev[j].world)))<.045);
+      observed=true;
+    }
+    if(chase.s.boss.phase==='windup'&&chase.s.boss.age>.15){
+      const staticPose=fixture(),opt={...bossPose(chase.s.boss),time:chase.s.t};
+      staticPose.update(opt);
+      for(let j=0;j<2;j++)assert.deepEqual(chase.g.claws[j].position.toArray(),staticPose.claws[j].position.toArray());
+      break;
+    }
+    prev=feet;
+  }
+  assert.ok(observed);
 });

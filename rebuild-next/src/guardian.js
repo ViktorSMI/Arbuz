@@ -176,7 +176,7 @@ export function createGuardian(THREE) {
     const inner=mesh(legSegments,linkGeometry,shell);
     const lower=mesh(legSegments,shinGeometry,i===0?oxidized:shell);
     const joint=mesh(legSegments,rivetGeometry,flesh);
-    const heel=mesh(legSegments,skullGeometry,edge);
+    const heel=mesh(legSegments,skullGeometry,edge);heel.name='Keeper heel';
     let blade;
     if(i===0){
       blade=new THREE.Group();blade.name=side<0?'Left scythe':'Right scythe';legSegments.add(blade);
@@ -198,7 +198,26 @@ export function createGuardian(THREE) {
     o.scale.set(thickness,axis.length(),thickness);
   }
 
-  function update({time=0,move=0,phase='idle',progress=0,hit=0,pattern=null}={}) {
+  // Travel, not player distance or a wall-clock loop, advances the two
+  // alternating tripods. A stance foot moves backward by exactly the
+  // distance the root advances during a steady straight chase.
+  const strideLength=1.02,stance=.60;
+  let sampleX=NaN,sampleZ=NaN,sampleTime=NaN,previousPhase='idle';
+  let gaitPhase=0,gaitWeight=0,braceWeight=0;
+  function update({time=0,phase='idle',progress=0,hit=0,pattern=null}={}) {
+    const {x,z}=root.position,dt=time-sampleTime,d=Math.hypot(x-sampleX,z-sampleZ);
+    if(!Number.isFinite(d)||!Number.isFinite(dt)||dt<0||d>1.4){
+      gaitPhase=0;gaitWeight=0;braceWeight=0;
+    }else if(phase==='idle'){
+      if(previousPhase!=='idle')gaitWeight=0;
+      else if(dt>0){
+        gaitPhase=(gaitPhase+d/strideLength)%1;
+        const active=ease(clamp(d/dt/.70,0,1));
+        gaitWeight=mix(gaitWeight,active,1-Math.exp(-dt*(active>gaitWeight?17:23)));
+      }
+    }else if(phase==='windup'&&previousPhase==='idle')braceWeight=gaitWeight;
+    if(phase!=='idle'&&phase!=='windup')gaitWeight=braceWeight=0;
+    sampleX=x;sampleZ=z;sampleTime=time;previousPhase=phase;
     const p=clamp(progress,0,1);
     const rise=(a,b)=>ease(clamp((p-a)/(b-a),0,1));
     const wind=phase==='windup'?rise(.06,.79):phase==='strike'?1-rise(0,.075/(pattern?.strike??.30)):0;
@@ -211,12 +230,12 @@ export function createGuardian(THREE) {
     const brace=phase==='windup'?rise(0,.32)*(1-.45*wind):phase==='strike'?.55*wind:0;
     const recoil=phase==='stagger'?Math.sin(p*Math.PI):0;
     const fallen=phase==='dead'?ease(p):0;
-    const walk=clamp(move,0,1)*(1-fallen);
+    const walk=phase==='idle'?gaitWeight:phase==='windup'?braceWeight*(1-rise(0,.175)):0;
     const sweep=pattern?.id==='sweep', slam=pattern?.id==='slam';
     const sweepAngle=sweep?-.44*wind+.56*weight:0;
-    rig.position.set(Math.sin(time*8)*recoil*.043,.045+walk*.034*Math.sin(time*12)-fallen*.245-.10*brace-.10*weight,-.12*wind+.14*weight-.14*recoil);
+    rig.position.set(Math.sin(time*8)*recoil*.043,.045+walk*.028*Math.sin(gaitPhase*4*Math.PI)-fallen*.245-.10*brace-.10*weight,-.12*wind+.14*weight-.14*recoil);
     rig.rotation.set(-wind*(slam?.42:.28)+weight*(slam?.49:.33)+fallen*.09,
-      sweepAngle+Math.sin(time*5)*.044*walk,fallen*.33+Math.sin(time*30)*recoil*.045);
+      sweepAngle+Math.sin(gaitPhase*2*Math.PI)*.033*walk,fallen*.33+Math.sin(time*30)*recoil*.045);
     head.position.y=1.72-fallen*.28;
     head.rotation.set(.06+.09*wind+.19*weight,-.075*Math.sin(time*.81)*(1-wind)*(1-weight),recoil*.11);
     for(let i=0;i<2;i++){
@@ -234,7 +253,10 @@ export function createGuardian(THREE) {
     core.scale.set(.105+.024*wind,.143+.028*wind,.08);
     rig.updateMatrix();
     for(const {side,i,inner,lower,joint,heel,blade} of legs){
-      const t=time*8.5+(i%2)*Math.PI+(side<0?Math.PI:0),s=Math.sin(t),c=Math.cos(t);
+      const cycle=(gaitPhase+(i%2)*.5+(side<0?.5:0))%1;
+      const swinging=cycle>=stance,swing=swinging?(cycle-stance)/(1-stance):0;
+      const offset=walk*strideLength*stance*(swinging?ease(swing)-.5:.5-cycle/stance);
+      const lift=swinging?walk*.165*Math.pow(Math.sin(Math.PI*swing),1.3):0;
       const front=i===0,z=.88-i*.73;
       const lifted=front?wind*(slam?.82:sweep?(side>0?.48:.29):.48):0;
       // Pull the scythes outward before striking. Lateral reach returns to
@@ -243,9 +265,9 @@ export function createGuardian(THREE) {
       const plantedBack=front?0:.10*(wind+weight);
       const thigh=v(side*(.59+i*.02),1.11,z).applyMatrix4(rig.matrix);
       const knee=v(side*(1.04+i*.075+wind*.11+fallen*.21+flare*.72)+(front?sweepAngle*.39:0),
-        .83+.16*walk*Math.max(0,s)-fallen*.45+lifted*.86,z-.18+walk*c*.34+(front?.28*weight:0));
+        .83+lift*.68-fallen*.45+lifted*.86,z-.18+offset*.79+(front?.28*weight:0));
       const foot=v(side*(1.18+i*.065+fallen*.18+flare)+(front?sweepAngle*.83:0),
-        .071+.17*walk*Math.pow(Math.max(0,s),1.5)+lifted,z-.28+walk*c*.40-plantedBack+(front?-.18*wind+.47*weight:0));
+        .071+lift+lifted,z-.28+offset-plantedBack+(front?-.18*wind+.47*weight:0));
       link(inner,thigh,knee,front?.175:.145-i*.015);
       link(lower,knee,foot,front?.117:.107-i*.006);
       joint.position.copy(knee);joint.scale.setScalar(front?.162:.145);
