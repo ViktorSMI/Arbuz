@@ -1,3 +1,6 @@
+import {installVillageGround} from './village-ground-material.js';
+import {createVillageYards} from './village-yards.js';
+import {gradeShortcut,yardCover} from './village-yard-layout.js';
 import {createDryStoneBoundary} from './dry-stone-boundary.js';
 import {createFarmsteadEntry} from './farmstead-entry.js';
 import {createNorthHorizon} from './north-horizon.js';
@@ -131,7 +134,7 @@ export function northDistrictHeight(x,z){
   if(!near.extension&&near.x<0&&x<-13&&z>106){
     centerY+=(originalProfile(x,z)-centerY)*smooth(106,109,z);
   }
-  const newSurface=ground*(1-cut)+centerY*cut;
+  const newSurface=gradeShortcut(x,z,ground*(1-cut)+centerY*cut,near.d);
   if(tarnBank<=0)return newSurface;
   const old=beforeCairnRoads.near(x,z),oldCut=1-smooth(1.4,8.0,old.d);
   const oldY=old.extension?northGrade(old.z):profile(old.x,old.z);
@@ -155,6 +158,9 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createRidgeScree(T,ridgeLookout,{height,grain,distance:roadDistance,route:RIDGE_LOOP});
   const market=new T.Group();market.name='Village: Well Market Square';root.add(market);
   createVillageMarket(T,market,{height,grain});
+  const yards=new T.Group();yards.name='Village: connected working yards';root.add(yards);
+  createVillageYards(T,yards,{height,grain,roadDistance});
+  const yardTint=new T.Color(0x8f836b),yardWarm=new T.Color(0x77674e);
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
   const upland=new T.Color(0x999683),trackstone=new T.Color(0x9e9482),scree=new T.Color(0xb0ab96),turf=new T.Color(0x837b58);
   const ridgeMicro=createRidgeMicrotexture(T);
@@ -163,6 +169,11 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     const cut=.40+.25*Math.sin(x*.954+z*.632)+.21*Math.sin(z*1.69-x*.82);
     color.copy(soil).lerp(ridge,e*.84).lerp(pebble,cut*.28).lerp(sand,w*.86);
     color.multiplyScalar(.81+.22*cut+(1-smooth(1.1,3.8,d))*.05);
+    const lived=yardCover(x,z);
+    if(lived>0){
+      const dust=.50+.26*Math.sin(x*1.88+z*2.41)+.22*Math.cos(z*2.79-x*2.52);
+      color.lerp(yardTint,lived*(.57+.30*dust)).lerp(yardWarm,lived*(1-dust)*.28);
+    }
     const meadow=smooth(127,145,z)*(1-w*.90);
     color.lerp(soil,meadow*.47);
     const airy=smooth(282,298,z);
@@ -175,7 +186,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     color.lerp(scree,rim*smooth(.52,.86,strata)*.40);
     color.lerp(turf,rim*(1-smooth(.21,.49,strata))*.28);
   }
-  const terrainMaterial=installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro);
+  const terrainMaterial=installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro),ridgeMicro);
   const terrain=createTerrainTiles(T,statics,{
     left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:17,height,material:terrainMaterial,shade:shadeTerrain
   });
@@ -212,7 +223,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     }
   }
   const roadG=new T.BufferGeometry();roadG.setAttribute('position',new T.Float32BufferAttribute(rp,3));roadG.setAttribute('color',new T.Float32BufferAttribute(rc,4));roadG.setAttribute('uv',new T.Float32BufferAttribute(ruv,2));roadG.setIndex(ri);roadG.computeVertexNormals();
-  const road=new T.Mesh(roadG,installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,transparent:true,depthWrite:false,side:T.DoubleSide,roughness:.94,polygonOffset:true,polygonOffsetFactor:-1}),ridgeMicro,true));road.name='District: road ribbons';road.receiveShadow=true;road.renderOrder=1;statics.add(road);
+  const road=new T.Mesh(roadG,installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,transparent:true,depthWrite:false,side:T.DoubleSide,roughness:.94,polygonOffset:true,polygonOffsetFactor:-1}),ridgeMicro,true),ridgeMicro,true));road.name='District: road ribbons';road.receiveShadow=true;road.renderOrder=1;statics.add(road);
   const box=new T.BoxGeometry(1,1,1),stem=new T.CylinderGeometry(.60,1,1,7),boulder=new T.IcosahedronGeometry(1,1);
   const sample=(seed)=>{let a=seed;return()=>((a=Math.imul(1664525,a)+1013904223|0)>>>0)/4294967296;};
   const plantRng=sample(0x462100);

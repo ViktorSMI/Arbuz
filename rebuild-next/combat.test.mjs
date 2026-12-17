@@ -179,3 +179,23 @@ test('well permits a glancing slide and clear tangent but cannot be tunneled by 
   assert(wellClearance(long)>=wellRadius-1e-8 && wellClearance(long)<wellRadius+.001);
   assert(long.player.z<MARKET_WELL.z);
 });
+
+test('the timber workbench blocks a direct approach and leaves the shortcut open',async()=>{
+  const {VILLAGE_WORKBENCH:S,VILLAGE_SHORTCUT:shortcut}=await import('./src/environment/village-yard-layout.js');
+  const co=Math.cos(S.yaw),si=Math.sin(S.yaw);
+  for(const roll of [false,true]){
+    const g=createGame('explore');g.gateOpen=true;g.boss.phase='dead';
+    Object.assign(g.player,{x:S.x-si*1.6,z:S.z-co*1.6,face:S.yaw});
+    for(let i=0;i<120;i++)tick(g,{dx:si,dz:co,roll:roll&&i===0},STEP);
+    const p=g.player,u=(p.x-S.x)*co-(p.z-S.z)*si,v=(p.x-S.x)*si+(p.z-S.z)*co;
+    assert.ok(Math.abs(u)<.04);
+    assert.ok(Math.abs(v+S.depth*.5+.56)<.003);
+  }
+  const g=createGame('explore');g.gateOpen=true;g.boss.phase='dead';
+  Object.assign(g.player,{x:shortcut[0][0],z:shortcut[0][1]});
+  for(const [x,z] of shortcut.slice(1)){
+    for(let i=0;i<210&&Math.hypot(x-g.player.x,z-g.player.z)>.25;i++)
+      tick(g,{dx:x-g.player.x,dz:z-g.player.z},STEP);
+    assert.ok(Math.hypot(x-g.player.x,z-g.player.z)<.26);
+  }
+});

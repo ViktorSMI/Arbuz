@@ -6,6 +6,7 @@ import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
 import {createRidgeMicrotexture} from './src/environment/ridge-ground-material.js';
 import {createTerrainContactShadow} from './src/terrain-contact-shadow.js';
+import {VILLAGE_SHORTCUT,VILLAGE_YARDS,VILLAGE_WORKBENCH,gradeShortcut,shortcutDistance,yardCover} from './src/environment/village-yard-layout.js';
 import {createRidgeScree} from './src/environment/ridge-scree.js';
 import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,RIDGE_LOOP,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
@@ -929,5 +930,64 @@ test('produce stall has a real hanging valance and remains entirely on the old m
     const eye=new T.Vector3(cx,Math.max(y+3.04,terrainHeight(cx,cz)+1.3),cz);
     const aim=new T.Vector3(x,y+1.03,z).sub(eye),dist=aim.length();
     assert.equal(new T.Raycaster(eye,aim.normalize(),.12,dist).intersectObjects(parts,false).length,0,{x,z,yaw});
+  }
+});
+
+test('working yards connect the two village lanes without reshaping their intact road strips',()=>{
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  const yard=d.group.getObjectByName('Village: connected working yards'),B=VILLAGE_WORKBENCH;
+  assert.ok(yard);
+  assert.ok(VILLAGE_YARDS.every(q=>yardCover(q.x,q.z)>.95));
+  assert.equal(yardCover(25,90),0);
+  const objects=yard.children,names=objects.map(o=>o.name);
+  assert.ok(names.includes('Village yards: fitted garden furrows'));
+  assert.ok(names.includes('Village yards: chipped drain and sett remnants'));
+  assert.ok(names.includes('Village yards: edge grasses'));
+  assert.ok(names.includes('Village yards: braced workbench'));
+  assert.ok(objects.length<=8);
+  const bench=yard.getObjectByName('Village yards: braced workbench');
+  assert.ok(bench.count>=18);
+  const M=new T.Matrix4(),p=new T.Vector3(),u=new T.Vector3(),frame=new T.Vector3();
+  const b=bench.geometry.attributes.position,C=Math.cos(B.yaw),S=Math.sin(B.yaw);
+  let raised=0,low=0,minD=Infinity;
+  for(let i=0;i<bench.count;i++){
+    bench.getMatrixAt(i,M);let bottom=Infinity,top=-Infinity;
+    for(let j=0;j<b.count;j++){
+      p.fromBufferAttribute(b,j).applyMatrix4(M).applyMatrix4(bench.matrixWorld);
+      const X=p.x-B.x,Z=p.z-B.z,Y=p.y-terrainHeight(p.x,p.z);
+      assert.ok(Math.abs(X*C-Z*S)<=B.width*.5+1e-5,{X,Z});
+      assert.ok(Math.abs(X*S+Z*C)<=B.depth*.5+1e-5,{X,Z});
+      minD=Math.min(minD,shortcutDistance(p.x,p.z));
+      assert.ok(districtRoadDistance(p.x,p.z)>3.8);
+      bottom=Math.min(bottom,Y);top=Math.max(top,Y);
+    }
+    if(bottom<0)low++;
+    if(top>.64)raised++;
+  }
+  assert.ok(low>=4&&raised>=5);assert.ok(minD>1.32,minD);
+  let grade=0,cross=0,threeYardRays=0;
+  w.update(1/60,4,{x:-27.25,z:94.7});scene.updateMatrixWorld(true);
+  const walk=VILLAGE_SHORTCUT;
+  for(let i=1;i<walk.length;i++){
+    const [x0,z0]=walk[i-1],[x1,z1]=walk[i],dx=x1-x0,dz=z1-z0,L=Math.hypot(dx,dz),N=Math.ceil(L*18);
+    for(let j=0;j<N;j++){
+      const t=j/N,x=x0+dx*t,z=z0+dz*t;
+      for(const side of [-1,-.70,0,.70,1]){
+        const X=x+side*dz/L,Z=z-side*dx/L,y=terrainHeight(X,Z),next=terrainHeight(X+dx/N,Z+dz/N);
+        grade=Math.max(grade,Math.abs(next-y)*N/L);
+        if(j%2===0&&Math.abs(side)<=.70){
+          const r=new T.Raycaster(frame.set(X,y+1.8,Z),u.set(0,-1,0),0,1.72);
+          assert.equal(r.intersectObjects(objects,false).length,0,{X,Z,side});
+          threeYardRays++;
+        }
+      }
+      cross=Math.max(cross,Math.abs(terrainHeight(x+dz/L,z-dx/L)-terrainHeight(x-dz/L,z+dx/L))*.5);
+    }
+  }
+  assert.ok(grade<.10&&cross<.07&&threeYardRays>350,{grade,cross,threeYardRays});
+  for(const [x,z] of [[-27.65,90.75],[-22.05,103.5],[-35.6,116.3]]){
+    assert.equal(gradeShortcut(x,z,12,districtRoadDistance(x,z)),12);
+    w.update(1/60,5,{x,z});
+    assert.ok(d.lodStats().activeDetail<=9);
   }
 });

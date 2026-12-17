@@ -1,5 +1,6 @@
 import { DISTRICT_BOUNDS, DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './environment/north-district.js';
 import { MARKET_WELL } from './environment/village-market.js';
+import {VILLAGE_WORKBENCH} from './environment/village-yard-layout.js';
 export const STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 const angle=(x,z)=>Math.atan2(x,z);
@@ -24,6 +25,8 @@ const LODGES=DISTRICT_HOUSES.map(([x,z,w,d,,,turn])=>({
   x,z,hx:w*LODGE_FOOTING_SCALE[0]*.5,hz:d*LODGE_FOOTING_SCALE[1]*.5,
   sin:Math.sin(turn),cos:Math.cos(turn)
 }));
+const {x:workX,z:workZ,width:workW,depth:workD,yaw:workYaw}=VILLAGE_WORKBENCH;
+LODGES.push({x:workX,z:workZ,hx:workW*.5,hz:workD*.5,sin:Math.sin(workYaw),cos:Math.cos(workYaw)});
 const DISTRICT_SKIN=.00005;
 // One envelope includes the broad rolling shell and never expands through
 // a wall on the frame Shift changes the visible silhouette.
