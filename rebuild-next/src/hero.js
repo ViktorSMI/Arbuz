@@ -490,11 +490,11 @@ export function createHero(T) {
   }
   let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
-  function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,backstep=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
     state.stride=(state.stride+dt*(5.4+5.4*state.weight)*state.weight)%TAU;
-    const walkingDistrict=typeof ground==='function'&&!dead&&dodge<0&&attack<0&&hit<0;
+    const walkingDistrict=typeof ground==='function'&&!dead&&dodge<0&&jump<0&&attack<0&&hit<0;
     advanceTravel(walkingDistrict,dt);
     // A free roll has residual motion, but travel's foot locks were reset
     // every frame of the tuck. Hand the stride over from the unfolding pose
@@ -556,10 +556,13 @@ export function createHero(T) {
     const draw=carry>0?0:load,sweep=carry>0?0:strike;
     const cutWeight=carry>0?carry:1;
     const attackBlend=a<0?0:rise(a/.125)*(1-rise((a-.71)/.29))*cutWeight;
+    const airborne=jump>=0&&!dead;
+    const tuckKnees=airborne?rise(jump/.095)*(.30+.70*rise((verticalSpeed+4.2)/7)):0;
+    const spring=land>=0&&!dead?Math.sin(Math.PI*cap(land/.16)):0;
     const stepLean=backstep<0?0:Math.sin(Math.PI*cap(backstep));
     const recoil=hit<0?0:Math.sin(Math.PI*cap(hit))*Math.exp(-1.9*cap(hit));
-    body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.088*blend+.50*blend*blend-.074*draw-.098*sweep-.048*stepLean;
-    body.rotation.set((.068*weight)*(1-blend)+1.22*blend-.13*recoil-.035*draw+.10*sweep-.14*stepLean,0,dead?1.46:.052*draw-.045*sweep);
+    body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.088*blend+.50*blend*blend-.074*draw-.098*sweep-.048*stepLean-.09*spring;
+    body.rotation.set((.068*weight)*(1-blend)+1.22*blend-.13*recoil-.035*draw+.10*sweep-.14*stepLean+.19*tuckKnees+.12*spring,0,dead?1.46:.052*draw-.045*sweep);
     // Movement takes its new direction immediately. Keep the visible suit's
     // old heading through the first instant, then turn as it folds into the
     // rind. The separate rolling shell always follows the real roll heading.
@@ -579,9 +582,11 @@ export function createHero(T) {
       const duty=walkingDistrict?travel.duty:.57;
       const phase=(stride/TAU+i*.5)%1, planted=phase<duty;
       const walkT=planted?phase/duty:(phase-duty)/(1-duty);
-      const stepZ=weight*(planted?lerp(.25,-.25,walkT):lerp(-.25,.25,rise(walkT)))*(1-.9*attackBlend)
+      const groundStepZ=weight*(planted?lerp(.25,-.25,walkT):lerp(-.25,.25,rise(walkT)))*(1-.9*attackBlend)
         -sign*(.06*draw+.135*sweep);
-      const lift=planted?0:.17*Math.sin(walkT*Math.PI)*weight*(1-.9*attackBlend)*(1-blend);
+      const groundLift=planted?0:.17*Math.sin(walkT*Math.PI)*weight*(1-.9*attackBlend)*(1-blend);
+      const stepZ=airborne?tuckKnees*(i===0?.24:-.16):groundStepZ;
+      const lift=airborne?tuckKnees*(i===0?.22:.14):groundLift;
       const a1=.314,a2=.425, targetY=-.735-body.position.y+lift+.137*blend;
       const scaled=Math.min(.737,Math.hypot(targetY,stepZ));
       const knee=Math.acos(Math.max(-1,Math.min(1,(scaled*scaled-a1*a1-a2*a2)/(2*a1*a2))));
@@ -595,10 +600,10 @@ export function createHero(T) {
       intent.swingPitch=planted?0:.19*Math.sin(walkT*TAU)*weight;
       if(walkingDistrict&&travel.blend>.001)planTravel(i,phase,planted,intent);
       soles[i].userData.travelSupport=walkingDistrict&&travel.blend>.95&&intent.planted;
-      arms[i].rotation.set(-p*.34*weight-.46*blend,sign*.10,sign*(.18+.03*weight));
+      arms[i].rotation.set(-p*.34*weight-.46*blend+(i===0?-.38:.26)*tuckKnees,sign*.10,sign*(.18+.03*weight+.28*tuckKnees));
       arms[i].userData.elbow.rotation.set(-.28-Math.max(0,p)*.43*weight-.92*blend,-sign*.03,sign*.04);
     }
-    if(body.visible&&!dead) {
+    if(body.visible&&!dead&&!airborne) {
       body.updateWorldMatrix(true,true);
       let bottom=Infinity;
       for (const mesh of soles) {

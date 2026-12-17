@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createGame,tick,STEP} from './src/combat.js';
 import {terrainHeight} from './src/world.js';
+import {SLATE_TARN} from "./src/environment/slate-tarn.js";
 import {createTarnContacts,createTarnSampler,shallowTarn} from './src/tarn-contact.js';
 
 test('only solved motion on the drawn shallow shore emits water contacts',()=>{
@@ -45,4 +46,18 @@ test('ripple render pool is fixed, stationary water expires and reset clears rep
   assert.equal(mesh.visible,false);
   ripples.reset();
   assert.deepEqual(ripples.stats(),{active:0,emitted:0});
+});
+
+test('an airborne sample rebases the trail rather than drawing a chord on landing',()=>{
+  const hits=[];
+  const tarn=createTarnSampler(()=>SLATE_TARN.level-.20,(...event)=>hits.push(event));
+  const {x,z}=SLATE_TARN;
+  tarn.update(x,z,false);
+  tarn.update(x+.30,z,false,true);
+  tarn.update(x+.85,z,false,true);
+  tarn.update(x+.85,z,false);
+  assert.deepEqual(hits,[]);
+  tarn.update(x+.94,z,false);
+  assert.equal(hits.length,1);
+  assert.ok(hits[0][0]>x+.85);
 });

@@ -1,6 +1,7 @@
 import { DISTRICT_BOUNDS, DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './environment/north-district.js';
 import { MARKET_WELL } from './environment/village-market.js';
 import {VILLAGE_WORKBENCH} from './environment/village-yard-layout.js';
+import {terrainHeight} from './world.js';
 export const STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 const angle=(x,z)=>Math.atan2(x,z);
@@ -15,9 +16,10 @@ const WALLS={minX:-11,maxX:11,minZ:-2.2};
 export function createGame(mode='title'){
   return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,face:0,vx:0,vz:0,
     attack:-1,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,
+    airTime:-1,airY:0,airV:0,airSpeed:0,landTime:-1,
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
-    pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,rolls:0,parries:0,damageTaken:0,blockedHits:0,
+    pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
     gateOpen:false,events:[],fightAt:0,wonAt:0};
 }
 const emit=(s,id,data={})=>s.events.push({id,...data});
@@ -192,14 +194,21 @@ export function tick(s,input,dt=STEP){
     const aim=lock?angle(b.x-p.x,b.z-p.z):angle(dx,dz);
     p.face+=angleDiff(aim,p.face)*Math.min(1,dt*(lock?24:18));
   }
+  if(p.landTime>=0){p.landTime+=dt;if(p.landTime>.16)p.landTime=-1;}
+  if(input.jump&&p.airTime<0&&p.roll<0&&p.attack<0&&!input.guard&&p.hit<=0&&!input.roll){
+    p.airTime=0;p.landTime=-1;p.airY=terrainHeight(p.x,p.z);p.airV=5.8;
+    p.airSpeed=Math.max(5.55,Math.hypot(p.vx,p.vz));
+    s.jumps++;emit(s,'jump');
+  }
+  const airborne=p.airTime>=0;
   p.sprinting=false;
   if(!input.sprint||s.mode!=='fight')p.sprintExhausted=false;
   const prev=p.block;
-  p.block=Boolean(input.guard)&&p.roll<0&&p.attack<0&&p.stamina>=.1;
+  p.block=Boolean(input.guard)&&!airborne&&p.roll<0&&p.attack<0&&p.stamina>=.1;
   p.guardAge=p.block?(prev?p.guardAge+dt:0):1;
   if(p.block&&s.mode==='fight'&&Math.hypot(b.x-p.x,b.z-p.z)<7)p.face=angle(b.x-p.x,b.z-p.z);
   const back=Boolean(input.backstep)&&!dx&&!dz, dodgeCost=back?12:24;
-  if(input.roll&&p.roll<0&&p.stamina>=dodgeCost&&p.rollCD<=0){
+  if(input.roll&&!airborne&&p.roll<0&&p.stamina>=dodgeCost&&p.rollCD<=0){
     if(!dx&&!dz){const dir=back?-1:1;dx=dir*Math.sin(p.face);dz=dir*Math.cos(p.face);}
     p.roll=0;p.rollKind=back?'backstep':'dodge';p.rollAngle=0;p.rollGround=0;p.rollCD=back?.37:.57;p.stamina-=dodgeCost;
     p.rollDirX=dx;p.rollDirZ=dz;p.attack=-1;if(!back)p.face=angle(dx,dz);p.block=false;
@@ -214,18 +223,27 @@ export function tick(s,input,dt=STEP){
     p.rollAngle+=d/shapeRadius;p.rollGround+=d;p.vx=p.rollDirX*d/dt;p.vz=p.rollDirZ*d/dt;p.distance+=d;
     if(p.roll>=1)p.roll=-1;
   } else {
-    if((input.attack||input.attackHeld)&&p.attack<0&&!p.block&&p.stamina>=12){
+    if(!airborne&&(input.attack||input.attackHeld)&&p.attack<0&&!p.block&&p.stamina>=12){
       if(s.mode==='fight'&&Math.hypot(b.x-p.x,b.z-p.z)<3.7)p.face=angle(b.x-p.x,b.z-p.z);
       p.combo=s.t<p.comboEnd?(p.combo+1)%3:0;p.comboEnd=s.t+1.02;
       p.attack=0;p.lastAttackStart=s.t;p.stamina-=12;s.attacks++;s.attackLanded=false;emit(s,'swing',{combo:p.combo});
     }
-    p.sprinting=Boolean(input.sprint&&(dx||dz)&&p.attack<0&&!p.block&&!p.sprintExhausted&&p.stamina>1.0);
-    const speed=p.attack>=0?1.3:p.block?1.57:p.sprinting?7.55:5.55;
+    p.sprinting=Boolean(!airborne&&input.sprint&&(dx||dz)&&p.attack<0&&!p.block&&!p.sprintExhausted&&p.stamina>1.0);
+    const speed=airborne?p.airSpeed:p.attack>=0?1.3:p.block?1.57:p.sprinting?7.55:5.55;
     if(p.sprinting&&s.mode==='fight'){p.stamina=Math.max(0,p.stamina-dt*15);if(p.stamina<=1)p.sprintExhausted=true;}
     let fx=dx*speed,fz=dz*speed;
     if(p.attack>=.27&&p.attack<.46){fx+=Math.sin(p.face)*2.4;fz+=Math.cos(p.face)*2.4;}
-    p.vx+=(fx-p.vx)*Math.min(1,dt*13);p.vz+=(fz-p.vz)*Math.min(1,dt*13);
+    const steer=Math.min(1,dt*(airborne?6.0:13));
+    p.vx+=(fx-p.vx)*steer;p.vz+=(fz-p.vz)*steer;
     p.distance+=movePlayer(s,p.vx*dt,p.vz*dt);
+    if(airborne){
+      // World height stays ballistic while the floor changes underneath.
+      const floor=terrainHeight(p.x,p.z), next=p.airY+(p.airV-9.4*dt)*dt;
+      p.airV-=18.8*dt;p.airTime+=dt;
+      if(next<=floor){
+        p.airY=floor;p.airV=0;p.airTime=-1;p.landTime=0;emit(s,'land');
+      }else p.airY=next;
+    }
     if(p.attack>=0){
       p.attack+=dt/(p.combo===2?.54:.46);
       if(p.attack>.30&&p.attack<.52)attackBoss(s);
@@ -236,6 +254,7 @@ export function tick(s,input,dt=STEP){
   if(s.mode==='approach'&&p.z>=18){s.mode='fight';s.fightAt=s.t;emit(s,'arena');}
   if(s.mode==='fight')bossStep(s,dt);
   else if(b.phase==='dead'){b.age+=dt;b.hit=Math.max(0,b.hit-dt*4.1);}
+  if(s.mode==='death'){p.airTime=-1;p.airV=0;p.landTime=-1;}
   if(s.mode==='won'&&p.z>=DISTRICT_BOUNDS.minZ){s.mode='explore';emit(s,'entered-district');}
 }
 export function bossPose(b){

@@ -239,3 +239,44 @@ test('the timber workbench blocks a direct approach and leaves the shortcut open
     assert.ok(Math.hypot(x-g.player.x,z-g.player.z)<.26);
   }
 });
+
+test('jump leaves the floor in world space and lands sooner uphill than downhill',async()=>{
+  const {terrainHeight}=await import('./src/world.js');
+  const x=25,z=90;
+  const samples=[];
+  for(const dz of [0,1,-1]){
+    const s=createGame('explore'),p=s.player;s.gateOpen=true;s.boss.phase='dead';
+    Object.assign(p,{x,z});const takeoff=terrainHeight(x,z);
+    let peak=-Infinity,landed=false,frames=0;
+    for(let i=0;i<145;i++){
+      tick(s,{dz,jump:i===0,roll:i===18},STEP);
+      if(p.airTime>=0){
+        peak=Math.max(peak,p.airY);assert.ok(p.airY>terrainHeight(p.x,p.z)-1e-8);
+      }else{landed=true;frames=i+1;break;}
+    }
+    assert.equal(s.jumps,1);assert.equal(s.rolls,0);
+    assert.ok(landed);assert.equal(p.airV,0);
+    assert.equal(p.airY,terrainHeight(p.x,p.z));
+    assert.ok(peak-takeoff>.85&&peak-takeoff<.94);
+    if(dz===0)assert.deepEqual([p.x,p.z],[x,z]);
+    samples.push([frames,peak]);
+  }
+  assert.ok(samples[1][0]<samples[0][0]&&samples[0][0]<samples[2][0],JSON.stringify(samples));
+  assert.ok(Math.abs(samples[1][1]-samples[2][1])<1e-8,JSON.stringify(samples));
+});
+
+test('jump cannot pass through the lodge or evade a grounded attack by using roll i-frames',()=>{
+  const s=lodgeFixture(.1,-3.25),p=s.player;
+  for(let i=0;i<130;i++){
+    tick(s,{...toward(0,1),jump:i===0},STEP);
+    assert.ok(clearLodge(s)>=.56-1e-6);
+  }
+  assert.equal(s.jumps,1);
+  assert.ok(clearLodge(s)<.562);
+  const fight=createGame('fight');Object.assign(fight.player,{x:0,z:24.9,face:0});
+  Object.assign(fight.boss,{x:0,z:27,windAim:Math.PI,phase:'strike',pattern:2,age:.066,struck:false});
+  tick(fight,{jump:true},STEP);tick(fight,{},STEP);
+  assert.equal(fight.jumps,1);assert.ok(fight.player.airTime>=0);
+  assert.ok(fight.damageTaken>0);assert.equal(fight.rolls,0);
+  assert.ok(!fight.events.some(o=>o.id==='evade'));
+});

@@ -12,7 +12,8 @@ export function shallowTarn(x,z,height,tarn=SLATE_TARN){
 export function createTarnSampler(height,emit){
   let lastX=NaN,lastZ=NaN,progress=0,wet=false;
   function reset(){lastX=lastZ=NaN;progress=0;wet=false;}
-  function update(x,z,rolling){
+  function update(x,z,rolling,airborne=false){
+    if(airborne){lastX=x;lastZ=z;progress=0;wet=false;return;}
     const ax=lastX,az=lastZ,dx=x-ax,dz=z-az,d=Math.hypot(dx,dz);
     lastX=x;lastZ=z;
     if(!Number.isFinite(d)||d>1.35){progress=0;wet=false;return;}
