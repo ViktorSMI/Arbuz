@@ -1,13 +1,15 @@
 import {createTerrainTiles} from './district-terrain-tiles.js';
 import {createRoadIndex} from './road-index.js';
 import {createCreek} from './wooded-saddle.js';
+import {createSlateTarn,tarnGround,SLATE_TARN} from './slate-tarn.js';
 /* North district: the first bounded stretch, not the eventual 50-km map.
    One deterministic height field supplies the rendered ground, road strips,
    prop bases and player/camera height via the exported world terrainHeight. */
-export const DISTRICT_BOUNDS=Object.freeze({minX:-54,maxX:54,minZ:35.85,maxZ:174});
+export const DISTRICT_BOUNDS=Object.freeze({minX:-54,maxX:54,minZ:35.85,maxZ:222});
 export const DISTRICT_LANDMARKS=Object.freeze({
   junction:Object.freeze({x:0,z:60}),village:Object.freeze({x:-24,z:86}),pass:Object.freeze({x:25,z:90}),overlook:Object.freeze({x:30.6,z:120.8}),
-  creek:Object.freeze({x:17,z:152.8}),saddle:Object.freeze({x:9,z:169.1})
+  creek:Object.freeze({x:17,z:152.8}),saddle:Object.freeze({x:9,z:169.1}),
+  slateArch:Object.freeze({x:-10.10,z:210.40}),tarnOverlook:Object.freeze({x:-8,z:216.7})
 });
 export const ORCHARD_SEAM_Z=54.78125;
 export const DISTRICT_HOUSES=Object.freeze([
@@ -21,11 +23,12 @@ const STEP_X=98/115;
 const OLD_PASS=[[0,60],[3.8,65.3],[10,73],[16.5,79.4],[25,90],[31.4,99.2],[42,115]];
 export const PASS_EXTENSION=Object.freeze([[42.7,117],[42.25,119.3],[40.6,121],[37.8,122],[34.1,121.8],[30.6,120.8]].map(p=>Object.freeze(p)));
 export const SADDLE_EXTENSION=Object.freeze([[27.1,122.1],[24,126],[23,132.2],[21.4,138.8],[18.8,145.6],[17,152.8],[15.1,158.4],[11.7,165.2],[9,169.1]].map(p=>Object.freeze(p)));
+export const TARN_EXTENSION=Object.freeze([[6,175],[3.6,181.5],[.3,188.8],[-4.2,195.1],[-8.2,201.6],[-10,207.6],[-10.2,212.5],[-8,216.7]].map(p=>Object.freeze(p)));
 const OLD_HIGHLAND=[...OLD_PASS,...PASS_EXTENSION];
 const ROUTES=[
   [[0,35],[-.12,42],[.15,49],[0,60]],
   [[0,60],[-4.2,65.2],[-10,70],[-16.8,76.5],[-24,86],[-29.8,93.5],[-32,107]],
-  [...OLD_HIGHLAND,...SADDLE_EXTENSION]
+  [...OLD_HIGHLAND,...SADDLE_EXTENSION,...TARN_EXTENSION]
 ];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const n=clamp((x-a)/(b-a));return n*n*(3-2*n);};
@@ -51,6 +54,10 @@ function slopeRamp(a,b,z){
   return Math.max(0,z-b)+(b-a)*t*t*t*(1-.5*t);
 }
 const saddleGrade=z=>lookoutY-.199*(z-lookoutZ-slopeRamp(149.9,151.45,z)+slopeRamp(154.15,155.8,z))-.30*smooth(124,141,z);
+const saddleEnd=SADDLE_EXTENSION.at(-1)[1];
+const saddleEndY=saddleGrade(saddleEnd);
+const northGrade=z=>z<=saddleEnd?saddleGrade(z)
+  :saddleEndY-.199*(slopeRamp(saddleEnd,saddleEnd+3.0,z)-slopeRamp(saddleEnd+3.0,saddleEnd+5.0,z))+.90*smooth(173.5,197,z)+.32*smooth(203,216,z);
 const streamHeight=(x)=>saddleGrade(152.8)-.98+.014*(x-17);
 const streamCourse=(x)=>152.8+.10*(x-17)+.54*Math.sin((x-17)*.21);
 const basinFall=(x,z)=>14.2*smooth(112,134,z)*smooth(7,33,x)*(1-smooth(43,58,x));
@@ -67,22 +74,28 @@ export function northDistrictHeight(x,z){
   const inland=smooth(123.6,148,z)*smooth(-20,4,x)*(1-smooth(32,52,x));
   const valley=5.4+1.15*Math.sin(x*.13+z*.15)+.64*Math.cos(z*.26-x*.19)+.019*(z-146);
   ground+=(valley-ground)*inland;
+  const tarnReach=smooth(171,190,z)*smooth(-37,-11,x)*(1-smooth(20,45,x));
+  const tarnField=4.4+1.5*Math.sin(x*.122+z*.104)+.55*Math.cos(z*.307-x*.149)+.014*(z-177);
+  ground+=(tarnField-ground)*tarnReach;
+  ground=tarnGround(x,z,ground);
   const stream=1-smooth(1.05,3.6,Math.abs(z-streamCourse(x)));
   const bankReach=smooth(-6,0,x)*(1-smooth(33,41,x))*stream;
   ground+=(streamHeight(x)-.36-ground)*bankReach;
   // The analytic travel surface follows the deck, not the channel below it.
-  const centerY=near.extension?saddleGrade(near.z):profile(near.x,near.z);
+  const centerY=near.extension?northGrade(near.z):profile(near.x,near.z);
   return ground*(1-cut)+centerY*cut;
 }
 export function createNorthDistrict({THREE:T,scene,height,grain}){
   const root=new T.Group();root.name='First north district';scene.add(root);
   const statics=new T.Group();root.add(statics);
-  const wide=171,deep=153,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
+  const wide=171,deep=204,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
   const sector=new T.Group();sector.name='Second sector: wooded saddle';root.add(sector);
   createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
+  const tarn=new T.Group();tarn.name='Third sector: slate tarn and aqueduct';root.add(tarn);
+  createSlateTarn(T,tarn,{height,grain});
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
   const terrain=createTerrainTiles(T,statics,{
-    left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:9,height,
+    left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:12,height,
     material:new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),
     shade(x,z,y,color){
       const d=roadDistance(x,z),w=1-smooth(1.40,2.82,d),e=smooth(1.8,13.3,y);
@@ -145,8 +158,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     g.setAttribute('position',new T.Float32BufferAttribute([-.57,0,-.55,.57,0,-.55,0,.46,-.55,-.57,0,.55,.57,0,.55,0,.46,.55],3));
     g.setIndex([0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4]);g.computeVertexNormals();return g;
   })();
-  const zones={lodge:new T.Group(),ridge:new T.Group(),forest:new T.Group(),saddle:sector};
-  for(const z of Object.values(zones))if(z!==sector)root.add(z);
+  const zones={lodge:new T.Group(),ridge:new T.Group(),forest:new T.Group(),saddle:sector,tarn};
+  for(const z of Object.values(zones))if(z!==sector&&z!==tarn)root.add(z);
   const batches=new Map();
   function add(zone,key,g,mat,x,y,z,sx,sy,sz,color=0xffffff,ry=0,rx=0,rz=0){
     let k=zone+':'+key,b=batches.get(k);if(!b){b={zone,key,g,mat,a:[]};batches.set(k,b);}
@@ -188,6 +201,20 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   for(const [x,z,r] of [[12.1,148.5,.57],[23.5,153.9,.94],[24.7,156,1.04],[10.2,156.4,1.12],[5.0,161.5,1.38],[17.8,166.1,.83],[1.7,169,1.31]]){
     const y=height(x,z);
     add('saddle','Creek-bank glacial scars',boulder,stone,x,y+.22*r,z,r,.60*r,r*.97,0x63706c,x*.31,.22,-.19);
+  }
+  // Smaller woodland drifts near the basin. The meadows leading to the
+  // arch and the water remain open so the hero and destination read at once.
+  const tarnRng=sample(0x726400),pt=SLATE_TARN;
+  for(let i=0;i<153;i++){
+    const x=-49+tarnRng()*99,z=177+tarnRng()*63,h=3.9+tarnRng()*4.92;
+    const bowl=Math.hypot((x-pt.x)/pt.rx,(z-pt.z)/pt.rz);
+    if(roadDistance(x,z)<4.9||bowl<1.24||Math.hypot(x+9.2,z-207)<10.4)continue;
+    frostPine('tarn',x,z,h,334+i);
+  }
+  for(const [x,z,w,h,d] of [[-22,181,5,2.8,3.6],[16.5,185,3.3,3.1,3.4],[-25.9,195,4.2,1.9,4.1],[3,207,3.5,2.6,4.0],[-36.5,214,5.7,3.8,4.7],[-14.3,227,6.9,4.2,4.6],[7.7,219,4.2,2.7,3.1]]){
+    const y=height(x,z);
+    add('tarn','Slate tarn: shore outcrops',boulder,stone,x,y+h*.19,z,w,h,d,0x68746e,z*.121,.29,-.26);
+    add('tarn','Slate tarn: shore outcrops',boulder,stone,x+w*.27,y+h*.05,z+d*.35,w*.77,h*.53,d*.67,0x4f5e5b,z*.15,.12,.13);
   }
   function house(x,z,w,d,h,col,turn=0){
     const y=height(x,z), V=(u,v)=>[x+Math.cos(turn)*u+Math.sin(turn)*v,z-Math.sin(turn)*u+Math.cos(turn)*v];
@@ -238,7 +265,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   const sx=24.35,sz=121.35,sy=height(sx,sz);
   add('ridge','Old survey stone',boulder,stone,sx,sy+.39,sz,.52,.64,.39,0x78827a,.29,.16,-.15);
   add('ridge','Old survey stone',boulder,stone,sx+.24,sy+.12,sz-.16,.67,.25,.48,0x646d58,.50,.35,.13);
-  for(const [x,z,w,h,l] of [[-68,152,11,22,15],[-43,196,15,25,13],[-14,201,18,29,14]]){
+  for(const [x,z,w,h,l] of [[-68,152,11,22,15],[-57,239,15,25,13],[-29,258,18,29,14]]){
     add('ridge','Distant mountain profiles',boulder,stone,x,height(x,z)-3+h*.34,z,w,h*.62,l,0x526877,x*.005,.11,-.30);
   }
   // Grounded open ridges, not rocks suspended beyond the coarse ground's end.
@@ -269,8 +296,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ind);g.computeVertexNormals();return g;
   })();
   for(const [x,z,w,h,l,y,t,col] of [
-    [7,195,19,27,16,7,.18,0x657a83],[23,199,15,24,14,9,-.24,0x52677b],
-    [39,201,19,31,19,7,.43,0x647b87],[65,185,12,21,13,11,.14,0x627984],
+    [7,250,19,27,16,7,.18,0x657a83],[23,256,15,24,14,9,-.24,0x52677b],
+    [56,242,19,31,19,7,.43,0x647b87],[65,185,12,21,13,11,.14,0x627984],
     [76,164,16,27,16,15,-.45,0x4f6473],[79,146,13,31,14,16,.18,0x4b626f]
   ]){
     add('ridge','Distant layered skyline',farRidge,stone,x,y,z,w,h,l,col,t);
@@ -291,6 +318,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     zones.lodge.visible=z>41&&x<24;
     zones.ridge.visible=z>43&&x>-45;
     sector.visible=z>=103;
+    tarn.visible=z>=155;
   }
   return {group:root,update,lodStats:terrain.stats,terrain};
 }

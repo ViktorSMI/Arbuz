@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
-import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
+import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
 const trace=[];
@@ -16,7 +16,7 @@ function area(mesh){
  }
  return total;
 }
-const expected=171*(98/115)*153*.94;
+const expected=171*(98/115)*204*.94;
 let maxAreaError=0;
 function at(x,z){
  world.update(1/60,8,{x,z});
@@ -132,7 +132,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   const a=[PASS_EXTENSION.at(-1),...SADDLE_EXTENSION];
   const starts=a[0],ends=a.at(-1);
   assert.ok(starts[1]<124&&ends[1]>=168&&ends[1]<=DISTRICT_BOUNDS.maxZ-1);
-  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:174});
+  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:222});
   let totalLength=0,maxGrade=0;
   for(let i=1;i<a.length;i++){
     const [x,z]=a[i-1],dx=a[i][0]-x,dz=a[i][1]-z,L=Math.hypot(dx,dz),n=Math.ceil(L*12);
@@ -150,7 +150,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   for(const [x,z] of [[30,124],[17,152.8],[9,169.1],[-54,173.99],[54,173.99],[0,33]]){
     world.update(1/60,8,{x,z});scene.updateMatrixWorld(true);
     const stats=d.lodStats();
-    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,81);
+    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,108);
     assert.ok(stats.activeDetail<=9);
     if(z<40)continue;
     const ground=[t.coarseMesh,...t.detailMeshes.filter(o=>o.visible)];
@@ -204,7 +204,7 @@ const OLD_CLIMB=[[0,60],[3.8,65.3],[10,73],[16.5,79.4],[25,90],[31.4,99.2],[42,1
 const ROAD_FIXTURE=[
   [[0,35],[-.12,42],[.15,49],[0,60]],
   [[0,60],[-4.2,65.2],[-10,70],[-16.8,76.5],[-24,86],[-29.8,93.5],[-32,107]],
-  [...OLD_CLIMB,...PASS_EXTENSION,...SADDLE_EXTENSION],
+  [...OLD_CLIMB,...PASS_EXTENSION,...SADDLE_EXTENSION,...TARN_EXTENSION],
 ];
 const roadTags={
   isExtension:(i,j)=>i===2&&j>=OLD_CLIMB.length+PASS_EXTENSION.length,
@@ -265,4 +265,55 @@ test('adding thousands of remote road segments does not increase local terrain p
   assert.ok(projections<visits*baseline.segmentCount/4,{projections,visits});
   assert.equal(large.candidateCount(8400,7110),0);
   assert.ok(large.candidateCount(0,16000)>=1);
+});
+
+test('the old saddle opens to a grounded, traversable slate arch with bounded detailed terrain',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene}),d=world.district;
+  const arch=d.group.getObjectByName('Slate tarn: aqueduct masonry');
+  assert.ok(arch.count>=40);
+  const water=d.group.getObjectByName('Slate tarn: water under the banks');
+  assert.ok(water.geometry.index.count>1000);
+  const points=[SADDLE_EXTENSION.at(-1),...TARN_EXTENSION];
+  let length=0,peak=0;
+  for(let i=1;i<points.length;i++){
+    const [ax,az]=points[i-1],[bx,bz]=points[i],dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),n=Math.ceil(L*12);
+    let y=terrainHeight(ax,az);length+=L;
+    for(let k=1;k<=n;k++){
+      const x=ax+dx*k/n,z=az+dz*k/n,h=terrainHeight(x,z);
+      assert.ok(districtRoadDistance(x,z)<.001);
+      peak=Math.max(peak,Math.abs(h-y)*n/L);y=h;
+    }
+  }
+  assert.ok(length>=40&&length<=65,length);
+  assert.ok(peak<.30,peak);
+  let previous;
+  for(const [x,z] of [[9,169.1],[6,175],[-4.2,195.1],[-10.10,210.40],[-8,216.7],[54,221.99],[-54,221.99],[-8,216.7],[6,175],[0,33]]){
+    world.update(1/60,9,{x,z});scene.updateMatrixWorld(true);
+    const stats=d.lodStats();assert.equal(stats.createdMeshObjects,10);assert.ok(stats.activeDetail<=9);
+    assert.equal(stats.residentDetailGeometries,stats.activeDetail);
+    if(z>=169){
+      const shapes=[d.terrain.coarseMesh,...d.terrain.detailMeshes.filter(o=>o.visible)];
+      const roadHit=new T.Raycaster(new T.Vector3(x,35,z),new T.Vector3(0,-1,0)).intersectObjects(shapes,false)[0];
+      assert.ok(roadHit,{x,z});
+      assert.ok(Math.abs(roadHit.point.y-(terrainHeight(x,z)-.015))<.06,{x,z,roadHit:roadHit.point.y});
+    }
+    previous=stats;
+  }
+  assert.equal(previous.residentDetailGeometries,0);
+  assert.equal(previous.builtDetailGeometries,previous.disposedDetailGeometries);
+  world.update(1/60,9,{x:-10.1,z:210.4});scene.updateMatrixWorld(true);
+  const floor=terrainHeight(-10.10,210.40);
+  // Clear lane one metre either side of the controller center and from the
+  // feet to above the head. The rock overhead is actual geometry.
+  for(const x of [-11.1,-10.1,-9.1])for(const h of [.2,1.1,2.2]){
+    const ray=new T.Raycaster(new T.Vector3(x,floor+h,208),new T.Vector3(0,0,1),0,5);
+    assert.equal(ray.intersectObject(arch,false).length,0,{x,h});
+  }
+  const overhead=new T.Raycaster(new T.Vector3(-10.10,floor+2.4,210.4),new T.Vector3(0,1,0),0,6);
+  arch.material.side=T.DoubleSide;
+  assert.ok(overhead.intersectObject(arch,false).length>0);
+  const Y=water.geometry.attributes.position.getY(0);
+  assert.ok(terrainHeight(-23.7,213.6)<Y-.65);
+  for(const [x,z] of [[-32.6,213.6],[-14.8,213.6],[-23.7,201.4],[-23.7,225.8]])
+    assert.ok(terrainHeight(x,z)>Y,{x,z,Y});
 });
