@@ -4,7 +4,7 @@ import {WAYSTATION_CACHE} from './environment/waystation-cache.js';
 import {guardBlockCost} from './guard-cost.js';
 import {FORK_BARRIER,FORK_STONE_WINGS,rollBreaksFork} from './environment/fork-breach.js';
 import {TARN_SIGNAL_BELL} from './environment/tarn-signal.js';
-import {createRidgeSentinel,hitRidgeSentinel,stepRidgeSentinel,combatTarget} from './ridge-sentinel.js';
+import {createRidgeSentinel,createSlateWard,hitRidgeSentinel,stepRidgeSentinel,combatTarget} from './ridge-sentinel.js';
 import { DISTRICT_BOUNDS, DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './environment/north-district.js';
 import { MARKET_WELL } from './environment/village-market.js';
 import {VILLAGE_WORKBENCH} from './environment/village-yard-layout.js';
@@ -39,7 +39,7 @@ export function createGame(mode='title'){
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
-    gateOpen:false,crypt:createCrypt(),waystationCacheOpened:false,waystationCacheOpenedAt:0,waystationCacheClaimed:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
+    gateOpen:false,crypt:createCrypt(),waystationCacheOpened:false,waystationCacheOpenedAt:0,waystationCacheClaimed:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),slateWard:createSlateWard(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
 }
 // A real orchard victory opens the first safe return. The later, optional
 // bell moves that return closer to the north. Neither is a full new run.
@@ -56,6 +56,7 @@ export function restartGame(previous){
   next.forkBreachBroken=previous.forkBreachBroken;next.forkBreachAt=previous.forkBreachAt;
   next.tarnSignalLit=previous.tarnSignalLit;next.tarnSignalLitAt=previous.tarnSignalLitAt;
   if(previous.ridgeSentinel.hp===0)next.ridgeSentinel={...previous.ridgeSentinel};
+  if(previous.slateWard.hp===0)next.slateWard={...previous.slateWard};
   if(previous.crypt.cleared)next.crypt={...previous.crypt,inside:false,foe:{...previous.crypt.foe}};
   p.x=arrival.returnX;p.z=arrival.returnZ;p.face=arrival.returnYaw;
   p.maxStamina=previous.player.maxStamina;p.stamina=p.maxStamina;
@@ -195,8 +196,7 @@ function movePlayer(s,dx,dz){
     const cx=x-b.x,cz=z-b.z,d=Math.hypot(cx,cz),limit=p.roll>=0?.93:1.22;
     if(d<limit&&d>.0001){x=b.x+cx/d*limit;z=b.z+cz/d*limit;}
   }
-  const e=s.ridgeSentinel;
-  if(s.mode==='explore'&&e.hp>0){
+  if(s.mode==='explore')for(const e of [s.ridgeSentinel,s.slateWard])if(e.hp>0){
     const ox=x-e.x,oz=z-e.z,d=Math.hypot(ox,oz);
     if(d<.73&&d>1e-7){x=e.x+ox/d*.73;z=e.z+oz/d*.73;}
   }
@@ -405,6 +405,7 @@ export function tick(s,input,dt=STEP){
         else if(s.mode==='dungeon')hitCrypt(s,airCut);
         else if(!s.attackLanded){
           hitRidgeSentinel(s,terrainHeight,airCut);
+          if(!s.attackLanded)hitRidgeSentinel(s,terrainHeight,airCut,s.slateWard);
           if(!s.attackLanded)strikeTarnSignal(s,airCut);
         }
       }
@@ -425,6 +426,7 @@ export function tick(s,input,dt=STEP){
   if(!p.block&&(!p.sprinting||(s.mode!=='fight'&&s.mode!=='dungeon'))&&p.roll<0&&p.attack<0&&s.t-p.lastAttackStart>.43)p.stamina=Math.min(p.maxStamina,p.stamina+27*dt);
   if(s.mode==='approach'&&p.z>=18){s.mode='fight';s.fightAt=s.t;emit(s,'arena');}
   stepRidgeSentinel(s,terrainHeight,dt);
+  stepRidgeSentinel(s,terrainHeight,dt,s.slateWard);
   if(s.mode==='dungeon')stepCrypt(s,dt);
   if(s.mode==='fight')bossStep(s,dt);
   else if(b.phase==='dead'){b.age+=dt;b.hit=Math.max(0,b.hit-dt*4.1);}

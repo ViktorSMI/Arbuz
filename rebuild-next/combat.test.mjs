@@ -1178,3 +1178,36 @@ test('sentry club descends before damage and flows across the strike boundary',a
   assert.ok(windEnd.distanceTo(strike)<.02);
   assert.ok(point('strike',.23).distanceTo(point('recover',0))<1e-8);
 });
+
+test('optional slate ward takes four standard cuts or three with the earned crypt finisher',async()=>{
+  const {restartGame}=await import('./src/combat.js');
+  for(const rune of [false,true]){
+    const s=createGame('explore'),p=s.player;s.gateOpen=true;s.boss.hp=0;s.crypt.claimed=rune;
+    Object.assign(p,{x:5.9,z:61.5,face:Math.PI/2});
+    const seq=[],deaths=[];
+    for(let i=0;i<250;i++){
+      tick(s,{attackHeld:true},STEP);
+      for(const e of s.events){
+        if(e.id==='hero-hit')seq.push([s.slateWard.hp,e.damage,e.runeBonus??0]);
+        if(e.id==='slate-ward-cleared')deaths.push(e);
+      }
+    }
+    assert.deepEqual(seq,rune?[[51,23,0],[28,23,0],[0,31,8]]:[[51,23,0],[28,23,0],[5,23,0],[0,23,0]]);
+    assert.equal(deaths.length,1);assert.equal(s.ridgeSentinel.hp,46);assert.equal(p.maxStamina,100);
+    s.mode='death';assert.equal(restartGame(s).slateWard.hp,0);
+  }
+});
+
+test('slate ward stays asleep on the old paths and resets only its own health when left alive',()=>{
+  const s=createGame('explore'),p=s.player;s.gateOpen=true;s.boss.hp=0;
+  [p.x,p.z]=[0,48];
+  for(const [x,z] of [[0,60],[3.8,65.3],[10,73]]){
+    for(let i=0;i<700&&Math.hypot(x-p.x,z-p.z)>.19;i++)tick(s,{dx:x-p.x,dz:z-p.z},STEP);
+    assert.ok(Math.hypot(x-p.x,z-p.z)<=.19);assert.equal(s.slateWard.phase,'dormant');
+  }
+  Object.assign(p,{x:5.9,z:61.5,face:Math.PI/2,vx:0,vz:0});
+  for(let i=0;i<27;i++)tick(s,{attackHeld:true},STEP);
+  assert.equal(s.slateWard.hp,51);
+  for(let i=0;i<250;i++)tick(s,{dx:-1},STEP);
+  assert.equal(s.slateWard.hp,74);assert.equal(s.slateWard.phase,'dormant');assert.equal(s.ridgeSentinel.hp,46);
+});

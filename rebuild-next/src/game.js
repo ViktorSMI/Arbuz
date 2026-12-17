@@ -77,8 +77,8 @@ const targetAt=()=>cryptTarget(state)||combatTarget(state);
 const kilnEmber=createKilnEmber(T,world.district.group,terrainHeight);
 const hero=createHero(T),guardian=createGuardian(T);
 const cryptKnightReveal=createCryptKnightReveal(hero.root);
-const ridgeSentinel=createRidgeSentinelMesh(T);
-scene.add(hero.root,guardian.root,ridgeSentinel.root);
+const ridgeSentinel=createRidgeSentinelMesh(T),slateWard=createRidgeSentinelMesh(T,true);
+scene.add(hero.root,guardian.root,ridgeSentinel.root,slateWard.root);
 
 function contactShadow(width,deep,alpha){
   const c=document.createElement('canvas');c.width=c.height=64;
@@ -276,7 +276,13 @@ function effect(ev){
     camAim.set(p.x+Math.sin(yaw)*1.32,y+1.05,p.z+Math.cos(yaw)*1.32);
   }
   if(id==='crypt-loot'||id==='crypt-clear')particles.burst(ev.x,groundAt(ev.x,ev.z)+.69,ev.z,[.64,.49,.95],27,2.17);
-  if(id==='hero-hit'){particles.burst(ev.x,groundAt(ev.x,ev.z)+(ev.encounter?.75:1.28),ev.z,[1,.51,.20],15,3.0);bump=.10;}
+  if(id==='hero-hit'){
+    const y=groundAt(ev.x,ev.z)+(ev.encounter?.75:1.28);
+    if(ev.runeBonus)particles.burst(ev.x,y,ev.z,[.67,.45,1],26,2.8);
+    else particles.burst(ev.x,y,ev.z,[1,.51,.20],15,3.0);
+    bump=.10;
+  }
+  if(id==='slate-ward-cleared')particles.burst(ev.x,groundAt(ev.x,ev.z)+.75,ev.z,[.49,.48,.58],13,1.35);
   if(id==='sentinel-cleared')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.58,ev.z,[.82,.41,.18],24,2.2);
   if(id==='sentinel-relic')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.55,ev.z,[1,.68,.34],16,1.2);
   if(id==='tarn-signal')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+1.36,ev.z,[1,.67,.35],18,1.36);
@@ -378,6 +384,9 @@ function updateView(dt){
   const sentry=state.ridgeSentinel;
   ridgeSentinel.root.visible=mode!=='title'&&Math.hypot(p.x-sentry.x,p.z-sentry.z)<36;
   if(ridgeSentinel.root.visible)ridgeSentinel.update(sentry,terrainHeight(sentry.x,sentry.z));
+  const ward=state.slateWard;
+  slateWard.root.visible=mode==='explore'&&Math.hypot(p.x-ward.x,p.z-ward.z)<27;
+  if(slateWard.root.visible)slateWard.update(ward,terrainHeight(ward.x,ward.z));
   portrait.visible=mode==='title';
   world.group.visible=!inside;world.district.group.visible=!inside;sky.visible=!inside;
   scene.background.setHex(inside?0x222229:0x46657b);
@@ -446,6 +455,6 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-groundAt(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},wind:{gust:windSaddleGust(state.t),pressure:state.mode==='explore'?saddleWind(state.t,p.x,p.z):0,lee:windLeeWeight(p.x,p.z)},crypt:{...state.crypt,foe:{...state.crypt.foe}},waystationCacheOpened:state.waystationCacheOpened,waystationCacheClaimed:state.waystationCacheClaimed,forkBreachBroken:state.forkBreachBroken,tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',guardClash:lastGuardClash,view:{yaw:cameraYaw,pitch:camInputPitch,cryptArm,cryptCoverage,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-groundAt(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},slateWard:{...state.slateWard},wind:{gust:windSaddleGust(state.t),pressure:state.mode==='explore'?saddleWind(state.t,p.x,p.z):0,lee:windLeeWeight(p.x,p.z)},crypt:{...state.crypt,foe:{...state.crypt.foe}},waystationCacheOpened:state.waystationCacheOpened,waystationCacheClaimed:state.waystationCacheClaimed,forkBreachBroken:state.forkBreachBroken,tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',guardClash:lastGuardClash,view:{yaw:cameraYaw,pitch:camInputPitch,cryptArm,cryptCoverage,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
 }});
 requestAnimationFrame(loop);
