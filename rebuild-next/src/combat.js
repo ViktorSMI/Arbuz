@@ -6,7 +6,8 @@ import {TARN_SHELTER_SOLIDS} from './environment/tarn-landing-layout.js';
 import {MERIDIAN_WAYSTATION_WALLS} from './environment/meridian-waystation-layout.js';
 import {terrainHeight} from './world.js';
 export const STEP=1/120;
-const DODGE_BUFFER=.16;
+const DODGE_BUFFER=.16, ATTACK_BUFFER=.11;
+const attackDuration=p=>p.attackKind==='air'?.37:p.combo===2?.54:.46;
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 const angle=(x,z)=>Math.atan2(x,z);
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -19,7 +20,7 @@ export const PATTERNS=[
 const WALLS={minX:-11,maxX:11,minZ:-2.2};
 export function createGame(mode='title'){
   return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,face:0,vx:0,vz:0,
-    attack:-1,attackKind:'ground',airAttackUsed:false,airAttackHeld:false,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,sprintTravel:0,sprintAxisX:0,sprintAxisZ:0,runX:0,runZ:0,runSpeed:0,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,rollBuffer:null,
+    attack:-1,attackKind:'ground',attackBufferUntil:-1,airAttackUsed:false,airAttackHeld:false,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,sprintTravel:0,sprintAxisX:0,sprintAxisZ:0,runX:0,runZ:0,runSpeed:0,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,rollBuffer:null,
     airTime:-1,airY:0,airV:0,airSpeed:0,landTime:-1,
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
@@ -223,6 +224,15 @@ export function tick(s,input,dt=STEP){
   const prev=p.block;
   p.block=Boolean(input.guard)&&!airborne&&p.roll<0&&p.attack<0&&p.stamina>=.1;
   p.guardAge=p.block?(prev?p.guardAge+dt:0):1;
+  // Save one fresh tap during the last part of a grounded swing. It can
+  // only start the normal combo on the first tick that already allows it.
+  const breaksCombo=airborne||p.airAttackHeld||p.hit>0||p.roll>=0||
+    input.guard||input.roll||input.jump||input.sprint;
+  if(breaksCombo||p.attackBufferUntil<s.t||p.stamina<12)p.attackBufferUntil=-1;
+  if(!breaksCombo&&input.attack&&p.attack>=0&&p.attackKind==='ground'&&p.stamina>=12
+    &&p.attackBufferUntil<0&&(1-p.attack)*attackDuration(p)<=ATTACK_BUFFER){
+    p.attackBufferUntil=s.t+ATTACK_BUFFER;
+  }
   if(p.block&&s.mode==='fight'&&Math.hypot(b.x-p.x,b.z-p.z)<7)p.face=angle(b.x-p.x,b.z-p.z);
   // A short Space release near the end of a previous dodge is intentional.
   // Consume only after the original cooldown, retaining the released direction.
@@ -240,7 +250,7 @@ export function tick(s,input,dt=STEP){
   if(roll&&ready&&p.stamina>=dodgeCost){
     if(!dx&&!dz){const dir=back?-1:1;dx=dir*Math.sin(p.face);dz=dir*Math.cos(p.face);}
     p.roll=0;p.rollKind=back?'backstep':'dodge';p.rollAngle=0;p.rollGround=0;p.rollCD=back?.37:.57;p.stamina-=dodgeCost;
-    p.rollDirX=dx;p.rollDirZ=dz;p.attack=-1;if(!back)p.face=angle(dx,dz);p.block=false;
+    p.rollDirX=dx;p.rollDirZ=dz;p.attack=-1;p.attackBufferUntil=-1;if(!back)p.face=angle(dx,dz);p.block=false;
     if(back)emit(s,'backstep');else{s.rolls++;emit(s,'roll');}
   }
   if(p.roll>=0){
@@ -257,7 +267,9 @@ export function tick(s,input,dt=STEP){
       p.attack=0;p.attackKind='air';p.airAttackUsed=true;p.airAttackHeld=true;
       p.lastAttackStart=s.t;p.stamina-=18;s.attacks++;s.airAttacks++;s.attackLanded=false;emit(s,'swing',{air:true});
     }
-    if(!airborne&&(input.attack||input.attackHeld&&!p.airAttackHeld)&&p.attack<0&&!p.block&&p.stamina>=12){
+    const buffered=p.attackBufferUntil>=s.t&&!breaksCombo;
+    if(!airborne&&(input.attack||input.attackHeld&&!p.airAttackHeld||buffered)&&p.attack<0&&!p.block&&p.stamina>=12){
+      p.attackBufferUntil=-1;
       const heading=angle(dx,dz),targetHeading=angle(b.x-p.x,b.z-p.z);
       // Use executed sprint displacement, not just the held key or requested
       // velocity, so a stopped or abruptly turning knight cannot lunge.
@@ -296,7 +308,7 @@ export function tick(s,input,dt=STEP){
     }
     if(p.attack>=0){
       const airCut=p.attackKind==='air';
-      p.attack+=dt/(airCut?.37:p.combo===2?.54:.46);
+      p.attack+=dt/attackDuration(p);
       if(airCut?p.attack>.35&&p.attack<.50:p.attack>.30&&p.attack<.52)attackBoss(s,airCut);
       if(p.attack>=1)p.attack=-1;
     }
@@ -305,7 +317,7 @@ export function tick(s,input,dt=STEP){
   if(s.mode==='approach'&&p.z>=18){s.mode='fight';s.fightAt=s.t;emit(s,'arena');}
   if(s.mode==='fight')bossStep(s,dt);
   else if(b.phase==='dead'){b.age+=dt;b.hit=Math.max(0,b.hit-dt*4.1);}
-  if(s.mode==='death'){p.airTime=-1;p.airV=0;p.landTime=-1;p.rollBuffer=null;}
+  if(s.mode==='death'){p.airTime=-1;p.airV=0;p.landTime=-1;p.rollBuffer=null;p.attackBufferUntil=-1;}
   if(s.mode==='won'&&p.z>=DISTRICT_BOUNDS.minZ){s.mode='explore';emit(s,'entered-district');}
 }
 export function bossPose(b){

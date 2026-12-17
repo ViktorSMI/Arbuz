@@ -573,3 +573,56 @@ test('the meridian waystation stops walking and rolling at its surviving walls a
   for(let k=0;k<158;k++)tick(open,{dz:-1},STEP);
   assert.ok(open.player.z<341);
 });
+
+test('a late ground tap chains on the exact same tick as a held attack',()=>{
+  for(const combo of [0,1,2]){
+    const pair=[createGame('approach'),createGame('approach')];
+    for(const s of pair){
+      s.player.combo=(combo+2)%3;s.player.comboEnd=3;
+      tick(s,{attack:true},STEP);
+      assert.equal(s.player.combo,combo);
+    }
+    let queued=-1;
+    for(let i=1;i<90;i++){
+      const tap=queued===-1&&pair[0].player.attack>.84&&pair[0].attacks===1;
+      for(const [j,s] of pair.entries())tick(s,j===0?{attack:tap}:{attackHeld:true},STEP);
+      if(tap){queued=i;assert.ok(pair[0].player.attackBufferUntil>=pair[0].t);}
+      assert.equal(pair[0].attacks,pair[1].attacks,`${combo} ${i}`);
+      assert.equal(pair[0].player.attack,pair[1].player.attack);
+      assert.equal(pair[0].player.stamina,pair[1].player.stamina);
+      if(pair[0].attacks===2){
+        assert.equal(pair[0].t,pair[1].t);assert.equal(pair[0].player.combo,(combo+1)%3);
+        assert.equal(pair[0].player.attackBufferUntil,-1);
+        break;
+      }
+    }
+    assert.ok(queued>0&&pair[0].attacks===2);
+    for(let i=0;i<90;i++)tick(pair[0],{},STEP);
+    assert.equal(pair[0].attacks,2,'single slot cannot repeat');
+  }
+});
+
+test('early taps, alternate attacks and cancelled or unaffordable queues cannot fire later',()=>{
+  const warm=(phase=.86,kind='ground')=>{
+    const s=createGame('approach');tick(s,{attack:true},STEP);
+    while(s.player.attack<phase)tick(s,{},STEP);
+    s.player.attackKind=kind;return s;
+  };
+  for(const s of [warm(.52),warm(.86,'run'),warm(.86,'air')]){
+    tick(s,{attack:true},STEP);assert.equal(s.player.attackBufferUntil,-1);
+    for(let i=0;i<90;i++)tick(s,{},STEP);
+    assert.equal(s.attacks,1);
+  }
+  for(const [reason,options,prepare] of [
+    ['guard',{guard:true}],['jump',{jump:true}],['roll',{roll:true,dx:1}],
+    ['spring',{sprint:true}],['hit',{},s=>{s.player.hit=1;}],
+    ['stamina',{},s=>{s.player.stamina=10;}],
+    ['expired',{},s=>{s.player.attackBufferUntil=s.t-.008;}],
+  ]){
+    const s=warm();tick(s,{attack:true},STEP);
+    assert.ok(s.player.attackBufferUntil>s.t,reason);
+    prepare?.(s);tick(s,options,STEP);assert.equal(s.player.attackBufferUntil,-1,reason);
+    for(let i=0;i<90;i++)tick(s,{},STEP);
+    assert.equal(s.attacks,1,reason);
+  }
+});
