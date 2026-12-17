@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { createWorld,terrainHeight } from './world.js';
 import { createHero } from './hero.js';
+import { createExploreCamera } from './explore-camera.js';
 import { createGuardian } from './guardian.js';
 import { createGame,tick,bossPose,STEP } from './combat.js';
 import { makeSound } from './audio.js';
@@ -208,7 +209,8 @@ function effect(ev){
   if(id==='defeat')outcome('Путь оборвался','Попробовать снова');
 }
 let camAt=new T.Vector3(-2.5,1.76,-2.9),camAim=new T.Vector3(.12,1.28,3.20);
-const want=new T.Vector3(),look=new T.Vector3();
+const want=new T.Vector3(),look=new T.Vector3(),camFocus=new T.Vector3(),displayCam=new T.Vector3();
+const exploreCamera=createExploreCamera(T,[world.group,world.district.group]);
 function updateView(dt){
   const p=state.player,b=state.boss, y=terrainHeight(p.x,p.z),by=terrainHeight(b.x,b.z);
   const mode=state.mode;
@@ -228,7 +230,10 @@ function updateView(dt){
     hero.root.rotation.y=p.face;
   }
   if(bump>0){want.x+=Math.sin(time*84)*bump*.22;want.y+=Math.sin(time*67)*bump*.15;}
-  camAt.lerp(want,1-Math.exp(-dt*(mode==='title'?2.7:8.7)));camAim.lerp(look,1-Math.exp(-dt*11));camera.position.copy(camAt);camera.lookAt(camAim);sky.position.copy(camAt);
+  camAt.lerp(want,1-Math.exp(-dt*(mode==='title'?2.7:8.7)));camAim.lerp(look,1-Math.exp(-dt*11));
+  camFocus.set(p.x,y+1.35,p.z);
+  exploreCamera.place(mode,camFocus,camAt,dt,displayCam);
+  camera.position.copy(displayCam);camera.lookAt(camAim);sky.position.copy(displayCam);
   cameraYaw=camInputYaw;
   portrait.visible=mode==='title';
   if(mode==='title')hero.root.position.set(-2.06,terrainHeight(-2.06,.24),.24);else hero.root.position.set(p.x,y,p.z);guardian.root.position.set(b.x,by,b.z);guardian.root.rotation.y=b.face;
