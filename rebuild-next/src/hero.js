@@ -238,6 +238,30 @@ export function createHero(T) {
   const shard1=leaf(tuck,green,-.36,.31,.35,[.19,.28,.20],[.48,.4,-.39]);
   const shard2=plate(tuck,iron,seed,.18,.28,.035,[-.453,.118,.200],[-.31,-.93,.28]);
   const vertices=tuckedShell.attributes.position;
+  tuck.name='Rolling rind';
+  body.name='Knight suit';
+  // Support height of the actual hull projected into the rolling plane.
+  // Contact's forward speed about X is -omega * support. Integrate that
+  // support to map distance to angle, rather than assuming a round wheel.
+  const samples=720,angleStep=TAU/samples;
+  const supportByAngle=new Float64Array(samples+1), arcDistance=new Float64Array(samples+1);
+  for(let j=0;j<=samples;j++){
+    const r=j*angleStep,cr=Math.cos(r),sr=Math.sin(r);
+    let support=0;
+    for(let i=0;i<vertices.count;i++)support=Math.max(support,-cr*vertices.getY(i)+sr*vertices.getZ(i));
+    supportByAngle[j]=support;
+    if(j)arcDistance[j]=arcDistance[j-1]+.5*(supportByAngle[j-1]+support)*angleStep;
+  }
+  const circumference=arcDistance[samples];
+  function rollInterval(d){
+    const passes=Math.floor(d/circumference),end=d-passes*circumference;
+    let lo=0,hi=samples;
+    while(hi-lo>1){const mid=(lo+hi)>>1;if(arcDistance[mid]<end)lo=mid;else hi=mid;}
+    const f=(end-arcDistance[lo])/(arcDistance[hi]-arcDistance[lo]);
+    return [(passes*samples+lo+f)*angleStep,lerp(supportByAngle[lo],supportByAngle[hi],f)];
+  }
+  const cloakCycle={lastDistance:NaN,lastDodge:-1,rindDistance:0};
+  const curlAnchor=new T.Vector3();
   tuck.visible=false;
   clothPose(0,0,0);
   const state={stride:0,weight:0};
@@ -267,28 +291,44 @@ export function createHero(T) {
     for(let j=1;j<attackPose.length;j++)attackPose[j]=lerp(l[j],r[j],f);
     return attackPose;
   }
-  function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,rollAngle=0,hit=-1,dead=false}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,rollAngle=0,distance=NaN,hit=-1,dead=false}={}) {
     move=cap(move);
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
     const weight=state.weight;state.stride=(state.stride+dt*(5.4+5.4*weight)*weight)%TAU;
     const stride=state.stride, cycle=Math.sin(stride), v=Math.cos(stride);
-    const tuckUp=dodge>=0 && dodge<1;
-    const blend=tuckUp?rise(dodge*10)*(1-rise((dodge-.81)/.19)):0;
-    const shell=tuckUp&&dodge>.095&&dodge<.885&&!dead;
-    tuck.visible=shell;body.visible=!shell;
-    if(shell) {
-      const r=Number.isFinite(rollAngle)?rollAngle:dodge*TAU;
-      const cr=Math.cos(r),sr=Math.sin(r);
-      let support=0;
-      for(let i=0;i<vertices.count;i++)support=Math.max(support,-cr*vertices.getY(i)+sr*vertices.getZ(i));
-      tuck.position.y=support+.027;tuck.rotation.x=r;
+    const tuckUp=dodge>=0 && dodge<1 && !dead;
+    const observed=Math.max(0,distance-cloakCycle.lastDistance);
+    const newRoll=cloakCycle.lastDodge<0 || dodge<cloakCycle.lastDodge;
+    if(tuckUp){
+      if(newRoll){
+        // A render can miss the exact simulation tick at which Shift starts.
+        // Bound its initial sample by the gameplay angle for that prefix;
+        // every subsequent update is driven by actual displacement only.
+        const approx=.52*Math.max(0,rollAngle);
+        cloakCycle.rindDistance=Number.isFinite(observed)?Math.min(observed,approx):approx;
+      }else if(Number.isFinite(observed))cloakCycle.rindDistance+=observed;
+      else cloakCycle.rindDistance=.52*Math.max(0,rollAngle);
     }
+    cloakCycle.lastDistance=distance;
+    cloakCycle.lastDodge=tuckUp?dodge:-1;
+    const entering=rise(dodge/.236),leaving=rise((dodge-.69)/.30);
+    const blend=tuckUp?entering*(1-leaving):0;
+    const coil=tuckUp?rise((dodge-.048)/.168)*(1-rise((dodge-.755)/.222)):0;
+    const shell=coil>.002;
+    tuck.visible=shell;
+    body.visible=blend<.995;
+    body.scale.set(1-.78*blend,1-.89*blend,1-.78*blend);
+    body.position.z=-.23*blend;
+    helm.position.y=1.716-.244*blend;
+    helm.position.z=.026-.147*blend;
+    helm.scale.setScalar(1-.67*coil);
+    sword.scale.setScalar(1-.62*blend);
     const a=attack>=0?cap(attack):-1;
     const [,draw,sweep,turn,upperX,upperY,upperZ,elbowX,bladeX,bladeY,bladeZ]=poseCut(Math.max(0,a));
     const attackBlend=a<0?0:rise(a/.125)*(1-rise((a-.71)/.29));
     const recoil=hit<0?0:Math.sin(Math.PI*cap(hit))*Math.exp(-1.9*cap(hit));
-    body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.18*blend-.074*draw-.098*sweep;
-    body.rotation.set(.068*weight+.19*blend-.13*recoil-.035*draw+.10*sweep,0,dead?1.46:.052*draw-.045*sweep);
+    body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.088*blend+.50*blend*blend-.074*draw-.098*sweep;
+    body.rotation.set((.068*weight)*(1-blend)+1.22*blend-.13*recoil-.035*draw+.10*sweep,0,dead?1.46:.052*draw-.045*sweep);
     if(dead)body.position.y=.34;
     rib.rotation.set(.06*weight-.10*draw+.13*sweep-.15*recoil,turn+.078*weight*cycle*(1-.75*attackBlend),.044*v*weight+.095*draw-.11*sweep);
     helm.rotation.set(-.048*Math.sin(time*2.1)+.055*draw+.064*sweep,.073*cycle*weight-turn*.58,-.038*v*weight);
@@ -300,7 +340,7 @@ export function createHero(T) {
       const walkT=planted?phase/.57:(phase-.57)/.43;
       const stepZ=weight*(planted?lerp(.25,-.25,walkT):lerp(-.25,.25,rise(walkT)))*(1-.9*attackBlend)
         -sign*(.06*draw+.135*sweep);
-      const lift=planted?0:.17*Math.sin(walkT*Math.PI)*weight*(1-.9*attackBlend);
+      const lift=planted?0:.17*Math.sin(walkT*Math.PI)*weight*(1-.9*attackBlend)*(1-blend);
       const a1=.314,a2=.425, targetY=-.735-body.position.y+lift+.137*blend;
       const scaled=Math.min(.737,Math.hypot(targetY,stepZ));
       const knee=Math.acos(Math.max(-1,Math.min(1,(scaled*scaled-a1*a1-a2*a2)/(2*a1*a2))));
@@ -309,10 +349,10 @@ export function createHero(T) {
       shins[i].rotation.x=knee;
       boots[i].rotation.x=-(thigh+knee)+(planted?0:.19*Math.sin(walkT*TAU)*weight);
       feet[i].position.y=.867;
-      arms[i].rotation.set(-p*.34*weight+.16*blend,sign*.10,sign*(.18+.03*weight));
-      arms[i].userData.elbow.rotation.set(-.28-Math.max(0,p)*.43*weight,-sign*.03,sign*.04);
+      arms[i].rotation.set(-p*.34*weight-.46*blend,sign*.10,sign*(.18+.03*weight));
+      arms[i].userData.elbow.rotation.set(-.28-Math.max(0,p)*.43*weight-.92*blend,-sign*.03,sign*.04);
     }
-    if(!shell&&!dead) {
+    if(body.visible&&!dead) {
       body.updateWorldMatrix(true,true);
       let bottom=Infinity;
       for (const mesh of soles) {
@@ -323,7 +363,7 @@ export function createHero(T) {
           bottom=Math.min(bottom,mat[1]*pos.getX(i)+mat[5]*pos.getY(i)+mat[9]*pos.getZ(i)+mat[13]);
         }
       }
-      body.position.y+=Math.max(-.026,Math.min(.045,.004-(bottom-root.matrixWorld.elements[13])));
+      body.position.y+=(1-blend)*Math.max(-.026,Math.min(.045,.004-(bottom-root.matrixWorld.elements[13])));
     }
     arms[1].rotation.x+=upperX;
     arms[1].rotation.y+=upperY;
@@ -342,7 +382,19 @@ export function createHero(T) {
       swordAim.setFromUnitVectors(currentBlade,aimedBlade).multiply(sword.quaternion);
       sword.quaternion.slerp(swordAim,attackBlend);
     }
-    if(!shell)clothPose(time,weight,sweep);
+    if(shell){
+      const [r,support]=rollInterval(cloakCycle.rindDistance);
+      // At either end the small rind sits inside the moving head volume;
+      // only the full shell lives on the support plane. No second fruit at
+      // the feet when the knight is already coming upright.
+      body.updateMatrix();
+      curlAnchor.copy(helm.position).applyMatrix4(body.matrix);
+      const toHead=Math.pow(1-coil,1.18),contactY=support*coil+.013;
+      tuck.scale.setScalar(coil);
+      tuck.position.set(curlAnchor.x*toHead,lerp(contactY,Math.max(contactY,curlAnchor.y),toHead),curlAnchor.z*toHead);
+      tuck.rotation.x=r;
+    }
+    if(body.visible)clothPose(time,weight,sweep);
   }
   update();
   return {root,update};
