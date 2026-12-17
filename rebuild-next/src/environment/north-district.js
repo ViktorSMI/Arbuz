@@ -1,4 +1,5 @@
 import {createTerrainTiles} from './district-terrain-tiles.js';
+import {createRoadIndex} from './road-index.js';
 import {createCreek} from './wooded-saddle.js';
 /* North district: the first bounded stretch, not the eventual 50-km map.
    One deterministic height field supplies the rendered ground, road strips,
@@ -28,20 +29,15 @@ const ROUTES=[
 ];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const n=clamp((x-a)/(b-a));return n*n*(3-2*n);};
-function roadNear(x,z,stopAtCrest=false){
-  let best=Infinity,xNear=0,zNear=0,extension=false;
-  for(const route of ROUTES){
-  const path=stopAtCrest&&route===ROUTES[2]?OLD_PASS:route;
-  for(let j=1;j<path.length;j++){
-    const a=path[j-1],b=path[j],dx=b[0]-a[0],dz=b[1]-a[1];
-    const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz));
-    const u=a[0]+dx*t,v=a[1]+dz*t,d=Math.hypot(x-u,z-v);
-    if(d<best){best=d;xNear=u;zNear=v;extension=route===ROUTES[2]&&j>=OLD_HIGHLAND.length;}
-  }
-  }
-  return {d:best,x:xNear,z:zNear,extension};
-}
-export const districtRoadDistance=(x,z)=>roadNear(x,z).d;
+const roads=createRoadIndex(ROUTES,{
+  radius:8,
+  isExtension:(i,j)=>i===2&&j>=OLD_HIGHLAND.length,
+  isLegacy:(i,j)=>i!==2||j<OLD_PASS.length
+});
+const roadNear=roads.near;
+// Only the exported compatibility query promises true distance off road.
+const roadDistance=(x,z)=>roadNear(x,z).d;
+export const districtRoadDistance=(x,z)=>roads.exact(x,z).d;
 export const orchardFeederCenter=z=>-.13*Math.sin((z-35)*.55);
 const basin=(x,z)=>Math.sin(x*.107+z*.09)*.75+Math.cos(x*.21-z*.16)*.40+Math.sin(z*.156)*.53;
 const highSlope=(x,z)=>smooth(1,42,x)*smooth(63,111,z)*20.5;
@@ -89,7 +85,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:9,height,
     material:new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),
     shade(x,z,y,color){
-      const d=districtRoadDistance(x,z),w=1-smooth(1.40,2.82,d),e=smooth(1.8,13.3,y);
+      const d=roadDistance(x,z),w=1-smooth(1.40,2.82,d),e=smooth(1.8,13.3,y);
       const cut=.40+.25*Math.sin(x*.954+z*.632)+.21*Math.sin(z*1.69-x*.82);
       color.copy(soil).lerp(ridge,e*.84).lerp(pebble,cut*.28).lerp(sand,w*.86);
       color.multiplyScalar(.81+.22*cut+(1-smooth(1.1,3.8,d))*.05);
@@ -166,7 +162,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     }
   }
   const nearestSettlement=(x,z)=>Math.hypot(x+25,z-87);
-  const opening=(x,z)=>z>113&&(districtRoadDistance(x,z)<4.7
+  const opening=(x,z)=>z>113&&(roadDistance(x,z)<4.7
     || (z<134&&x>24&&x<44&&Math.abs(x-36)<(z-113)*.62));
   for(let i=0;i<550;i++){
     const x=(plantRng()-.5)*126,z=49+plantRng()*92;
@@ -179,15 +175,15 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
       const angle=plantRng()*6.28;if(!opening(x,z))add(g,'Glacial erratics',boulder,stone,x,h+.28*rad,z,rad,.59*rad,rad,0x4e5d5e,angle,.1);
     }
   }
-  for(const [x,z,H] of [[-.4,67,5.1],[-3.2,72,5.5],[4.7,61,4.4],[-6.5,58,5.6],[7.3,56,7.2],[16.5,71,6.0],[-16.4,69,6.2]])if(districtRoadDistance(x,z)>3)frostPine('forest',x,z,H,x+z);
+  for(const [x,z,H] of [[-.4,67,5.1],[-3.2,72,5.5],[4.7,61,4.4],[-6.5,58,5.6],[7.3,56,7.2],[16.5,71,6.0],[-16.4,69,6.2]])if(roadDistance(x,z)>3)frostPine('forest',x,z,H,x+z);
   const saddleRng=sample(0x836053);
   for(let i=0;i<135;i++){
     const x=-43+saddleRng()*91,z=134+saddleRng()*42,H=3.85+saddleRng()*5.04;
-    if(districtRoadDistance(x,z)<4.25||Math.abs(z-streamCourse(x))<4.0)continue;
+    if(roadDistance(x,z)<4.25||Math.abs(z-streamCourse(x))<4.0)continue;
     frostPine('saddle',x,z,H,i+75);
   }
   for(const [x,z,H] of [[11,146,6.15],[25,146,7.5],[23.8,157,6.30],[9.5,157.5,5.8],[4.8,163,6.7],[16.5,168,6.0],[-.25,168.8,8.2],[14.5,137,6.3],[29.5,142,7.2]]){
-    if(districtRoadDistance(x,z)>3.4)frostPine('saddle',x,z,H,x+z);
+    if(roadDistance(x,z)>3.4)frostPine('saddle',x,z,H,x+z);
   }
   for(const [x,z,r] of [[12.1,148.5,.57],[23.5,153.9,.94],[24.7,156,1.04],[10.2,156.4,1.12],[5.0,161.5,1.38],[17.8,166.1,.83],[1.7,169,1.31]]){
     const y=height(x,z);
@@ -214,7 +210,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   }
   for(const spec of DISTRICT_HOUSES)house(...spec);
   for(let i=0;i<12;i++){
-    const x=-22.6-i*.61,z=78.9+i*.30;if(districtRoadDistance(x,z)<2.58)continue;
+    const x=-22.6-i*.61,z=78.9+i*.30;if(roadDistance(x,z)<2.58)continue;
     const y=height(x,z);
     add('lodge','Mossy garden wall',boulder,stone,x,y+.26,z,.41,.44,.41,0x627254,i);
   }
@@ -229,13 +225,13 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     add('ridge','Layered pass crags',boulder,stone,brokenFaceX,y+h*.17,z+l*.18,w*.63,h*.36,l*.72,0x47545a,-.63,-.31,.15);
   }
   for(const [x,z,h] of [[12.0,78.4,1.17],[18.3,86.15,1.30],[-2.5,62.0,1.03],[3.07,60.1,1.34]]){
-    if(districtRoadDistance(x,z)<2.25)continue;
+    if(roadDistance(x,z)<2.25)continue;
     add(z<70?'forest':'ridge','Standing waystones',boulder,stone,x,height(x,z)+h*.46,z,.28,h*.65,.31,0x88918b,.41,.08,.19);
   }
   // Low, partly buried retaining stones pick out the outer lip of the overlook
   // and leave the walkable road clear, with an old survey stone at its western end.
   for(const [x,z] of [[41.8,123.55],[40.55,124.05],[38.88,124.18],[36.83,124.18],[35.30,124.16],[32.86,123.95],[31.63,123.58]]){
-    if(districtRoadDistance(x,z)<2.4)continue;
+    if(roadDistance(x,z)<2.4)continue;
     const y=height(x,z),a=.04*Math.sin(x*2.7),w=.40+.11*Math.cos(x*.6);
     add('ridge','Weathered overlook coping',boulder,stone,x,y+.09,z,w,.23+a,.33,0x68726e,x*1.38,.22,a);
   }

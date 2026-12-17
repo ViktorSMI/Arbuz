@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
+import {createRoadIndex} from './src/environment/road-index.js';
 import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
@@ -197,4 +198,71 @@ test('reversing across the creek detail boundary does not rebuild the same tiles
   assert.equal(index.version,repacks+2);
   update({x:0,z:33});
   assert.equal(district.lodStats().residentDetailGeometries,0);
+});
+
+const OLD_CLIMB=[[0,60],[3.8,65.3],[10,73],[16.5,79.4],[25,90],[31.4,99.2],[42,115]];
+const ROAD_FIXTURE=[
+  [[0,35],[-.12,42],[.15,49],[0,60]],
+  [[0,60],[-4.2,65.2],[-10,70],[-16.8,76.5],[-24,86],[-29.8,93.5],[-32,107]],
+  [...OLD_CLIMB,...PASS_EXTENSION,...SADDLE_EXTENSION],
+];
+const roadTags={
+  isExtension:(i,j)=>i===2&&j>=OLD_CLIMB.length+PASS_EXTENSION.length,
+  isLegacy:(i,j)=>i!==2||j<OLD_CLIMB.length
+};
+function bruteRoad(routes,x,z,legacy=false,limit=Infinity,tags=roadTags){
+  let best=Infinity,xNear=0,zNear=0,extension=false;
+  for(let i=0;i<routes.length;i++)for(let j=1;j<routes[i].length;j++){
+    if(legacy&&!tags.isLegacy(i,j))continue;
+    const [ax,az]=routes[i][j-1],[bx,bz]=routes[i][j],dx=bx-ax,dz=bz-az;
+    const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz)));
+    const u=ax+dx*t,v=az+dz*t,d=Math.hypot(x-u,z-v);
+    if(d<=limit&&d<best){best=d;xNear=u;zNear=v;extension=tags.isExtension(i,j);}
+  }
+  return {d:best,x:xNear,z:zNear,extension};
+}
+test('ordered road index preserves projection, old-climb mask, ties and full distance outside the cut',()=>{
+  const idx=createRoadIndex(ROAD_FIXTURE,roadTags);
+  let seed=66845429;
+  const rng=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+  const q=[[0,60],[17,152.8],[30.6,120.8],[42,115],[-54,174],[54,174],[70.01,4906]];
+  for(let i=0;i<3000;i++)q.push([(rng()-.5)*185,28+rng()*181]);
+  // Probe each side of signed cell corners with the normal finite difference
+  // samples too. The current sample, not its vertex's centre, owns the cell.
+  for(let i=-5;i<=5;i++)for(let j=2;j<=12;j++)for(const delta of [-.07,-1e-10,0,1e-10,.07]){
+    q.push([i*16+delta,j*16+delta],[i*16-delta,j*16+delta]);
+  }
+  for(const [x,z] of q){
+    assert.deepEqual(idx.near(x,z),bruteRoad(ROAD_FIXTURE,x,z,false,8));
+    assert.deepEqual(idx.near(x,z,true),bruteRoad(ROAD_FIXTURE,x,z,true,8));
+    const expected=bruteRoad(ROAD_FIXTURE,x,z);
+    assert.deepEqual(idx.exact(x,z),expected);
+    assert.equal(districtRoadDistance(x,z),expected.d);
+  }
+  // Two exactly equal distances in different roads must keep insertion order.
+  const ties=[[[0,4],[0,12]],[[16,4],[16,12]]];
+  const order={isExtension:i=>i===1,isLegacy:i=>i===1};
+  const tieIdx=createRoadIndex(ties,order);
+  assert.deepEqual(tieIdx.near(8,8),{d:8,x:0,z:8,extension:false});
+  assert.deepEqual(tieIdx.near(8,8,true),{d:8,x:16,z:8,extension:true});
+  assert.equal(tieIdx.near(8,8.0-1e-10).x,0);
+  assert.equal(tieIdx.near(8,12.1).d,Infinity);
+});
+
+test('adding thousands of remote road segments does not increase local terrain projections',()=>{
+  const baseline=createRoadIndex(ROAD_FIXTURE,roadTags);
+  const far=Array.from({length:160},(_,r)=>Array.from({length:101},(_,k)=>[640+(r%16)*80+k*3,640+Math.floor(r/16)*80+k*6]));
+  // A long diagonal uses only a narrow row corridor, not its bounding box.
+  const large=createRoadIndex([...ROAD_FIXTURE,...far,[[-9000,7000],[9000,25000]]],roadTags);
+  assert.equal(large.segmentCount-baseline.segmentCount,16001);
+  let visits=0,projections=0;
+  for(let i=-55;i<=55;i+=2)for(let j=33;j<177;j+=2)for(const [ox,oz] of [[0,0],[-.07,0],[.07,0],[0,-.07],[0,.07]]){
+    const x=i+ox,z=j+oz,n=baseline.candidateCount(x,z);
+    assert.equal(large.candidateCount(x,z),n);
+    assert.deepEqual(large.near(x,z),baseline.near(x,z));
+    visits++;projections+=n;
+  }
+  assert.ok(projections<visits*baseline.segmentCount/4,{projections,visits});
+  assert.equal(large.candidateCount(8400,7110),0);
+  assert.ok(large.candidateCount(0,16000)>=1);
 });
