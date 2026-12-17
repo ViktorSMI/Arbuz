@@ -457,3 +457,83 @@ test('a queued second roll against the gate wall cannot tunnel or add rotation w
   assert.equal(p.rollGround,0);assert.equal(p.rollAngle,0);
   assert.ok(p.stamina<100);
 });
+
+test('a fresh cut out of actual sprint retains a bounded approach step without changing the attack clock',()=>{
+  const run=dodgeSequence(),normal=dodgeSequence();
+  for(const s of [run,normal]){
+    for(let i=0;i<44;i++)tick(s,{dz:1,sprint:true},STEP);
+    assert.ok(s.player.sprintTravel>7.4);
+  }
+  const at=run.player.z,entry=run.player.vz,paid=run.player.stamina;
+  for(let i=0;i<56;i++){
+    tick(run,{dz:1,sprint:true,attack:i===0},STEP);
+    tick(normal,{dz:1,attack:i===0},STEP);
+    assert.equal(run.player.attack,normal.player.attack);
+    assert.equal(run.player.stamina,normal.player.stamina);
+    assert.equal(run.player.combo,normal.player.combo);
+    if(!i){assert.ok(Math.abs(run.player.vz-entry)<.015);assert.equal(run.player.stamina,paid-12);}
+    if(i===17)assert.ok(run.player.z-normal.player.z>.40);
+  }
+  assert.equal(run.runAttacks,1);
+  assert.equal(normal.runAttacks,0);
+  assert.ok(run.player.z-at>1.75&&run.player.z-at<2.12,run.player.z-at);
+});
+
+test('a running cut requires movement, a fresh press and recent solved sprint travel',()=>{
+  for(const inp of [{dz:1},{sprint:true},{dx:1,sprint:true},{dz:1,sprint:true,guard:true}]){
+    const s=dodgeSequence();
+    for(let i=0;i<48;i++)tick(s,{dz:1,sprint:true},STEP);
+    tick(s,{...inp,attack:true},STEP);
+    assert.equal(s.runAttacks,0,JSON.stringify(inp));
+  }
+  const repeat=dodgeSequence();
+  for(let i=0;i<48;i++)tick(repeat,{dz:1,sprint:true},STEP);
+  tick(repeat,{dz:1,sprint:true,attackHeld:true},STEP);
+  assert.equal(repeat.player.attackKind,'ground');
+  const block=dodgeSequence(),[x,z,,,,,yaw]=DISTRICT_HOUSES[0];
+  const dx=Math.sin(yaw),dz=Math.cos(yaw);
+  Object.assign(block.player,{x:x-dx*5,z:z-dz*5});
+  for(let i=0;i<150;i++)tick(block,{dx,dz,sprint:true},STEP);
+  assert.ok(Math.hypot(block.player.vx,block.player.vz)>7&&block.player.sprintTravel<.05,block.player.sprintTravel);
+  tick(block,{dx,dz,sprint:true,attack:true},STEP);
+  assert.equal(block.runAttacks,0);
+  const air=dodgeSequence();
+  for(let i=0;i<48;i++)tick(air,{dz:1,sprint:true},STEP);
+  tick(air,{dz:1,sprint:true,jump:true},STEP);
+  for(let i=0;i<7;i++)tick(air,{dz:1,sprint:true},STEP);
+  tick(air,{dz:1,sprint:true,attack:true},STEP);
+  assert.equal(air.airAttacks,1);
+  assert.equal(air.runAttacks,0);
+});
+
+test('the running cut uses the same lodge collision instead of tunneling during the carry',()=>{
+  const s=dodgeSequence(),[x,z]=DISTRICT_HOUSES[0];
+  Object.assign(s.player,{x,z:z-6.5});
+  for(let i=0;i<40;i++)tick(s,{dz:1,sprint:true},STEP);
+  tick(s,{dz:1,sprint:true,attack:true},STEP);
+  assert.equal(s.runAttacks,1);
+  for(let i=0;i<56;i++)tick(s,{dz:1,sprint:true},STEP);
+  assert.ok(s.player.z<z-2.35&&s.player.z>z-3.10,s.player.z);
+});
+
+test('running contact lands once during the ordinary damage window, not outside its reach',()=>{
+  function run(targetOffset){
+    const s=createGame('fight'),p=s.player,b=s.boss;p.z=22;
+    Object.assign(b,{x:0,z:28,phase:'stagger',age:0});
+    for(let i=0;i<28;i++)tick(s,{dz:1,sprint:true},STEP);
+    b.z=p.z+targetOffset;
+    const hits=[];
+    for(let i=0;i<61;i++){
+      tick(s,{dz:1,sprint:true,attack:i===0},STEP);
+      for(const e of s.events)if(e.id==='hero-hit')hits.push({d:b.z-p.z,phase:p.attack,damage:e.damage});
+    }
+    assert.equal(s.runAttacks,1);
+    return hits;
+  }
+  const close=run(3.55);
+  assert.equal(close.length,1);
+  assert.ok(close[0].phase>.30&&close[0].phase<.52&&close[0].d<=2.78);
+  assert.equal(close[0].damage,38);
+  assert.deepEqual(run(5),[]);
+  assert.deepEqual(run(-3),[]);
+});

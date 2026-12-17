@@ -18,11 +18,11 @@ export const PATTERNS=[
 const WALLS={minX:-11,maxX:11,minZ:-2.2};
 export function createGame(mode='title'){
   return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,face:0,vx:0,vz:0,
-    attack:-1,attackKind:'ground',airAttackUsed:false,airAttackHeld:false,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,rollBuffer:null,
+    attack:-1,attackKind:'ground',airAttackUsed:false,airAttackHeld:false,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,sprintTravel:0,sprintAxisX:0,sprintAxisZ:0,runX:0,runZ:0,runSpeed:0,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,rollBuffer:null,
     airTime:-1,airY:0,airV:0,airSpeed:0,landTime:-1,
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
-    pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
+    pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
     gateOpen:false,events:[],fightAt:0,wonAt:0};
 }
 const emit=(s,id,data={})=>s.events.push({id,...data});
@@ -216,7 +216,8 @@ export function tick(s,input,dt=STEP){
   const airborne=p.airTime>=0;
   if(!input.attackHeld&&!input.attack)p.airAttackHeld=false;
   const airRecovery=p.attackKind==='air'&&p.attack>=0&&p.attack<.74;
-  p.sprinting=false;
+  const sprintTravel=p.sprinting?p.sprintTravel:0;
+  p.sprinting=false;p.sprintTravel=0;
   if(!input.sprint||s.mode!=='fight')p.sprintExhausted=false;
   const prev=p.block;
   p.block=Boolean(input.guard)&&!airborne&&p.roll<0&&p.attack<0&&p.stamina>=.1;
@@ -256,18 +257,34 @@ export function tick(s,input,dt=STEP){
       p.lastAttackStart=s.t;p.stamina-=18;s.attacks++;s.airAttacks++;s.attackLanded=false;emit(s,'swing',{air:true});
     }
     if(!airborne&&(input.attack||input.attackHeld&&!p.airAttackHeld)&&p.attack<0&&!p.block&&p.stamina>=12){
-      if(s.mode==='fight'&&Math.hypot(b.x-p.x,b.z-p.z)<3.7)p.face=angle(b.x-p.x,b.z-p.z);
+      const heading=angle(dx,dz),targetHeading=angle(b.x-p.x,b.z-p.z);
+      // Use executed sprint displacement, not just the held key or requested
+      // velocity, so a stopped or abruptly turning knight cannot lunge.
+      const running=input.attack&&input.sprint&&sprintTravel>5.55&&p.hit<=0
+        &&dx*p.sprintAxisX+dz*p.sprintAxisZ>.86&&(!lock||Math.abs(angleDiff(heading,targetHeading))<.55);
+      if(running){
+        p.runX=p.sprintAxisX;p.runZ=p.sprintAxisZ;
+        p.face=lock?targetHeading:angle(p.runX,p.runZ);p.runSpeed=Math.min(7.55,sprintTravel);
+        s.runAttacks++;
+      }else if(s.mode==='fight'&&Math.hypot(b.x-p.x,b.z-p.z)<3.7)p.face=targetHeading;
       p.combo=s.t<p.comboEnd?(p.combo+1)%3:0;p.comboEnd=s.t+1.02;
-      p.attack=0;p.attackKind='ground';p.lastAttackStart=s.t;p.stamina-=12;s.attacks++;s.attackLanded=false;emit(s,'swing',{combo:p.combo});
+      p.attack=0;p.attackKind=running?'run':'ground';p.lastAttackStart=s.t;p.stamina-=12;s.attacks++;s.attackLanded=false;emit(s,'swing',{combo:p.combo});
     }
     p.sprinting=Boolean(!airborne&&input.sprint&&(dx||dz)&&p.attack<0&&!p.block&&!p.sprintExhausted&&p.stamina>1.0);
     const speed=airborne?p.airSpeed:p.attack>=0?1.3:p.block?1.57:p.sprinting?7.55:5.55;
     if(p.sprinting&&s.mode==='fight'){p.stamina=Math.max(0,p.stamina-dt*15);if(p.stamina<=1)p.sprintExhausted=true;}
     let fx=dx*speed,fz=dz*speed;
-    if(p.attackKind!=='air'&&p.attack>=.27&&p.attack<.46){fx+=Math.sin(p.face)*2.4;fz+=Math.cos(p.face)*2.4;}
+    if(p.attackKind==='run'&&p.attack>=0){
+      const t=clamp((p.attack-.04)/.58,0,1),carry=1-t*t*(3-2*t);
+      fx=p.runX*p.runSpeed*carry+fx*(1-carry);fz=p.runZ*p.runSpeed*carry+fz*(1-carry);
+    }else if(p.attackKind!=='air'&&p.attack>=.27&&p.attack<.46){fx+=Math.sin(p.face)*2.4;fz+=Math.cos(p.face)*2.4;}
     const steer=Math.min(1,dt*(airborne?6.0:13));
     p.vx+=(fx-p.vx)*steer;p.vz+=(fz-p.vz)*steer;
-    p.distance+=movePlayer(s,p.vx*dt,p.vz*dt);
+    const fromX=p.x,fromZ=p.z,traveled=movePlayer(s,p.vx*dt,p.vz*dt);
+    p.distance+=traveled;
+    if(p.sprinting&&traveled>.0001){
+      p.sprintTravel=traveled/dt;p.sprintAxisX=(p.x-fromX)/traveled;p.sprintAxisZ=(p.z-fromZ)/traveled;
+    }
     if(airborne){
       // World height stays ballistic while the floor changes underneath.
       const floor=terrainHeight(p.x,p.z), next=p.airY+(p.airV-9.4*dt)*dt;

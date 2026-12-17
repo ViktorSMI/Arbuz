@@ -490,7 +490,7 @@ export function createHero(T) {
   }
   let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
-  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
     state.stride=(state.stride+dt*(5.4+5.4*state.weight)*state.weight)%TAU;
@@ -558,12 +558,14 @@ export function createHero(T) {
     const airWind=airCut&&a>=0?rise(a/.18)*(1-rise((a-.18)/.17)):0;
     const attackBlend=a<0?0:rise(a/.125)*(1-rise((a-.71)/.29))*cutWeight;
     const airborne=jump>=0&&!dead;
+    const runLean=runCut&&a>=0&&!airborne&&!tuckUp&&!dead?rise(a/.14)*(1-rise((a-.38)/.31)):0;
+    body.position.z+=.083*runLean;
     const tuckKnees=airborne?rise(jump/.095)*(.30+.70*rise((verticalSpeed+4.2)/7)):0;
     const spring=land>=0&&!dead?Math.sin(Math.PI*cap(land/.16)):0;
     const stepLean=backstep<0?0:Math.sin(Math.PI*cap(backstep));
     const recoil=hit<0?0:Math.sin(Math.PI*cap(hit))*Math.exp(-1.9*cap(hit));
-    body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.088*blend+.50*blend*blend-.074*draw-.098*sweep-.048*stepLean-.09*spring;
-    body.rotation.set((.068*weight)*(1-blend)+1.22*blend-.13*recoil-.035*draw+.10*sweep-.14*stepLean+.19*tuckKnees+.12*spring,0,dead?1.46:.052*draw-.045*sweep);
+    body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.088*blend+.50*blend*blend-.074*draw-.098*sweep-.048*stepLean-.09*spring-.036*runLean;
+    body.rotation.set((.068*weight)*(1-blend)+1.22*blend-.13*recoil-.035*draw+.10*sweep-.14*stepLean+.19*tuckKnees+.12*spring+.12*runLean,0,dead?1.46:.052*draw-.045*sweep);
     // Movement takes its new direction immediately. Keep the visible suit's
     // old heading through the first instant, then turn as it folds into the
     // rind. The separate rolling shell always follows the real roll heading.
@@ -584,7 +586,7 @@ export function createHero(T) {
       const phase=(stride/TAU+i*.5)%1, planted=phase<duty;
       const walkT=planted?phase/duty:(phase-duty)/(1-duty);
       const groundStepZ=weight*(planted?lerp(.25,-.25,walkT):lerp(-.25,.25,rise(walkT)))*(1-.9*attackBlend)
-        -sign*(.06*draw+.135*sweep);
+        -sign*(.06*draw+.135*sweep+.085*runLean);
       const groundLift=planted?0:.17*Math.sin(walkT*Math.PI)*weight*(1-.9*attackBlend)*(1-blend);
       const stepZ=airborne?tuckKnees*(i===0?.24:-.16):groundStepZ;
       const lift=airborne?tuckKnees*(i===0?.22:.14):groundLift;
