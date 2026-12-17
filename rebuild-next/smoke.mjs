@@ -94,8 +94,8 @@ try{
       [0,48,null],[0,60,'junction'],[-10,70,null],[-16.8,76.5,null],[-24,86,'village-approach'],[-24,84.7,'lodge-probe'],[-24,86,null],
       [-29.8,93.5,null],[-32,107,'village-upper-road'],
       [-29.8,93.5,null],[-24,86,null],[-16.8,76.5,null],[-10,70,null],[0,60,null],
-      [10,73,null],[16.5,79.4,null],[25,90,'pass-approach'],[31.4,99.2,null],[42,115,'pass-upper-road'],
-      [31.4,99.2,null],[25,90,null],[16.5,79.4,null],[10,73,null],[0,60,null],[0,48,null],[0,33,'returned']
+      [10,73,null],[16.5,79.4,null],[25,90,'pass-approach'],[31.4,99.2,null],[42,115,'pass-upper-road'],[42.7,117,null],[42.25,119.3,null],[40.6,121,null],[37.8,122,null],[34.1,121.8,null],[30.6,120.8,'pass-lookout'],
+      [34.1,121.8,null],[37.8,122,null],[40.6,121,null],[42.25,119.3,null],[42.7,117,null],[42,115,null],[31.4,99.2,null],[25,90,null],[16.5,79.4,null],[10,73,null],[0,60,null],[0,48,null],[0,33,'returned']
     ];
     const stop=Date.now()+Number(process.env.ROUTE_TIMEOUT_MS||540000);
     while(Date.now()<stop){

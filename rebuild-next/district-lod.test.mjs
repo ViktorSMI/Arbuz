@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
-import {ORCHARD_SEAM_Z} from './src/environment/north-district.js';
+import {ORCHARD_SEAM_Z,PASS_EXTENSION,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
 const trace=[];
@@ -87,6 +87,41 @@ test('upper road props leave the default camera a clear sightline along the two 
       const hero=new T.Vector3(x,y+1.03,z).sub(cam),len=hero.length();
       const hits=new T.Raycaster(cam,hero.normalize(),0,len).intersectObjects(blockers,false);
       assert.equal(hits.length,0,JSON.stringify({x,z,mesh:hits[0]?.object.name,instance:hits[0]?.instanceId}));
+    }
+  }
+});
+
+test('the upper pass leads to a traversable overlook rather than ending against the hillside',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene}),terrain=world.district.terrain;
+  const points=[[42,115],...PASS_EXTENSION],b=DISTRICT_BOUNDS;
+  assert.ok(points.length>=5);
+  const end=points.at(-1);
+  assert.ok(Math.hypot(end[0]-42,end[1]-115)>10);
+  for(let i=1;i<points.length;i++){
+    const [ax,az]=points[i-1],[bx,bz]=points[i];
+    const len=Math.hypot(bx-ax,bz-az),n=Math.ceil(len*10);
+    let last=terrainHeight(ax,az);
+    for(let j=0;j<=n;j++){
+      const x=ax+(bx-ax)*j/n,z=az+(bz-az)*j/n,h=terrainHeight(x,z);
+      assert.ok(x>b.minX+1&&x<b.maxX-1&&z>b.minZ+1&&z<b.maxZ-1,{x,z});
+      assert.ok(districtRoadDistance(x,z)<.001,{x,z});
+      assert.ok(Math.abs(h-last)/(len/n)<.31,{x,z,h,last});
+      last=h;
+    }
+  }
+  // The same gameplay camera geometry at the old crest and overlook must
+  // see past the foreground hill. Probe the actual near and far meshes.
+  for(const [x,z,yaw] of [[41.54,114.30,.20],[31.12,120.92,-.20]]){
+    world.update(1/60,8,{x,z});scene.updateMatrixWorld(true);
+    const cx=x-Math.sin(yaw)*5.75-Math.cos(yaw)*.69;
+    const cz=z-Math.cos(yaw)*5.75+Math.sin(yaw)*.69;
+    const cy=Math.max(terrainHeight(x,z)+3.04,terrainHeight(cx,cz)+1.3);
+    const meshes=[terrain.coarseMesh,...terrain.detailMeshes.filter(o=>o.visible)];
+    const from=new T.Vector3(cx,cy,cz);
+    for(const offset of [-.20,0,.20])for(const pitch of [10,14,18,22]){
+      const a=yaw+offset,dir=new T.Vector3(Math.sin(a),Math.tan(pitch*Math.PI/180),Math.cos(a)).normalize();
+      const ray=new T.Raycaster(from,dir,2,38);
+      assert.equal(ray.intersectObjects(meshes,false).length,0,JSON.stringify({x,z,offset,pitch}));
     }
   }
 });

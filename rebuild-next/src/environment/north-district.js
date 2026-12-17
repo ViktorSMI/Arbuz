@@ -4,7 +4,7 @@ import {createTerrainTiles} from './district-terrain-tiles.js';
    prop bases and player/camera height via the exported world terrainHeight. */
 export const DISTRICT_BOUNDS=Object.freeze({minX:-54,maxX:54,minZ:35.85,maxZ:124});
 export const DISTRICT_LANDMARKS=Object.freeze({
-  junction:Object.freeze({x:0,z:60}),village:Object.freeze({x:-24,z:86}),pass:Object.freeze({x:25,z:90})
+  junction:Object.freeze({x:0,z:60}),village:Object.freeze({x:-24,z:86}),pass:Object.freeze({x:25,z:90}),overlook:Object.freeze({x:30.6,z:120.8})
 });
 export const ORCHARD_SEAM_Z=54.78125;
 export const DISTRICT_HOUSES=Object.freeze([
@@ -15,20 +15,25 @@ export const DISTRICT_HOUSES=Object.freeze([
 ].map(spec=>Object.freeze(spec)));
 export const LODGE_FOOTING_SCALE=Object.freeze([1.05,1.03]);
 const STEP_X=98/115;
+const OLD_PASS=[[0,60],[3.8,65.3],[10,73],[16.5,79.4],[25,90],[31.4,99.2],[42,115]];
+export const PASS_EXTENSION=Object.freeze([[42.7,117],[42.25,119.3],[40.6,121],[37.8,122],[34.1,121.8],[30.6,120.8]].map(p=>Object.freeze(p)));
 const ROUTES=[
   [[0,35],[-.12,42],[.15,49],[0,60]],
   [[0,60],[-4.2,65.2],[-10,70],[-16.8,76.5],[-24,86],[-29.8,93.5],[-32,107]],
-  [[0,60],[3.8,65.3],[10,73],[16.5,79.4],[25,90],[31.4,99.2],[42,115]]
+  [...OLD_PASS,...PASS_EXTENSION]
 ];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const n=clamp((x-a)/(b-a));return n*n*(3-2*n);};
-function roadNear(x,z){
+function roadNear(x,z,stopAtCrest=false){
   let best=Infinity,xNear=0,zNear=0;
-  for(const path of ROUTES)for(let j=1;j<path.length;j++){
+  for(const route of ROUTES){
+  const path=stopAtCrest&&route===ROUTES[2]?OLD_PASS:route;
+  for(let j=1;j<path.length;j++){
     const a=path[j-1],b=path[j],dx=b[0]-a[0],dz=b[1]-a[1];
     const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz));
     const u=a[0]+dx*t,v=a[1]+dz*t,d=Math.hypot(x-u,z-v);
     if(d<best){best=d;xNear=u;zNear=v;}
+  }
   }
   return {d:best,x:xNear,z:zNear};
 }
@@ -36,15 +41,21 @@ export const districtRoadDistance=(x,z)=>roadNear(x,z).d;
 export const orchardFeederCenter=z=>-.13*Math.sin((z-35)*.55);
 const basin=(x,z)=>Math.sin(x*.107+z*.09)*.75+Math.cos(x*.21-z*.16)*.40+Math.sin(z*.156)*.53;
 const highSlope=(x,z)=>smooth(1,42,x)*smooth(63,111,z)*20.5;
-const profile=(x,z)=>.035*(z-43)+.55*Math.sin(z*.11)*smooth(42,53,z)+highSlope(x,z)*.62;
+const originalProfile=(x,z)=>.035*(z-43)+.55*Math.sin(z*.11)*smooth(42,53,z)+highSlope(x,z)*.62;
+const crestHeight=originalProfile(42,115);
+const profile=(x,z)=>z<=115?originalProfile(x,z)
+  :crestHeight+.12*smooth(115,117.2,z)-.122*(42-x)-.94*smooth(117,122,z);
+const basinFall=(x,z)=>14.2*smooth(112,134,z)*smooth(7,33,x)*(1-smooth(43,58,x));
+
 export function northDistrictHeight(x,z){
   const near=roadNear(x,z),cut=1-smooth(1.4,8.0,near.d);
   const w=smooth(51,80,z);
   const side=smooth(40,67,Math.abs(x));
   const hills=highSlope(x,z)+4.3*side*w*(.65+.35*Math.cos(z*.13-x*.2));
+  const fall=basinFall(x,z);
   // Flatten into the uphill track, but let the hillside resume beyond its shoulder.
   return (
-    .035*(z-43)+basin(x,z)+hills
+    .035*(z-43)+basin(x,z)+hills-fall
   )*(1-cut)+profile(near.x,near.z)*cut;
 }
 export function createNorthDistrict({THREE:T,scene,height,grain}){
@@ -131,14 +142,17 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     }
   }
   const nearestSettlement=(x,z)=>Math.hypot(x+25,z-87);
+  const opening=(x,z)=>z>113&&(districtRoadDistance(x,z)<4.7
+    || (z<134&&x>24&&x<44&&Math.abs(x-36)<(z-113)*.62));
   for(let i=0;i<550;i++){
     const x=(plantRng()-.5)*126,z=49+plantRng()*92;
-    if(z<50||districtRoadDistance(x,z)<3.6||nearestSettlement(x,z)<12||Math.hypot(x-25,z-90)<10)continue;
+    if(z<50||roadNear(x,z,true).d<3.6||nearestSettlement(x,z)<12||Math.hypot(x-25,z-90)<10)continue;
     const side=Math.floor(plantRng()*3),g=z<73?'forest':x>2?'ridge':'lodge',H=3.75+4.6*plantRng()+side*.28;
-    frostPine(g,x,z,H,i);
+    if(!opening(x,z))frostPine(g,x,z,H,i);
+    else for(let j=0;j<5;j++)plantRng(); // preserve the seed stream for all other trees
     if(i%7===0){
       const h=height(x,z),rad=.24+plantRng()*1.1;
-      add(g,'Glacial erratics',boulder,stone,x,h+.28*rad,z,rad,.59*rad,rad,0x4e5d5e,plantRng()*6.28,.1);
+      const angle=plantRng()*6.28;if(!opening(x,z))add(g,'Glacial erratics',boulder,stone,x,h+.28*rad,z,rad,.59*rad,rad,0x4e5d5e,angle,.1);
     }
   }
   for(const [x,z,H] of [[-.4,67,5.1],[-3.2,72,5.5],[4.7,61,4.4],[-6.5,58,5.6],[7.3,56,7.2],[16.5,71,6.0],[-16.4,69,6.2]])if(districtRoadDistance(x,z)>3)frostPine('forest',x,z,H,x+z);
@@ -181,8 +195,52 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     if(districtRoadDistance(x,z)<2.25)continue;
     add(z<70?'forest':'ridge','Standing waystones',boulder,stone,x,height(x,z)+h*.46,z,.28,h*.65,.31,0x88918b,.41,.08,.19);
   }
-  for(const [x,z,w,h,l] of [[-53,137,14,22,15],[-35,148,15,25,13],[-12,155,18,29,14],[12,145,18,27,19],[53,139,15,33,14],[61,124,17,35,20]]){
+  // Low, partly buried retaining stones pick out the outer lip of the overlook
+  // and leave the walkable road clear, with an old survey stone at its western end.
+  for(const [x,z] of [[41.8,123.55],[40.55,124.05],[38.88,124.18],[36.83,124.18],[35.30,124.16],[32.86,123.95],[31.63,123.58]]){
+    if(districtRoadDistance(x,z)<2.4)continue;
+    const y=height(x,z),a=.04*Math.sin(x*2.7),w=.40+.11*Math.cos(x*.6);
+    add('ridge','Weathered overlook coping',boulder,stone,x,y+.09,z,w,.23+a,.33,0x68726e,x*1.38,.22,a);
+  }
+  const sx=27.35,sz=122.91,sy=height(sx,sz);
+  add('ridge','Old survey stone',boulder,stone,sx,sy+.39,sz,.52,.64,.39,0x78827a,.29,.16,-.15);
+  add('ridge','Old survey stone',boulder,stone,sx+.24,sy+.12,sz-.16,.67,.25,.48,0x646d58,.50,.35,.13);
+  for(const [x,z,w,h,l] of [[-53,137,14,22,15],[-35,148,15,25,13],[-12,155,18,29,14]]){
     add('ridge','Distant mountain profiles',boulder,stone,x,height(x,z)-3+h*.34,z,w,h*.62,l,0x526877,x*.005,.11,-.30);
+  }
+  // Grounded open ridges, not rocks suspended beyond the coarse ground's end.
+  // The profile is deliberately asymmetric; the skirts extend downward into
+  // the basin so it never shows pale sky between a mountain and its footing.
+  const farRidge=(()=>{
+    const pos=[],ind=[],uv=[],nx=12,nz=6;
+    for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+      const x=i/nx*2-1,z=j/nz*2-1;
+      const crest=.48*Math.exp(-((x+.36)**2)*12)+.82*Math.exp(-((x-.09)**2)*17)+.53*Math.exp(-((x-.53)**2)*24);
+      const fold=Math.max(0,1-Math.abs(z+.12*Math.sin(4.3*x))**1.18);
+      const wing=clamp(1-Math.abs(x)**3)*clamp(1-Math.abs(z)**3);
+      pos.push(x,crest*fold*wing+.065*Math.sin(i*2.15+j*1.89)*wing,z);uv.push(i/nx,j/nz);
+    }
+    for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+      const a=j*(nx+1)+i,b=a+nx+1;
+      if((i+j)%2)ind.push(a,b,b+1,a,b+1,a+1);else ind.push(a,b,a+1,a+1,b,b+1);
+    }
+    const rim=[];
+    for(let i=0;i<=nx;i++)rim.push(i);
+    for(let j=1;j<=nz;j++)rim.push(j*(nx+1)+nx);
+    for(let i=nx-1;i>=0;i--)rim.push(nz*(nx+1)+i);
+    for(let j=nz-1;j>0;j--)rim.push(j*(nx+1));
+    const base=pos.length/3;
+    for(const k of rim){pos.push(pos[k*3],-1.42,pos[k*3+2]);uv.push(uv[k*2],uv[k*2+1]);}
+    for(let j=0;j<rim.length;j++){const k=(j+1)%rim.length;ind.push(rim[j],rim[k],base+j,rim[k],base+k,base+j);}
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ind);g.computeVertexNormals();return g;
+  })();
+  for(const [x,z,w,h,l,y,t,col] of [
+    [7,162,19,27,16,7,.18,0x657a83],[23,169,15,24,14,9,-.24,0x52677b],
+    [39,178,19,31,19,7,.43,0x647b87],[54,166,14,21,13,11,.14,0x627984],
+    [66,149,16,27,16,15,-.45,0x4f6473],[74,143,13,31,14,16,.18,0x4b626f]
+  ]){
+    add('ridge','Distant layered skyline',farRidge,stone,x,y,z,w,h,l,col,t);
   }
   for(const b of batches.values()){
     const mesh=new T.InstancedMesh(b.g,b.mat,b.a.length);mesh.name=b.key;mesh.receiveShadow=true;
