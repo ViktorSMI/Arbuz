@@ -49,3 +49,22 @@ test('sweep loads asymmetrically, slam loads higher, and hits do not recolor arm
   update({hit:1});
   assert.deepEqual([...armor].map(m=>[m.color.getHex(),m.emissive.getHex(),m.emissiveIntensity]),original);
 });
+
+test('loaded scythes separate in silhouette and the brace has no strike-start jump',()=>{
+  for(const pattern of PATTERNS){
+    const {update,claws,rig}=fixture();
+    update({phase:'idle'});
+    const width=()=>claws[1].position.x-claws[0].position.x;
+    const idle=width();
+    update({phase:'windup',progress:.40,pattern});
+    assert(width()>idle+.24);
+    update({phase:'windup',progress:1,pattern});
+    assert(width()>idle+.62);
+    const brace=rig.position.clone();
+    update({phase:'strike',progress:0,pattern});
+    assert(rig.position.distanceTo(brace)<1e-10);
+    update({phase:'strike',progress:.075/pattern.strike,pattern});
+    assert(Math.abs(width()-idle)<1e-10);
+    assert(Math.abs(rig.position.y+.055)<1e-10);
+  }
+});

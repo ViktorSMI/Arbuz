@@ -206,7 +206,9 @@ export function createGuardian(THREE) {
     // not at 50% of each attack. Then bleed off momentum rather than spring upright.
     const impact=.075/(pattern?.strike??.30);
     const weight=phase==='strike'?rise(0,impact)*(1-.28*rise(impact,1)):phase==='recover'?.72*(1-rise(.12,1)):0;
-    const brace=phase==='windup'?rise(0,.32)*(1-.45*wind):0;
+    // Carry the loaded brace through the very first strike frames so the body
+    // doesn't jump up before the claws come down.
+    const brace=phase==='windup'?rise(0,.32)*(1-.45*wind):phase==='strike'?.55*wind:0;
     const recoil=phase==='stagger'?Math.sin(p*Math.PI):0;
     const fallen=phase==='dead'?ease(p):0;
     const walk=clamp(move,0,1)*(1-fallen);
@@ -235,11 +237,14 @@ export function createGuardian(THREE) {
       const t=time*8.5+(i%2)*Math.PI+(side<0?Math.PI:0),s=Math.sin(t),c=Math.cos(t);
       const front=i===0,z=.88-i*.73;
       const lifted=front?wind*(slam?.82:sweep?(side>0?.48:.29):.48):0;
+      // Pull the scythes outward before striking. Lateral reach returns to
+      // its original value at contact; the combat simulation is untouched.
+      const flare=front?wind*(sweep?(side>0?.65:.21):slam?.44:.55):0;
       const plantedBack=front?0:.10*(wind+weight);
       const thigh=v(side*(.59+i*.02),1.11,z).applyMatrix4(rig.matrix);
-      const knee=v(side*(1.04+i*.075+wind*.11+fallen*.21)+(front?sweepAngle*.39:0),
+      const knee=v(side*(1.04+i*.075+wind*.11+fallen*.21+flare*.72)+(front?sweepAngle*.39:0),
         .83+.16*walk*Math.max(0,s)-fallen*.45+lifted*.86,z-.18+walk*c*.34+(front?.28*weight:0));
-      const foot=v(side*(1.18+i*.065+fallen*.18)+(front?sweepAngle*.83:0),
+      const foot=v(side*(1.18+i*.065+fallen*.18+flare)+(front?sweepAngle*.83:0),
         .071+.17*walk*Math.pow(Math.max(0,s),1.5)+lifted,z-.28+walk*c*.40-plantedBack+(front?-.18*wind+.47*weight:0));
       link(inner,thigh,knee,front?.175:.145-i*.015);
       link(lower,knee,foot,front?.117:.107-i*.006);
@@ -247,7 +252,7 @@ export function createGuardian(THREE) {
       heel.position.copy(foot);heel.scale.set(.109,.074,.176);heel.rotation.y=side*.42;
       if(blade){
         blade.position.copy(foot);
-        blade.rotation.set(-lifted*.77+.06*weight,side*(.18+.25*wind-.15*weight)+sweepAngle*.81,side*.08*wind);
+        blade.rotation.set(-lifted*.77+.06*weight,side*(.18+.25*wind-.15*weight+.26*flare)+sweepAngle*.81,side*.08*wind);
       }
     }
   }
