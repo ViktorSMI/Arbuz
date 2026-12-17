@@ -1,6 +1,7 @@
+import {WIND_SADDLE_TRAIL,WIND_SADDLE_LOOKOUT,gradeWindSaddle,windSaddleCover,createWindSaddle} from './wind-saddle.js';
 import {createMeridianWaystation} from './meridian-waystation.js';
 import {MERIDIAN_WAYSTATION_TRAIL,meridianWaystationCover} from './meridian-waystation-layout.js';
-import {MERIDIAN_BASIN_MAX_Z,MERIDIAN_BASIN_TERRAIN_ROWS,MERIDIAN_BASIN_TERRAIN_DEEP,MERIDIAN_BASIN_LOOKOUT,MERIDIAN_BASIN_TRAIL,basinPathCover,gradeMeridianBasin,basinTrailDistance,createMeridianOverlook} from './meridian-basin.js';
+import {MERIDIAN_BASIN_LOOKOUT,MERIDIAN_BASIN_TRAIL,basinPathCover,gradeMeridianBasin,basinTrailDistance,createMeridianOverlook} from './meridian-basin.js';
 import {createValleyLink} from './valley-link.js';
 import {VALLEY_LINK,valleyLinkCover,gradeValleyLink} from './valley-link-layout.js';
 import {createTarnGrove,fitsTarnGrove} from './tarn-pines.js';
@@ -28,11 +29,13 @@ import {createSlateTarn,tarnGround,SLATE_TARN} from './slate-tarn.js';
 /* North district: the first bounded stretch, not the eventual 50-km map.
    One deterministic height field supplies the rendered ground, road strips,
    prop bases and player/camera height via the exported world terrainHeight. */
-export const DISTRICT_BOUNDS=Object.freeze({minX:-54,maxX:54,minZ:35.85,maxZ:MERIDIAN_BASIN_MAX_Z});
+// Same 19×17 sample cells and nine reusable detail meshes; add four rows.
+const NORTH_TERRAIN_ROWS=24,NORTH_TERRAIN_DEPTH=408;
+export const DISTRICT_BOUNDS=Object.freeze({minX:-54,maxX:54,minZ:35.85,maxZ:420});
 export const DISTRICT_LANDMARKS=Object.freeze({
   junction:Object.freeze({x:0,z:60}),village:Object.freeze({x:-24,z:86}),market:MARKET_WELL,pass:Object.freeze({x:25,z:90}),overlook:Object.freeze({x:30.6,z:120.8}),
   creek:Object.freeze({x:17,z:152.8}),saddle:Object.freeze({x:9,z:169.1}),
-  slateArch:Object.freeze({x:-10.10,z:210.40}),tarnOverlook:Object.freeze({x:-8,z:216.7}),northCairn:NORTH_CAIRN,farFork:Object.freeze({x:4.4,z:257.3}),windfall:WINDFALL,watchPost:WATCH_POST,ridgeLookout:RIDGE_LOOKOUT,basinLookout:MERIDIAN_BASIN_LOOKOUT
+  slateArch:Object.freeze({x:-10.10,z:210.40}),tarnOverlook:Object.freeze({x:-8,z:216.7}),northCairn:NORTH_CAIRN,farFork:Object.freeze({x:4.4,z:257.3}),windfall:WINDFALL,watchPost:WATCH_POST,ridgeLookout:RIDGE_LOOKOUT,basinLookout:MERIDIAN_BASIN_LOOKOUT,windSaddle:WIND_SADDLE_LOOKOUT
 });
 export const ORCHARD_SEAM_Z=54.78125;
 export const DISTRICT_HOUSES=Object.freeze([
@@ -145,7 +148,10 @@ export function northDistrictHeight(x,z){
     centerY+=(originalProfile(x,z)-centerY)*smooth(106,109,z);
   }
   const newSurface=gradeCharcoalSpur(x,z,gradeShortcut(x,z,ground*(1-cut)+centerY*cut,near.d),near.d);
-  if(tarnBank<=0)return gradeMeridianBasin(x,z,gradeTarnLanding(x,z,gradeValleyLink(x,z,newSurface,near.d),near.d));
+  if(tarnBank<=0){
+    const h=gradeMeridianBasin(x,z,gradeTarnLanding(x,z,gradeValleyLink(x,z,newSurface,near.d),near.d));
+    return z<=367?h:gradeWindSaddle(x,z,h);
+  }
   const old=beforeCairnRoads.near(x,z),oldCut=1-smooth(1.4,8.0,old.d);
   const oldY=old.extension?northGrade(old.z):profile(old.x,old.z);
   const oldSurface=ground*(1-oldCut)+oldY*oldCut;
@@ -154,7 +160,7 @@ export function northDistrictHeight(x,z){
 export function createNorthDistrict({THREE:T,scene,height,grain}){
   const root=new T.Group();root.name='First north district';scene.add(root);
   const statics=new T.Group();root.add(statics);
-  const wide=171,deep=MERIDIAN_BASIN_TERRAIN_DEEP,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
+  const wide=171,deep=NORTH_TERRAIN_DEPTH,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
   const sector=new T.Group();sector.name='Second sector: wooded saddle';root.add(sector);
   createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
   const valleyLink=new T.Group();valleyLink.name='North district: interior valley link';sector.add(valleyLink);
@@ -176,11 +182,13 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createMeridianOverlook(T,basinSector,{height,grain});
   const waystation=new T.Group();waystation.name='Meridian basin: roofless waystation court';basinSector.add(waystation);
   createMeridianWaystation(T,waystation,{height,grain});
+  const windSaddle=new T.Group();windSaddle.name='Eighth sector: wind saddle pass';root.add(windSaddle);
+  createWindSaddle(T,windSaddle,{height,grain});
   const market=new T.Group();market.name='Village: Well Market Square';root.add(market);
   createVillageMarket(T,market,{height,grain});
   const yards=new T.Group();yards.name='Village: connected working yards';root.add(yards);
   createVillageYards(T,yards,{height,grain,roadDistance});
-  const stationSilt=new T.Color(0x93836f);
+  const stationSilt=new T.Color(0x93836f),saddleDust=new T.Color(0xa19580);
   const meridianGravel=new T.Color(0x9b917a),basinGrass=new T.Color(0x777b65),basinStone=new T.Color(0x8b948c);
   const valleyRoad=new T.Color(0x967f66),valleyFlint=new T.Color(0x79786a);
   const bankGravel=new T.Color(0x8c816d), bankDamp=new T.Color(0x676d60);
@@ -231,20 +239,22 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
       color.lerp(basinGrass,grass*.77).lerp(basinStone,grass*.19).lerp(meridianGravel,apron*(.65+.24*cut));
       const yard=meridianWaystationCover(x,z);
       if(yard>0)color.lerp(stationSilt,yard*(.61+.26*cut));
+      const through=windSaddleCover(x,z);
+      if(through>0)color.lerp(saddleDust,through*(.61+.24*cut));
     }
   }
   const terrainMaterial=installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro),ridgeMicro);
   const terrain=createTerrainTiles(T,statics,{
-    left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:MERIDIAN_BASIN_TERRAIN_ROWS,height,material:terrainMaterial,shade:shadeTerrain
+    left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:NORTH_TERRAIN_ROWS,height,material:terrainMaterial,shade:shadeTerrain
   });
   const northHorizon=createNorthHorizon(T,{height,shade:shadeTerrain,material:terrainMaterial,left,dx:STEP_X,xSegments:wide,seamZ:top+deep*dz});
   root.add(northHorizon);
   // Road ribbons follow the exact same height function and fade into the
   // coarse terrain color. At the junction faded edges can overlap harmlessly.
   const rp=[],rc=[],ruv=[],ri=[];
-  for(let arm=0;arm<=ROUTES.length+2;arm++){
-    const valley=arm===ROUTES.length,meridian=arm===ROUTES.length+1,station=arm===ROUTES.length+2;
-    const route=station?MERIDIAN_WAYSTATION_TRAIL:meridian?MERIDIAN_BASIN_TRAIL:valley?VALLEY_LINK:ROUTES[arm],samples=[];
+  for(let arm=0;arm<=ROUTES.length+3;arm++){
+    const valley=arm===ROUTES.length,meridian=arm===ROUTES.length+1,station=arm===ROUTES.length+2,wind=arm===ROUTES.length+3;
+    const route=wind?WIND_SADDLE_TRAIL:station?MERIDIAN_WAYSTATION_TRAIL:meridian?MERIDIAN_BASIN_TRAIL:valley?VALLEY_LINK:ROUTES[arm],samples=[];
     for(let j=0;j+1<route.length;j++){
       const a=route[j],b=route[j+1],n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.69);
       for(let i=0;i<n;i++){const t=i/n;samples.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);}
@@ -254,16 +264,16 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     for(let i=0;i<n;i++){
       const [x,z]=samples[i],a=samples[Math.max(0,i-1)],b=samples[Math.min(n-1,i+1)];
       const d=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=(b[1]-a[1])/d,nz=-(b[0]-a[0])/d;
-      const width=station?1.38:meridian?1.86:valley?1.71:arm===0?2.6:arm===3?1.94:arm===6?2.38:arm>=4?2.16:2.37;
+      const width=wind?1.72:station?1.38:meridian?1.86:valley?1.71:arm===0?2.6:arm===3?1.94:arm===6?2.38:arm>=4?2.16:2.37;
       // The substrate already carries the continuous road color. Fade both
       // ends of the layered ribbons along the two playable connections.
-      const featherStart=arm===6||valley||meridian||station?smooth(0,1.85,Math.hypot(x-route[0][0],z-route[0][1])):1;
+      const featherStart=arm===6||valley||meridian||station||wind?smooth(0,1.85,Math.hypot(x-route[0][0],z-route[0][1])):1;
       const end=route.at(-1);
       const featherEnd=arm>=4?smooth(0,1.85,Math.hypot(x-end[0],z-end[1])):1;
       for(let k=0;k<7;k++){
         const lateral=(k-3)/3,edge=1-smooth(.51,1,Math.abs(lateral));
         const qx=x+nx*lateral*(width+.14*Math.sin(z*.58+arm*2)),qz=z+nz*lateral*width;
-        c.setHex(station?0xa2947d:meridian?0xa0957f:valley?0x9a886f:arm===6?0xa09682:arm===5?0x8a816e:arm===4?0x767762:arm===2?0x82766a:0x8a765f).lerp(pebble,Math.abs(lateral)*.16);
+        c.setHex(wind?0x9e927a:station?0xa2947d:meridian?0xa0957f:valley?0x9a886f:arm===6?0xa09682:arm===5?0x8a816e:arm===4?0x767762:arm===2?0x82766a:0x8a765f).lerp(pebble,Math.abs(lateral)*.16);
         c.multiplyScalar(.84+.075*Math.sin(qx*.81+qz*1.66)+.07*Math.cos(qx*2.7-qz*1.1));
         rp.push(qx,height(qx,qz)+.008,qz);rc.push(c.r,c.g,c.b,edge*.79*featherStart*featherEnd);ruv.push(qx*.91,qz*.91);
         if(i<n-1&&k<6){const a=base+i*7+k,b=a+7;ri.push(a,b,a+1,a+1,b,b+1);}

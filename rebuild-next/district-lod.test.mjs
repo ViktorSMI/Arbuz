@@ -24,7 +24,7 @@ function area(mesh){
  }
  return total;
 }
-const expected=171*(98/115)*340*.94;
+const expected=171*(98/115)*408*.94;
 let maxAreaError=0;
 function at(x,z){
  world.update(1/60,8,{x,z});
@@ -140,7 +140,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   const a=[PASS_EXTENSION.at(-1),...SADDLE_EXTENSION];
   const starts=a[0],ends=a.at(-1);
   assert.ok(starts[1]<124&&ends[1]>=168&&ends[1]<=DISTRICT_BOUNDS.maxZ-1);
-  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:367});
+  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:420});
   let totalLength=0,maxGrade=0;
   for(let i=1;i<a.length;i++){
     const [x,z]=a[i-1],dx=a[i][0]-x,dz=a[i][1]-z,L=Math.hypot(dx,dz),n=Math.ceil(L*12);
@@ -158,7 +158,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   for(const [x,z] of [[30,124],[17,152.8],[9,169.1],[-54,173.99],[54,173.99],[0,33]]){
     world.update(1/60,8,{x,z});scene.updateMatrixWorld(true);
     const stats=d.lodStats();
-    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,180);
+    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,216);
     assert.ok(stats.activeDetail<=9);
     if(z<40)continue;
     const ground=[t.coarseMesh,...t.detailMeshes.filter(o=>o.visible)];
@@ -529,7 +529,7 @@ test('north of the tarn the cairn route has a clear graded strip and bounded str
   assert.equal(hits,0);
   for(const [x,z] of [[-8,216.7],[-5.6,223],[-3.3,231],[5.3,244.2],[5.6,251.5],[4.4,257.3],[-54,263.99],[54,263.99],[4.4,257.3],[-8,216.7],[0,33]]){
     world.update(1/60,12,{x,z});scene.updateMatrixWorld(true);
-    const stats=d.lodStats();assert.equal(stats.totalTiles,180);
+    const stats=d.lodStats();assert.equal(stats.totalTiles,216);
     assert.equal(stats.createdMeshObjects,10);assert.ok(stats.activeDetail<=9);
     if(z<40)continue;
     const terrain=[d.terrain.coarseMesh,...d.terrain.detailMeshes.filter(m=>m.visible)];
@@ -592,7 +592,7 @@ test('both new north arms connect to different landmarks on a clear dry grade an
   for(const [x,z] of trace){
     world.update(1/60,9,{x,z});scene.updateMatrixWorld(true);
     const info=d.lodStats();
-    assert.equal(info.totalTiles,180);assert.equal(info.createdMeshObjects,10);assert.ok(info.activeDetail<=9);
+    assert.equal(info.totalTiles,216);assert.equal(info.createdMeshObjects,10);assert.ok(info.activeDetail<=9);
     if(z<100)continue;
     const surfaces=[d.terrain.coarseMesh,...d.terrain.detailMeshes.filter(o=>o.visible)];
     const ray=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0));
@@ -657,7 +657,7 @@ test('the raised meridian road closes both north tracks without a new terrain po
   assert.ok(worst<.27,worst);assert.ok(cross<.30,cross);
   for(const [x,z] of [...RIDGE_LOOP,[-54,307.99],[54,307.99],...RIDGE_LOOP.slice().reverse(),[0,33]]){
     world.update(1/60,12,{x,z});scene.updateMatrixWorld(true);
-    const stats=d.lodStats();assert.equal(stats.totalTiles,180);
+    const stats=d.lodStats();assert.equal(stats.totalTiles,216);
     assert.equal(stats.createdMeshObjects,10);assert.ok(stats.activeDetail<=9);
     if(z<40)continue;
     const ray=new T.Raycaster(new T.Vector3(x,90,z),new T.Vector3(0,-1,0));
@@ -699,7 +699,7 @@ test('ridge surface dressing is deterministic, bounded, and does not enter the t
   assert.ok(min>1.55,{min});
   w.update(1/60,10,{x:-16,z:288});
   assert.equal(g.visible,true);
-  assert.equal(d.lodStats().totalTiles,180);
+  assert.equal(d.lodStats().totalTiles,216);
   assert.ok(d.lodStats().activeDetail<=9);
   w.update(1/60,10,{x:0,z:33});
   assert.equal(g.visible,false);
@@ -1194,14 +1194,14 @@ test('the valley alternative joins existing roads with a continuous dry grade',a
 test('north of the old terrain seam the walker still stands on fine tiles from the same bounded pool',()=>{
   const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
   const horizon=d.group.getObjectByName('North: joined distant mountain terrain');
-  assert.ok(horizon.geometry.getAttribute('position').getZ(0)>374.38);
-  const points=[[6,302],[10,308],[12,317],[15,326.44125],[15,326.44135],[16,338],[13,348],[8.5,358],[8,366.98],[-53.9,366.98],[53.9,366.98],[6,302]];
+  assert.ok(horizon.geometry.getAttribute('position').getZ(0)>438.30);
+  const points=[[6,302],[10,308],[12,317],[15,326.44125],[15,326.44135],[16,338],[13,348],[8.5,358],[8,366.98],[8,367.02],[6,374.38],[6,374.40],[8,399.0],[-53.9,419.98],[53.9,419.98],[6,302]];
   const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
   for(const [x,z] of points){
     w.update(1/60,4,{x,z});scene.updateMatrixWorld(true);
     const y=terrainHeight(x,z);ray.ray.origin.set(x,100,z);
     const stats=d.lodStats(),fine=d.terrain.detailMeshes.filter(o=>o.visible);
-    assert.equal(stats.totalTiles,180);
+    assert.equal(stats.totalTiles,216);
     assert.equal(stats.createdMeshObjects,10);assert.equal(stats.farMeshObjects,1);
     assert.equal(stats.activeDetail,fine.length);assert.ok(stats.activeDetail>0&&stats.activeDetail<=9);
     const hit=ray.intersectObjects(fine,false)[0];
@@ -1266,4 +1266,37 @@ test('first northern seam keeps the running lane clear of new pines and old ridg
     }
   }
   w.update(1/60,4,{x:0,z:33});assert.equal(basin.visible,false);
+});
+
+test('wind saddle is a continuous, bounded playable extension beyond the old render seam',async()=>{
+  const {WIND_SADDLE_TRAIL:route,WIND_SADDLE_LOOKOUT:lookout}=await import('./src/environment/wind-saddle.js');
+  assert.deepEqual(route[0],[8.6,357.8]);
+  assert.deepEqual(route.at(-1),[lookout.x,lookout.z]);
+  assert.ok(lookout.z>407&&lookout.z<DISTRICT_BOUNDS.maxZ-4);
+  let length=0,grade=0,cross=0;
+  for(let i=1;i<route.length;i++){
+    const [x,z]=route[i-1],dx=route[i][0]-x,dz=route[i][1]-z,len=Math.hypot(dx,dz),n=Math.ceil(len*15);
+    length+=len;
+    let last;
+    for(let k=0;k<=n;k++){
+      const px=x+k/n*dx,pz=z+k/n*dz;
+      const vals=[-.65,0,.65].map(o=>terrainHeight(px+dz/len*o,pz-dx/len*o));
+      assert.ok(vals.every(Number.isFinite));
+      if(pz>367.8){
+        if(last)grade=Math.max(grade,...vals.map((y,i)=>Math.abs(y-last[i])*n/len));
+        cross=Math.max(cross,Math.abs(vals[2]-vals[0])/1.3);
+      }
+      last=vals;
+    }
+  }
+  assert.ok(length>46&&length<72,{length});
+  assert.ok(grade<.34&&cross<.35,{grade,cross});
+});
+
+test('wind saddle fades into both old side slopes without a height step',()=>{
+  let jump=0;
+  for(const x of [-45,49])for(let z=367;z<=438;z+=.25){
+    jump=Math.max(jump,Math.abs(terrainHeight(x-.0001,z)-terrainHeight(x+.0001,z)));
+  }
+  assert.ok(jump<.001,jump);
 });

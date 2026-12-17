@@ -501,3 +501,18 @@ test('a ready sprint cannot override a cut, guard, jump, hurt, roll or backstep'
     assert.deepEqual(result(true),result(false),JSON.stringify(action));
   }
 });
+
+test('normal travel crosses the pre-saddle cap and render seam and returns to the basin',async()=>{
+  const {WIND_SADDLE_TRAIL:route}=await import('./src/environment/wind-saddle.js');
+  const s=createGame('explore'),p=s.player;
+  [p.x,p.z]=route[0];s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+  let furthest=p.z;
+  for(const [x,z] of [...route.slice(1),...route.slice(0,-1).reverse()]){
+    for(let i=0;i<720&&Math.hypot(x-p.x,z-p.z)>.24;i++){
+      const dx=x-p.x,dz=z-p.z,dist=Math.hypot(dx,dz);
+      tick(s,{dx:dx/dist,dz:dz/dist},STEP);furthest=Math.max(furthest,p.z);
+    }
+    assert.ok(Math.hypot(x-p.x,z-p.z)<=.24,JSON.stringify({x,z,px:p.x,pz:p.z}));
+  }
+  assert.ok(furthest>407&&s.gateOpen&&s.mode==='explore'&&p.z<358.1);
+});
