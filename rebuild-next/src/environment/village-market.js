@@ -1,3 +1,4 @@
+import {createMarketWaylamp} from './market-waylamp.js';
 // The small square occupies the island between two walkable village lanes.
 // Bounding circle of the authored stonework, including the staggered coping.
 export const MARKET_WELL=Object.freeze({x:-31.8,z:117.8,radius:1.42});
@@ -6,6 +7,7 @@ export const MARKET_STALLS=Object.freeze([
   Object.freeze({x:-29.9,z:115.2,yaw:.68,w:2.70,d:1.91,tint:0x696f5d})
 ]);
 export function createVillageMarket(T,group,{height,grain}){
+  createMarketWaylamp(T,group,{height,grain});
   const p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3(),e=new T.Euler(),M=new T.Matrix4();
   const box=new T.BoxGeometry(1,1,1),roof=new T.BufferGeometry(),pieces=new Map();
   const roofPos=[-.57,.02,-.53,.57,.02,-.53,0,.40,-.53,-.57,.02,.53,.57,.02,.53,0,.40,.53];

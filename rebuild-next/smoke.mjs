@@ -86,7 +86,9 @@ async function wellContact(){
   const before=await read(),aim=Math.atan2(MARKET_WELL.x-before.player.x,MARKET_WELL.z-before.player.z);
   const {width,height}=page.viewportSize(),center=width*.5,goal=center-Math.round(aim/.006),y=height*.56;
   async function drag(a,b){
-    await page.mouse.move(a,y);await page.mouse.down();await page.mouse.move(b,y,{steps:5});await page.mouse.up();
+    // Cross the 10px gesture threshold vertically so the full horizontal aim counts.
+    await page.mouse.move(a,y);await page.mouse.down();await page.mouse.move(a,y+18);
+    await page.mouse.move(b,y+18,{steps:3});await page.mouse.up();
   }
   if(goal!==center)await drag(center,goal);
   await wait(yaw=>Math.abs(window.__arbuz().view.yaw-yaw)<.01,aim);

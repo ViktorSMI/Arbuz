@@ -384,3 +384,48 @@ test('the well market forms a loop with both lanes graded and clear of existing 
   assert.equal(d.lodStats().residentDetailGeometries,0);
   assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
 });
+
+test('the village waylamp lights the return bend without entering travel or follow-camera space',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene});
+  const group=world.district.group.getObjectByName('Village: Well Market Square');
+  world.update(1/60,9,{x:-27.4,z:121.4});scene.updateMatrixWorld(true);
+  const solids=group.children.filter(o=>o.isInstancedMesh&&o.name.startsWith('Waylamp:'));
+  const light=group.getObjectByName('Waylamp: local spill');
+  assert.equal(solids.length,5);
+  assert.ok(light?.isPointLight&&!light.castShadow);
+  assert.ok(light.intensity>0&&light.distance<12);
+  assert.equal(group.children.filter(o=>o.isLight).length,1);
+  // Use the full vertices of every stone, trim and glass instance, not just
+  // the lamp origin, to bound the footprint away from the actual road.
+  const mat=new T.Matrix4(),v=new T.Vector3();
+  let clearance=Infinity;
+  for(const o of solids){
+    const positions=o.geometry.attributes.position;
+    o.material.side=T.DoubleSide;
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,mat);
+      for(let j=0;j<positions.count;j++){
+        v.fromBufferAttribute(positions,j).applyMatrix4(mat);
+        clearance=Math.min(clearance,districtRoadDistance(v.x,v.z));
+      }
+    }
+  }
+  assert.ok(clearance>2.30,{clearance});
+  // Follow camera, both directions, across the entire close bend and small
+  // yaw adjustments a player can make when scanning the return lane.
+  const nearLoop=[...MARKET_APPROACH.slice(-2),...MARKET_RETURN.slice(1,3)];
+  for(let i=1;i<nearLoop.length;i++){
+    const [ax,az]=nearLoop[i-1],[bx,bz]=nearLoop[i],dx=bx-ax,dz=bz-az,length=Math.hypot(dx,dz);
+    const count=Math.ceil(length*6);
+    for(let j=0;j<=count;j++)for(const a of [-.29,0,.29,Math.PI-.29,Math.PI,Math.PI+.29]){
+      const x=ax+dx*j/count,z=az+dz*j/count,y=terrainHeight(x,z),yaw=Math.atan2(dx,dz)+a;
+      const cx=x-Math.sin(yaw)*5.75-Math.cos(yaw)*.69,cz=z-Math.cos(yaw)*5.75+Math.sin(yaw)*.69;
+      const camera=new T.Vector3(cx,Math.max(y+3.04,terrainHeight(cx,cz)+1.3),cz);
+      const look=new T.Vector3(x,y+1.03,z).sub(camera),distance=look.length();
+      const sightline=new T.Raycaster(camera,look.normalize(),0,distance);
+      assert.equal(sightline.intersectObjects(solids,false).length,0,{x,z,yaw});
+    }
+  }
+  world.update(1/60,9,{x:0,z:33});
+  assert.equal(group.visible,false);
+});
