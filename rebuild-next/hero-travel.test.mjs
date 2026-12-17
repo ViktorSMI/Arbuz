@@ -273,3 +273,33 @@ test('hero contact keeps the receiver material shader and its program identity',
   assert.match(shader.fragmentShader,/vHeroGroundXZ - heroContact\.xy/);
   assert.equal(material.customProgramCacheKey(),'ridge-surface-test|arbuz-hero-contact-v1');
 });
+
+test('the cape hem trails real turns without moving the shoulder seam or the rolling shell',()=>{
+  const ground=()=>0;
+  function follow(hz,turn,rollAtTurn=false){
+    const s=createGame('explore'),p=s.player;p.z=70;s.gateOpen=true;
+    const hero=createHero(T),cape=hero.root.getObjectByName('Knight cape'),cp=cape.geometry.attributes.position,frame=[];
+    const seam=Array.from({length:19},(_,i)=>[cp.getX(i),cp.getY(i),cp.getZ(i)]);
+    for(let i=0;i<hz;i++){
+      const t=i/hz,turning=t>=.55,dx=turning&&turn!==2?turn:0,dz=turning&&turn===2?-1:dx?0:1;
+      for(let j=0;j<120/hz;j++)tick(s,{dx,dz,roll:rollAtTurn&&t>=.60&&t<.60+1/hz&&j===0},STEP);
+      hero.root.position.set(p.x,0,p.z);hero.root.rotation.y=p.face;
+      hero.update({time:(i+1)/hz,dt:1/hz,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),ground,distance:p.distance,dodge:p.roll,rollAngle:p.rollAngle});
+      for(let j=0;j<19;j++)assert.deepEqual([cp.getX(j),cp.getY(j),cp.getZ(j)],seam[j]);
+      frame.push({x:cp.getX(20*19+9),rolled:p.roll,shell:hero.root.getObjectByName('Rolling rind').visible});
+    }
+    return frame;
+  }
+  for(const hz of [30,60]){
+    const straight=follow(hz,0),right=follow(hz,1),left=follow(hz,-1),reverse=follow(hz,2),roll=follow(hz,1,true);
+    const drift=a=>a.map((v,i)=>v.x-straight[i].x);
+    const a=drift(right),b=drift(left),c=drift(reverse),d=drift(roll);
+    assert.ok(Math.max(...a)>.10&&Math.max(...a)<.19);
+    assert.ok(a.every((v,i)=>Math.abs(v+b[i])<1e-6));
+    assert.ok(Math.abs(a.at(-1))<.035);
+    assert.ok(Math.max(...c.map(Math.abs))>.16&&Math.max(...c.map(Math.abs))<.23);
+    const i=roll.findIndex(v=>v.rolled>=.14);
+    assert.ok(i>0&&roll[i].shell&&Math.abs(d[i])<.014);
+    assert.ok(Math.abs(d.at(-1))<.004);
+  }
+});

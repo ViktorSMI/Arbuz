@@ -216,14 +216,38 @@ export function createHero(T) {
   part(sword,bladeGeo,[iron,edge]);
 
   const capeGeo=new T.PlaneGeometry(1,1,18,20), cp=capeGeo.attributes.position;
-  const cape=part(rib,capeGeo,cloth,-.088,0,0);cape.frustumCulled=false;
+  const cape=part(rib,capeGeo,cloth,-.088,0,0);cape.frustumCulled=false;cape.name='Knight cape';
   const pins=[];
-  function clothPose(a,motion,strike) {
+  const capeDrift={yaw:NaN,x:NaN,z:NaN,side:0};
+  function capeTurn(dt,weight,tucked,dead){
+    const {x,z}=root.position,yaw=root.rotation.y;
+    const jump=Math.hypot(x-capeDrift.x,z-capeDrift.z);
+    capeDrift.x=x;capeDrift.z=z;
+    if(!Number.isFinite(jump)||jump>1.25||dead){
+      capeDrift.yaw=yaw;capeDrift.side=0;return 0;
+    }
+    const h=Math.min(dt,.10);
+    if(tucked){
+      // Ease out the hem during the visible fold and don't keep a stale
+      // world heading to fling it outward when the knight stands up again.
+      capeDrift.yaw=yaw;
+      capeDrift.side*=Math.exp(-h/.065);
+      return capeDrift.side;
+    }
+    const e=Math.atan2(Math.sin(capeDrift.yaw-yaw),Math.cos(capeDrift.yaw-yaw));
+    capeDrift.yaw=yaw+e*Math.exp(-h/.115);
+    // Project the older heading onto the current right axis. Keep the
+    // effect lateral so the edge can't swing through the torso from behind.
+    const lateral=-.22*Math.sin(Math.max(-Math.PI*.5,Math.min(Math.PI*.5,e)))*rise(weight/.48);
+    capeDrift.side=lerp(capeDrift.side,lateral,1-Math.exp(-h/.043));
+    return capeDrift.side;
+  }
+  function clothPose(a,motion,strike,trail=0) {
     for(let i=0;i<cp.count;i++) {
       const u=(i%19)/18-.5,v=Math.floor(i/19)/20;
       const w=lerp(.34,.53,rise(v))*u;
       cp.setXYZ(i,
-        w-.077*v+.053*v*v*Math.sin(a*3.8+u*4.3-v*4.9),
+        w-.077*v+v*v*(.053*Math.sin(a*3.8+u*4.3-v*4.9)+trail),
         .195-v*(.79+.16*u)+.047*v*v*u*Math.sin(a*3.8-v*3.2)+.032*v**4*Math.cos(u*15),
         -.141-.197*v-.092*Math.sin(Math.PI*v) + .042*Math.sin(u*17)*v + v*v*(Math.sin(a*4.1-v*7.0+u*3.1)*.061-.18*motion-.105*strike));
     }
@@ -615,7 +639,8 @@ export function createHero(T) {
         tuck.position.y+=shift*supportWeight*rise((Math.abs(shift)-.004)/.005);
       }
     }
-    if(body.visible)clothPose(time,weight,sweep);
+    const trail=capeTurn(dt,weight,tuckUp,dead);
+    if(body.visible)clothPose(time,weight,sweep,trail*(1-blend));
   }
   update();
   return {root,update};
