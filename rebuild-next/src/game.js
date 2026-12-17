@@ -257,7 +257,8 @@ function guardSparks(kind,x,y,z){
 function flushGuardClashes(){
   const root=hero.root.position;
   for(const hit of guardClashes){
-    const nearby=state.mode==='fight'&&Math.hypot(root.x-hit.x,root.z-hit.z)<.55;
+    const intactMode=state.mode===hit.mode;
+    const nearby=intactMode&&Math.hypot(root.x-hit.x,root.z-hit.z)<.55;
     const blade=nearby?hero.guardContact(guardClashPoint):null;
     const x=blade?.x??hit.x,y=blade?.y??hit.y,z=blade?.z??hit.z;
     guardSparks(hit.kind,x,y,z);
@@ -294,9 +295,9 @@ function effect(ev){
   if(id==='parry'||id==='block'){
     if(id==='parry')bump=.14;
     const y=groundAt(p.x,p.z)+(id==='parry'?1.1:1);
-    // Resolve the orchard parry after its visible stance is composed.
+    // Compose the stance first so a clean parry flashes on the drawn sword.
     // Ordinary blocks and the other encounters keep their existing feedback.
-    if(id==='parry'&&state.mode==='fight')guardClashes.push({kind:id,x:p.x,y,z:p.z});
+    if(id==='parry'&&(state.mode==='fight'||state.mode==='dungeon'))guardClashes.push({kind:id,mode:state.mode,x:p.x,y,z:p.z});
     else guardSparks(id,p.x,y,p.z);
   }
   if(id==='land'){nextFoot=state.player.distance+.66;heroAudio.event('step');}
@@ -401,7 +402,7 @@ function updateView(dt){
   bossShadow.position.set(b.x,by+.028,b.z);bossShadow.visible=guardian.root.visible;
   const sprintPose=p.sprinting&&p.sprintTravel>5.65
     &&p.sprintAxisX*Math.sin(p.face)+p.sprintAxisZ*Math.cos(p.face)>.70;
-  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:inside?cryptHeight:mode==='explore'?terrainHeight:undefined,dt,move:heroTravelWeight(mode,p),attack:p.attack,airCut:p.attackKind==='air',runCut:p.attackKind==='run',guard:p.block,guardImpact:mode==='fight'&&guardClashes.length>0,sprint:sprintPose,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,jump:p.airTime,verticalSpeed:p.airV,land:p.landTime,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
+  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:inside?cryptHeight:mode==='explore'?terrainHeight:undefined,dt,move:heroTravelWeight(mode,p),attack:p.attack,airCut:p.attackKind==='air',runCut:p.attackKind==='run',guard:p.block,guardImpact:guardClashes.some(hit=>hit.mode===mode),sprint:sprintPose,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,jump:p.airTime,verticalSpeed:p.airV,land:p.landTime,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
   guardian.update({...bossPose(b),time:state.t,hit:b.hit});
   slash.visible=p.attack>.28&&p.attack<.68;slash.position.set(p.x,y+.88+(p.attackKind==='air'?rise:0),p.z);
   bladeArc.rotation.x=p.attackKind==='air'?-Math.PI*.37:-Math.PI*.43;

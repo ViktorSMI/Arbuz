@@ -1211,3 +1211,20 @@ test('slate ward stays asleep on the old paths and resets only its own health wh
   for(let i=0;i<250;i++)tick(s,{dx:-1},STEP);
   assert.equal(s.slateWard.hp,74);assert.equal(s.slateWard.phase,'dormant');assert.equal(s.ridgeSentinel.hp,46);
 });
+
+test('crypt parry deflects from either exact contact pose and settles before pursuit',async()=>{
+  const {cryptWardenMotion}=await import('./src/environment/crypt-scene.js');
+  const recoil=[];
+  for(const pattern of [0,1]){
+    const impact=cryptWardenMotion('strike',pattern,0), end=cryptWardenMotion('pursue',pattern,0);
+    assert.deepEqual(cryptWardenMotion('stagger',pattern,0),impact);
+    assert.deepEqual(cryptWardenMotion('stagger',pattern,1),end);
+    assert.deepEqual(cryptWardenMotion('windup',pattern,1),impact);
+    const crest=cryptWardenMotion('stagger',pattern,.18);
+    assert.ok(crest[3]<-.24&&impact[3]-crest[3]>.35);
+    assert.ok(Math.abs(crest[1]-impact[1])>.45);
+    assert.ok(Math.abs(crest[1]-cryptWardenMotion('stagger',pattern,.181)[1])<.00002);
+    recoil.push(crest);
+  }
+  assert.ok(recoil[1][1]-recoil[0][1]>1.5);
+});

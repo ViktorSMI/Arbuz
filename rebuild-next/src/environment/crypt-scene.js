@@ -208,6 +208,13 @@ const WARDEN_ACTIONS=[
     follow:[-.06,-1.50,-.13,.20,-.48,.28,-.156,.54,-.33,.18,-.15]
   }
 ];
+// A deflected blade reverses off the exact contact pose instead of
+// snapping to idle; the second half leaves the existing punish window open.
+const WARDEN_RECOIL=[
+  [-.94,-.43,.30,-.26,.23,-.18,-.11,-.60,-.35,.02,-.02],
+  [-.55,1.21,.29,-.29,-.25,.19,-.12,-.51,-.42,-.03,.02]
+];
+const RECOIL_CREST=.18;
 export function cryptWardenMotion(phase,pattern,progress,out=new Float32Array(11)){
   const a=WARDEN_ACTIONS[pattern],p=clamp(progress,0,1);
   let from=WARDEN_NEUTRAL,to=WARDEN_NEUTRAL,u=0;
@@ -216,6 +223,10 @@ export function cryptWardenMotion(phase,pattern,progress,out=new Float32Array(11
     else{from=a.ready;to=a.contact;u=(p-.77)/.23;}
   }else if(phase==='strike'){from=a.contact;to=a.follow;u=p;}
   else if(phase==='recover'){from=a.follow;u=p;}
+  else if(phase==='stagger'){
+    if(p<=RECOIL_CREST){from=a.contact;to=WARDEN_RECOIL[pattern];u=p/RECOIL_CREST;}
+    else{from=WARDEN_RECOIL[pattern];u=(p-RECOIL_CREST)/(1-RECOIL_CREST);}
+  }
   const blend=smooth(clamp(u,0,1));
   for(let j=0;j<out.length;j++)out[j]=from[j]+(to[j]-from[j])*blend;
   return out;
@@ -258,7 +269,7 @@ function createCryptWarden(T,m){
     body.position.y=pose[6]-collapse*.64+Math.abs(step)*.035;
     legs[0].rotation.x=step*.37+pose[9];legs[1].rotation.x=-step*.37+pose[10];
     strike.rotation.set(pose[0],pose[1],pose[2]);
-    arm.rotation.set(pose[7]+step*.25+(q==='stagger'?.46:0),0,pose[8]);
+    arm.rotation.set(pose[7]+step*.25,0,pose[8]);
     mark.visible=q==='windup';mark.position.y=.038;mark.rotation.y=e.aim-e.face;
     if(mark.visible){
       if(lastPattern!==k.pattern){lastPattern=k.pattern;const arc=k.pattern?1.5:.82;warn.geometry.dispose();warn.geometry=new T.RingGeometry(.97,1.025,40,1,-Math.PI*.5-arc,2*arc);}
