@@ -537,3 +537,15 @@ test('running contact lands once during the ordinary damage window, not outside 
   assert.deepEqual(run(5),[]);
   assert.deepEqual(run(-3),[]);
 });
+
+test('the north exit crosses the old cap and reaches the new boundary without a mode or position reset',()=>{
+  const s=createGame('explore'),p=s.player;
+  s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+  Object.assign(p,{x:8.5,z:305});
+  for(let i=0;i<1500;i++)tick(s,{dz:1},STEP);
+  assert.equal(p.z,367);
+  assert.equal(s.mode,'explore');
+  for(let i=0;i<1340;i++)tick(s,{dz:-1},STEP);
+  assert.ok(p.z<308&&p.z>290,p.z);
+  assert.equal(s.mode,'explore');
+});

@@ -1,3 +1,4 @@
+import {MERIDIAN_BASIN_MAX_Z,MERIDIAN_BASIN_TERRAIN_ROWS,MERIDIAN_BASIN_TERRAIN_DEEP,MERIDIAN_BASIN_LOOKOUT,MERIDIAN_BASIN_TRAIL,basinPathCover,gradeMeridianBasin,basinTrailDistance,createMeridianOverlook} from './meridian-basin.js';
 import {createValleyLink} from './valley-link.js';
 import {VALLEY_LINK,valleyLinkCover,gradeValleyLink} from './valley-link-layout.js';
 import {createTarnGrove,fitsTarnGrove} from './tarn-pines.js';
@@ -25,11 +26,11 @@ import {createSlateTarn,tarnGround,SLATE_TARN} from './slate-tarn.js';
 /* North district: the first bounded stretch, not the eventual 50-km map.
    One deterministic height field supplies the rendered ground, road strips,
    prop bases and player/camera height via the exported world terrainHeight. */
-export const DISTRICT_BOUNDS=Object.freeze({minX:-54,maxX:54,minZ:35.85,maxZ:308});
+export const DISTRICT_BOUNDS=Object.freeze({minX:-54,maxX:54,minZ:35.85,maxZ:MERIDIAN_BASIN_MAX_Z});
 export const DISTRICT_LANDMARKS=Object.freeze({
   junction:Object.freeze({x:0,z:60}),village:Object.freeze({x:-24,z:86}),market:MARKET_WELL,pass:Object.freeze({x:25,z:90}),overlook:Object.freeze({x:30.6,z:120.8}),
   creek:Object.freeze({x:17,z:152.8}),saddle:Object.freeze({x:9,z:169.1}),
-  slateArch:Object.freeze({x:-10.10,z:210.40}),tarnOverlook:Object.freeze({x:-8,z:216.7}),northCairn:NORTH_CAIRN,farFork:Object.freeze({x:4.4,z:257.3}),windfall:WINDFALL,watchPost:WATCH_POST,ridgeLookout:RIDGE_LOOKOUT
+  slateArch:Object.freeze({x:-10.10,z:210.40}),tarnOverlook:Object.freeze({x:-8,z:216.7}),northCairn:NORTH_CAIRN,farFork:Object.freeze({x:4.4,z:257.3}),windfall:WINDFALL,watchPost:WATCH_POST,ridgeLookout:RIDGE_LOOKOUT,basinLookout:MERIDIAN_BASIN_LOOKOUT
 });
 export const ORCHARD_SEAM_Z=54.78125;
 export const DISTRICT_HOUSES=Object.freeze([
@@ -142,7 +143,7 @@ export function northDistrictHeight(x,z){
     centerY+=(originalProfile(x,z)-centerY)*smooth(106,109,z);
   }
   const newSurface=gradeCharcoalSpur(x,z,gradeShortcut(x,z,ground*(1-cut)+centerY*cut,near.d),near.d);
-  if(tarnBank<=0)return gradeTarnLanding(x,z,gradeValleyLink(x,z,newSurface,near.d),near.d);
+  if(tarnBank<=0)return gradeMeridianBasin(x,z,gradeTarnLanding(x,z,gradeValleyLink(x,z,newSurface,near.d),near.d));
   const old=beforeCairnRoads.near(x,z),oldCut=1-smooth(1.4,8.0,old.d);
   const oldY=old.extension?northGrade(old.z):profile(old.x,old.z);
   const oldSurface=ground*(1-oldCut)+oldY*oldCut;
@@ -151,7 +152,7 @@ export function northDistrictHeight(x,z){
 export function createNorthDistrict({THREE:T,scene,height,grain}){
   const root=new T.Group();root.name='First north district';scene.add(root);
   const statics=new T.Group();root.add(statics);
-  const wide=171,deep=289,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
+  const wide=171,deep=MERIDIAN_BASIN_TERRAIN_DEEP,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
   const sector=new T.Group();sector.name='Second sector: wooded saddle';root.add(sector);
   createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
   const valleyLink=new T.Group();valleyLink.name='North district: interior valley link';sector.add(valleyLink);
@@ -168,11 +169,14 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createFarFork(T,farFork,{height,grain});
   const ridgeLookout=new T.Group();ridgeLookout.name='Sixth sector: high meridian road';root.add(ridgeLookout);
   createRidgeLookout(T,ridgeLookout,{height,grain});
-  createRidgeScree(T,ridgeLookout,{height,grain,distance:roadDistance,route:RIDGE_LOOP});
+  createRidgeScree(T,ridgeLookout,{height,grain,distance:roadDistance,route:RIDGE_LOOP,clearance:basinTrailDistance});
+  const basinSector=new T.Group();basinSector.name='Seventh sector: north meridian basin';root.add(basinSector);
+  createMeridianOverlook(T,basinSector,{height,grain});
   const market=new T.Group();market.name='Village: Well Market Square';root.add(market);
   createVillageMarket(T,market,{height,grain});
   const yards=new T.Group();yards.name='Village: connected working yards';root.add(yards);
   createVillageYards(T,yards,{height,grain,roadDistance});
+  const meridianGravel=new T.Color(0x9b917a),basinGrass=new T.Color(0x777b65),basinStone=new T.Color(0x8b948c);
   const valleyRoad=new T.Color(0x967f66),valleyFlint=new T.Color(0x79786a);
   const bankGravel=new T.Color(0x8c816d), bankDamp=new T.Color(0x676d60);
   const kilnEarth=new T.Color(0x8b7a63),kilnSilt=new T.Color(0x60574b);
@@ -216,18 +220,24 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     const strata=.49+.23*Math.sin(x*.62+z*.77+1.8*Math.sin(z*.19))+.18*Math.sin(x*2.11-z*1.13);
     color.lerp(scree,rim*smooth(.52,.86,strata)*.40);
     color.lerp(turf,rim*(1-smooth(.21,.49,strata))*.28);
+    if(z>301){
+      const apron=basinPathCover(x,z);
+      const grass=smooth(309.0,329,z)*(1-apron)*(.60+.19*Math.cos(x*.19-z*.12)+.10*Math.sin(z*.25+x*.21));
+      color.lerp(basinGrass,grass*.77).lerp(basinStone,grass*.19).lerp(meridianGravel,apron*(.65+.24*cut));
+    }
   }
   const terrainMaterial=installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro),ridgeMicro);
   const terrain=createTerrainTiles(T,statics,{
-    left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:17,height,material:terrainMaterial,shade:shadeTerrain
+    left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:MERIDIAN_BASIN_TERRAIN_ROWS,height,material:terrainMaterial,shade:shadeTerrain
   });
   const northHorizon=createNorthHorizon(T,{height,shade:shadeTerrain,material:terrainMaterial,left,dx:STEP_X,xSegments:wide,seamZ:top+deep*dz});
   root.add(northHorizon);
   // Road ribbons follow the exact same height function and fade into the
   // coarse terrain color. At the junction faded edges can overlap harmlessly.
   const rp=[],rc=[],ruv=[],ri=[];
-  for(let arm=0;arm<=ROUTES.length;arm++){
-    const valley=arm===ROUTES.length,route=valley?VALLEY_LINK:ROUTES[arm],samples=[];
+  for(let arm=0;arm<=ROUTES.length+1;arm++){
+    const valley=arm===ROUTES.length,meridian=arm===ROUTES.length+1;
+    const route=meridian?MERIDIAN_BASIN_TRAIL:valley?VALLEY_LINK:ROUTES[arm],samples=[];
     for(let j=0;j+1<route.length;j++){
       const a=route[j],b=route[j+1],n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.69);
       for(let i=0;i<n;i++){const t=i/n;samples.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);}
@@ -237,16 +247,16 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     for(let i=0;i<n;i++){
       const [x,z]=samples[i],a=samples[Math.max(0,i-1)],b=samples[Math.min(n-1,i+1)];
       const d=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=(b[1]-a[1])/d,nz=-(b[0]-a[0])/d;
-      const width=valley?1.71:arm===0?2.6:arm===3?1.94:arm===6?2.38:arm>=4?2.16:2.37;
+      const width=meridian?1.86:valley?1.71:arm===0?2.6:arm===3?1.94:arm===6?2.38:arm>=4?2.16:2.37;
       // The substrate already carries the continuous road color. Fade both
       // ends of the layered ribbons along the two playable connections.
-      const featherStart=arm===6||valley?smooth(0,1.85,Math.hypot(x-route[0][0],z-route[0][1])):1;
+      const featherStart=arm===6||valley||meridian?smooth(0,1.85,Math.hypot(x-route[0][0],z-route[0][1])):1;
       const end=route.at(-1);
       const featherEnd=arm>=4?smooth(0,1.85,Math.hypot(x-end[0],z-end[1])):1;
       for(let k=0;k<7;k++){
         const lateral=(k-3)/3,edge=1-smooth(.51,1,Math.abs(lateral));
         const qx=x+nx*lateral*(width+.14*Math.sin(z*.58+arm*2)),qz=z+nz*lateral*width;
-        c.setHex(valley?0x9a886f:arm===6?0xa09682:arm===5?0x8a816e:arm===4?0x767762:arm===2?0x82766a:0x8a765f).lerp(pebble,Math.abs(lateral)*.16);
+        c.setHex(meridian?0xa0957f:valley?0x9a886f:arm===6?0xa09682:arm===5?0x8a816e:arm===4?0x767762:arm===2?0x82766a:0x8a765f).lerp(pebble,Math.abs(lateral)*.16);
         c.multiplyScalar(.84+.075*Math.sin(qx*.81+qz*1.66)+.07*Math.cos(qx*2.7-qz*1.1));
         rp.push(qx,height(qx,qz)+.008,qz);rc.push(c.r,c.g,c.b,edge*.79*featherStart*featherEnd);ruv.push(qx*.91,qz*.91);
         if(i<n-1&&k<6){const a=base+i*7+k,b=a+7;ri.push(a,b,a+1,a+1,b,b+1);}
@@ -265,6 +275,14 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   const stone=terrainMat({color:0xffffff,map:grain,roughness:.94});
   const warmGlow=terrainMat({color:0xffb368,emissive:0xf99738,emissiveIntensity:.67,roughness:.69});
   const boughs=createPineBoughs(T);
+  const windbreak=new T.Group();windbreak.name='Meridian basin: sparse ridge pines';basinSector.add(windbreak);
+  const basinPines=createTarnGrove(T,windbreak,{height,grain,needles:boughs.material});
+  for(const [i,[x,z,H]] of [[8.45,316.8,5.2],[24.7,320.5,4.65],[26.15,328.7,5.33],
+    [8.75,333.57,5.42],[7.45,335.23,4.52],[25.9,340.43,5.6],[20.9,348.2,4.6],
+    [1.93,348.01,5.24],[.35,351.74,4.1],[16.74,355.8,4.3],[18.26,357.28,3.72]].entries()){
+    if(basinTrailDistance(x,z)>4.4)basinPines.add(x,z,H,3301+i);
+  }
+  basinPines.finish();
   const pineGeometry=(()=>{
     const xyz=[],idx=[];
     const n=11,tip=2*n;
@@ -466,6 +484,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     cairn.visible=z>=190;
     farFork.visible=z>=231;
     ridgeLookout.visible=z>=255;
+    basinSector.visible=z>=282;
     market.visible=x<8&&z>=72&&z<=164;
   }
   return {group:root,update,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};

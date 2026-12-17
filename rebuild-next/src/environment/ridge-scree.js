@@ -1,3 +1,4 @@
+import {basinTrailDistance} from "./meridian-basin.js";
 // Offline, locally seeded rock/grass dressing. The clear strip and all bases
 // come from the analytic road/height fields; no colliders or extra light.
 const GROUPS=[
@@ -11,7 +12,7 @@ const GROUPS=[
 const rand=(seed)=>()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
 
-export function createRidgeScree(T,group,{height,grain,distance,route}){
+export function createRidgeScree(T,group,{height,grain,distance,route,clearance=basinTrailDistance}){
   const rTex=rand(0x532a17),sz=96,texels=new Uint8Array(sz*sz*4),P=2*Math.PI;
   for(let j=0;j<sz;j++)for(let i=0;i<sz;i++){
     const u=i/sz*P,v=j/sz*P;
@@ -63,11 +64,23 @@ export function createRidgeScree(T,group,{height,grain,distance,route}){
   }
   const geometry=[slate(451,.69),slate(910,.48),dryGrass()],batches=[[],[],[]];
   const m=new T.Matrix4(),p=new T.Vector3(),s=new T.Vector3(),q=new T.Quaternion(),e=new T.Euler(),C=new T.Color();
+  const topProbe=new T.Vector3();
   const ROCK=[0x8a8c82,0xa29e89,0xabaaa0,0x8b9187,0xc7bb9e,0xa2aa9e];
   const GRASS=[0xb7a677,0x9e9c76,0xc3b48a,0x929675,0xb9ad81];
   function item(kind,x,z,width,high,deep,angle,xSlope,zSlope,tint){
     const y=height(x,z),bury=kind===2?.07:.125+Math.min(.13,Math.hypot(xSlope,zSlope)*.14);
     m.compose(p.set(x,y-bury,z),q.setFromEuler(e.set(Math.atan(zSlope)*.58,angle,-Math.atan(xSlope)*.60)),s.set(width,high,deep));
+    // Keep each shard's seed, outline, and X/Z center. A new crossing over
+    // the old dry scree only beds intersecting flakes farther into the path.
+    if(kind!==2&&clearance(x,z)<.93+1.36*Math.max(width,deep)){
+      const points=geometry[kind].attributes.position;
+      let lift=0;
+      for(let i=0;i<points.count;i++){
+        topProbe.fromBufferAttribute(points,i).applyMatrix4(m);
+        lift=Math.max(lift,topProbe.y-height(topProbe.x,topProbe.z));
+      }
+      m.elements[13]-=Math.max(0,lift-.075);
+    }
     batches[kind].push([m.clone(),new T.Color(tint)]);
   }
   for(let k=0;k<GROUPS.length;k++){

@@ -24,7 +24,7 @@ function area(mesh){
  }
  return total;
 }
-const expected=171*(98/115)*289*.94;
+const expected=171*(98/115)*340*.94;
 let maxAreaError=0;
 function at(x,z){
  world.update(1/60,8,{x,z});
@@ -140,7 +140,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   const a=[PASS_EXTENSION.at(-1),...SADDLE_EXTENSION];
   const starts=a[0],ends=a.at(-1);
   assert.ok(starts[1]<124&&ends[1]>=168&&ends[1]<=DISTRICT_BOUNDS.maxZ-1);
-  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:308});
+  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:367});
   let totalLength=0,maxGrade=0;
   for(let i=1;i<a.length;i++){
     const [x,z]=a[i-1],dx=a[i][0]-x,dz=a[i][1]-z,L=Math.hypot(dx,dz),n=Math.ceil(L*12);
@@ -158,7 +158,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   for(const [x,z] of [[30,124],[17,152.8],[9,169.1],[-54,173.99],[54,173.99],[0,33]]){
     world.update(1/60,8,{x,z});scene.updateMatrixWorld(true);
     const stats=d.lodStats();
-    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,153);
+    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,180);
     assert.ok(stats.activeDetail<=9);
     if(z<40)continue;
     const ground=[t.coarseMesh,...t.detailMeshes.filter(o=>o.visible)];
@@ -441,10 +441,11 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   const scene=new T.Scene(),world=createWorld({THREE:T,scene});
   const changed=[],stock=[],trunks=[];
   const grove=world.district.group.getObjectByName('Slate tarn: wind-shaped shoreline grove');
+  const basin=world.district.group.getObjectByName('Seventh sector: north meridian basin');
   world.district.group.traverse(o=>{
     if(!o.isInstancedMesh)return;
     // The shoreline grove has its own batching and path-visibility contract.
-    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove)return;
+    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove||parent===basin)return;
     if(o.name==='Pine trunks')trunks.push(o);
     if(o.name==='Pine branches')(o.geometry.name==='Seven folded needle boughs'?changed:stock).push(o);
   });
@@ -528,7 +529,7 @@ test('north of the tarn the cairn route has a clear graded strip and bounded str
   assert.equal(hits,0);
   for(const [x,z] of [[-8,216.7],[-5.6,223],[-3.3,231],[5.3,244.2],[5.6,251.5],[4.4,257.3],[-54,263.99],[54,263.99],[4.4,257.3],[-8,216.7],[0,33]]){
     world.update(1/60,12,{x,z});scene.updateMatrixWorld(true);
-    const stats=d.lodStats();assert.equal(stats.totalTiles,153);
+    const stats=d.lodStats();assert.equal(stats.totalTiles,180);
     assert.equal(stats.createdMeshObjects,10);assert.ok(stats.activeDetail<=9);
     if(z<40)continue;
     const terrain=[d.terrain.coarseMesh,...d.terrain.detailMeshes.filter(m=>m.visible)];
@@ -591,7 +592,7 @@ test('both new north arms connect to different landmarks on a clear dry grade an
   for(const [x,z] of trace){
     world.update(1/60,9,{x,z});scene.updateMatrixWorld(true);
     const info=d.lodStats();
-    assert.equal(info.totalTiles,153);assert.equal(info.createdMeshObjects,10);assert.ok(info.activeDetail<=9);
+    assert.equal(info.totalTiles,180);assert.equal(info.createdMeshObjects,10);assert.ok(info.activeDetail<=9);
     if(z<100)continue;
     const surfaces=[d.terrain.coarseMesh,...d.terrain.detailMeshes.filter(o=>o.visible)];
     const ray=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0));
@@ -656,7 +657,7 @@ test('the raised meridian road closes both north tracks without a new terrain po
   assert.ok(worst<.27,worst);assert.ok(cross<.30,cross);
   for(const [x,z] of [...RIDGE_LOOP,[-54,307.99],[54,307.99],...RIDGE_LOOP.slice().reverse(),[0,33]]){
     world.update(1/60,12,{x,z});scene.updateMatrixWorld(true);
-    const stats=d.lodStats();assert.equal(stats.totalTiles,153);
+    const stats=d.lodStats();assert.equal(stats.totalTiles,180);
     assert.equal(stats.createdMeshObjects,10);assert.ok(stats.activeDetail<=9);
     if(z<40)continue;
     const ray=new T.Raycaster(new T.Vector3(x,90,z),new T.Vector3(0,-1,0));
@@ -698,7 +699,7 @@ test('ridge surface dressing is deterministic, bounded, and does not enter the t
   assert.ok(min>1.55,{min});
   w.update(1/60,10,{x:-16,z:288});
   assert.equal(g.visible,true);
-  assert.equal(d.lodStats().totalTiles,153);
+  assert.equal(d.lodStats().totalTiles,180);
   assert.ok(d.lodStats().activeDetail<=9);
   w.update(1/60,10,{x:0,z:33});
   assert.equal(g.visible,false);
@@ -756,7 +757,7 @@ test('the northern vista is one connected, non-playable horizon sewn to the exac
   assert.equal(g.userData.terrainSeamVertices,172);
   assert.ok(g.index.count/3<4500);
   const position=g.attributes.position,seamZ=position.getZ(0);
-  assert.ok(seamZ>DISTRICT_BOUNDS.maxZ+17);
+  assert.ok(seamZ>DISTRICT_BOUNDS.maxZ+7.3);
   const sceneEdge=new Map();
   for(let i=0;i<old.attributes.position.count;i++)if(old.attributes.position.getZ(i)===seamZ)
     sceneEdge.set(old.attributes.position.getX(i),i);
@@ -1188,4 +1189,81 @@ test('the valley alternative joins existing roads with a continuous dry grade',a
   }
   assert.ok(length>50&&length<65,length);
   assert.ok(peak<.31&&transverse<.33,JSON.stringify({peak,transverse}));
+});
+
+test('north of the old terrain seam the walker still stands on fine tiles from the same bounded pool',()=>{
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  const horizon=d.group.getObjectByName('North: joined distant mountain terrain');
+  assert.ok(horizon.geometry.getAttribute('position').getZ(0)>374.38);
+  const points=[[6,302],[10,308],[12,317],[15,326.44125],[15,326.44135],[16,338],[13,348],[8.5,358],[8,366.98],[-53.9,366.98],[53.9,366.98],[6,302]];
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+  for(const [x,z] of points){
+    w.update(1/60,4,{x,z});scene.updateMatrixWorld(true);
+    const y=terrainHeight(x,z);ray.ray.origin.set(x,100,z);
+    const stats=d.lodStats(),fine=d.terrain.detailMeshes.filter(o=>o.visible);
+    assert.equal(stats.totalTiles,180);
+    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.farMeshObjects,1);
+    assert.equal(stats.activeDetail,fine.length);assert.ok(stats.activeDetail>0&&stats.activeDetail<=9);
+    const hit=ray.intersectObjects(fine,false)[0];
+    assert.ok(hit&&Math.abs(hit.point.y-(y-.015))<.12,JSON.stringify({x,z,y,meshY:hit?.point.y}));
+    assert.equal(ray.intersectObject(horizon,false).length,0);
+  }
+  w.update(1/60,4,{x:0,z:33});
+  assert.equal(d.lodStats().residentDetailGeometries,0);
+});
+
+test('the ridge descent follows one continuous grade from the old loop to the new overlook',async()=>{
+  const {MERIDIAN_BASIN_TRAIL,MERIDIAN_BASIN_MAX_Z}=await import('./src/environment/meridian-basin.js');
+  const route=MERIDIAN_BASIN_TRAIL;
+  assert.deepEqual(route[0],[6,302]);
+  assert.ok(route.at(-1)[1]>354&&route.at(-1)[1]<MERIDIAN_BASIN_MAX_Z-5);
+  let length=0,long=0,cross=0;
+  for(let i=1;i<route.length;i++){
+    const [x,z]=route[i-1],dx=route[i][0]-x,dz=route[i][1]-z,L=Math.hypot(dx,dz),n=Math.ceil(L*15);
+    length+=L;
+    const slopes=[-.65,0,.65];
+    let prev=null;
+    for(let j=0;j<=n;j++){
+      const ys=slopes.map(o=>terrainHeight(x+j*dx/n+o*dz/L,z+j*dz/n-o*dx/L));
+      assert.ok(ys.every(Number.isFinite));
+      if(prev)long=Math.max(long,...ys.map((y,k)=>Math.abs(y-prev[k])*n/L));
+      cross=Math.max(cross,Math.abs(ys.at(-1)-ys[0])/1.30);
+      prev=ys;
+    }
+  }
+  assert.ok(length>=58&&length<69,length);
+  assert.ok(long<.33&&cross<.32,JSON.stringify({long,cross}));
+  const heights=route.map(p=>terrainHeight(...p));
+  assert.ok(Math.max(...heights)-Math.min(...heights)>4.0,heights);
+  assert.ok(heights.at(-1)>Math.min(...heights)+.50,heights);
+});
+
+test('first northern seam keeps the running lane clear of new pines and old ridge stones',async()=>{
+  const {MERIDIAN_BASIN_TRAIL:route}=await import('./src/environment/meridian-basin.js');
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  const basin=d.group.getObjectByName('Seventh sector: north meridian basin'),ridge=d.group.getObjectByName('Sixth sector: high meridian road');
+  assert.ok(basin&&ridge);
+  const pines=basin.getObjectByName('Meridian basin: sparse ridge pines'),solid=[];
+  assert.ok(pines.children.length>=2&&pines.children.length<=4);
+  for(const o of pines.children)assert.ok(o.isInstancedMesh&&o.geometry.attributes.position.array.every(Number.isFinite));
+  basin.traverse(o=>{
+    if(o.isInstancedMesh&&(o.name==='Pine trunks'||/slate|coping/.test(o.name)))solid.push(o);
+  });
+  const foliage=ridge.getObjectByName('Ridge surface: leeward dry grasses');
+  assert.ok(foliage?.isInstancedMesh);
+  ridge.traverse(o=>{if(o.isInstancedMesh&&o.name.startsWith('Ridge surface:')&&o!==foliage)solid.push(o);});
+  w.update(1/60,4,{x:15.9,z:327.3});scene.updateMatrixWorld(true);
+  for(const o of solid)o.material.side=T.DoubleSide;
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,1.68);
+  for(let i=1;i<route.length;i++){
+    const [ax,az]=route[i-1],[bx,bz]=route[i],dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),n=Math.ceil(L*13);
+    for(let j=0;j<=n;j++)for(const o of [-.64,0,.64]){
+      const x=ax+j*dx/n+o*dz/L,z=az+j*dz/n-o*dx/L,y=terrainHeight(x,z);
+      ray.ray.origin.set(x,y+1.83,z);
+      assert.equal(ray.intersectObjects(solid,false).length,0,JSON.stringify({x,z}));
+      // Soft painted grass may brush the boots; it cannot screen the walk.
+      for(const hit of ray.intersectObject(foliage,false))assert.ok(hit.point.y-y<.46,JSON.stringify({x,z,y:hit.point.y-y}));
+    }
+  }
+  w.update(1/60,4,{x:0,z:33});assert.equal(basin.visible,false);
 });
