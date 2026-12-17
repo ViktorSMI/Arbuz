@@ -1,3 +1,4 @@
+import {createPineBoughs} from './pine-boughs.js';
 import {createTerrainTiles} from './district-terrain-tiles.js';
 import {createRoadIndex} from './road-index.js';
 import {createCreek} from './wooded-saddle.js';
@@ -158,6 +159,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   const roofMat=terrainMat({color:0xffffff,map:grain,roughness:.85});
   const stone=terrainMat({color:0xffffff,map:grain,roughness:.94});
   const warmGlow=terrainMat({color:0xffb368,emissive:0xf99738,emissiveIntensity:.67,roughness:.69});
+  const boughs=createPineBoughs(T);
   const pineGeometry=(()=>{
     const xyz=[],idx=[];
     const n=11,tip=2*n;
@@ -185,9 +187,10 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   function frostPine(zone,x,z,H,index){
     const y=height(x,z),r=.12+H*.027,turn=plantRng()*6.28;
     add(zone,'Pine trunks',stem,natural,x,y+H*.43,z,r,H*.86,r,0x493d33,turn,.035*Math.sin(index));
+    const nearer=zone==='forest'||zone==='lodge'||zone==='ridge';
     for(let i=0;i<4;i++){
       const f=i/4,rad=H*(.298-.172*f)*(1+plantRng()*.16),py=y+H*(.30+.162*i);
-      add(zone,'Pine branches',pineGeometry,natural,x+Math.sin(i+index)*.095*H,py,z+Math.sin(i*2.1+index)*.06*H,rad,H*(.34-.083*f),rad, [0x324b42,0x40594c,0x47614f,0x527058][i],turn+i*.81);
+      add(zone,'Pine branches',nearer?boughs.geometry:pineGeometry,nearer?boughs.material:natural,x+Math.sin(i+index)*.095*H,py,z+Math.sin(i*2.1+index)*.06*H,rad,H*(.34-.083*f),rad, [0x324b42,0x40594c,0x47614f,0x527058][i],turn+i*.81);
     }
   }
   const nearestSettlement=(x,z)=>Math.hypot(x+25,z-87);

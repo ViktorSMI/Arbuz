@@ -429,3 +429,50 @@ test('the village waylamp lights the return bend without entering travel or foll
   world.update(1/60,9,{x:0,z:33});
   assert.equal(group.visible,false);
 });
+
+test('fork pines keep their instanced batches and leave the low travel lane clear',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene});
+  const changed=[],stock=[],trunks=[];
+  world.district.group.traverse(o=>{
+    if(!o.isInstancedMesh)return;
+    if(o.name==='Pine trunks')trunks.push(o);
+    if(o.name==='Pine branches')(o.geometry.name==='Seven folded needle boughs'?changed:stock).push(o);
+  });
+  assert.equal(trunks.length,5);
+  assert.equal(changed.length,3);
+  assert.equal(stock.length,2);
+  for(const branches of [...changed,...stock]){
+    const stem=trunks.find(o=>o.parent===branches.parent);
+    assert.equal(branches.count,stem.count*4);
+  }
+  assert.ok(stock.every(o=>o.geometry.index.count/3===33));
+  const {geometry,material}=changed[0];
+  assert.ok(changed.every(o=>o.geometry===geometry&&o.material===material));
+  assert.ok(geometry.index.count/3<=42);
+  const pos=geometry.attributes.position;
+  for(let j=0;j<pos.count;j++){
+    assert.ok(Math.hypot(pos.getX(j),pos.getZ(j))<1.06);
+    assert.ok(pos.getY(j)>-.06&&pos.getY(j)<1.06);
+  }
+  assert.equal(material.transparent,false);
+  assert.equal(material.depthWrite,true);
+  assert.ok(material.alphaTest>0&&material.map.isDataTexture);
+  assert.deepEqual([material.map.image.width,material.map.image.height],[96,96]);
+  // Lots of actual masked space between the needle branches, not an opaque
+  // textured cone. Mipmap attenuation still leaves a meaningful solid core.
+  const rgba=material.map.image.data;
+  let clear=0,opaque=0;
+  for(let j=3;j<rgba.length;j+=4){clear+=rgba[j]===0;opaque+=rgba[j]>=192;}
+  assert.ok(clear>4800&&opaque>2000,{clear,opaque});
+  const matrix=new T.Matrix4(),p=new T.Vector3();
+  let nearGround=0,minimum=Infinity;
+  for(const branch of changed)for(let i=0;i<branch.count;i++){
+    branch.getMatrixAt(i,matrix);
+    for(let j=0;j<pos.count;j++){
+      p.fromBufferAttribute(pos,j).applyMatrix4(matrix);
+      if(p.z<52||p.z>94||p.y-terrainHeight(p.x,p.z)>=1.70)continue;
+      nearGround++;minimum=Math.min(minimum,districtRoadDistance(p.x,p.z));
+    }
+  }
+  assert.ok(nearGround>500&&minimum>2.05,{nearGround,minimum});
+});
