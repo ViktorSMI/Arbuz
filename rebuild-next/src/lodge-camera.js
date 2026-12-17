@@ -17,7 +17,7 @@ function enterHull(u,y,v,du,dy,dv,planes,limit){
   return first>EPS?first:limit;
 }
 
-export function createLodgeCameraGuard(houses,height){
+export function createLodgeCameraGuard(houses,height,flatSolids=[]){
   const volumes=houses.map(([x,z,w,d,h,,yaw])=>{
     const u=w*.5,v=d*.5;
     const base=[
@@ -33,6 +33,11 @@ export function createLodgeCameraGuard(houses,height){
     ];
     return {x,z,low:height(x,z),s:Math.sin(yaw),c:Math.cos(yaw),base,roof};
   });
+  for(const b of flatSolids){
+    const {x,z,width,depth,yaw,top}=b,u=width*.5,v=depth*.5;
+    const base=[[1,0,0,u],[-1,0,0,u],[0,0,1,v],[0,0,-1,v],[0,1,0,top],[0,-1,0,.28]];
+    volumes.push({x,z,low:height(x,z),s:Math.sin(yaw),c:Math.cos(yaw),base,roof:null});
+  }
   let retained=1, lastX=NaN,lastZ=NaN;
   return {
     reset(){retained=1;lastX=lastZ=NaN;},
@@ -45,7 +50,7 @@ export function createLodgeCameraGuard(houses,height){
         const fx=focus.x-x,fz=focus.z-z, u=fx*c-fz*s,v=fx*s+fz*c, y=focus.y-low;
         const du=dx*c-dz*s,dv=dx*s+dz*c;
         limit=enterHull(u,y,v,du,dy,dv,base,limit);
-        limit=enterHull(u,y,v,du,dy,dv,roof,limit);
+        if(roof)limit=enterHull(u,y,v,du,dy,dv,roof,limit);
       }
       if(limit<1)limit=Math.max(.05,limit-FRONT_CLEARANCE/Math.max(.1,Math.hypot(dx,dy,dz)));
       if(limit<retained)retained=limit;

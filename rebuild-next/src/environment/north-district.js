@@ -1,3 +1,4 @@
+import {createWestTerrace,westTerraceCover} from './west-terrace.js';
 import {createWindGusts} from './wind-gusts.js';
 import {installGroundSurface} from './ground-surface.js';
 import {createWaystationCache} from './waystation-cache.js';
@@ -200,6 +201,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   createVillageMarket(T,market,{height,grain});
   const yards=new T.Group();yards.name='Village: connected working yards';root.add(yards);
   createVillageYards(T,yards,{height,grain,roadDistance});
+  const westTerrace=createWestTerrace(T,root,{height,grain});
   const stationSilt=new T.Color(0x93836f),saddleDust=new T.Color(0xa19580);
   const meridianGravel=new T.Color(0x9b917a),basinGrass=new T.Color(0x777b65),basinStone=new T.Color(0x8b948c);
   const valleyRoad=new T.Color(0x967f66),valleyFlint=new T.Color(0x79786a);
@@ -214,7 +216,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     const cut=.40+.25*Math.sin(x*.954+z*.632)+.21*Math.sin(z*1.69-x*.82);
     color.copy(soil).lerp(ridge,e*.84).lerp(pebble,cut*.28).lerp(sand,w*.86);
     color.multiplyScalar(.81+.22*cut+(1-smooth(1.1,3.8,d))*.05);
-    const lived=yardCover(x,z);
+    const lived=Math.max(yardCover(x,z),westTerraceCover(x,z));
     if(lived>0){
       const dust=.50+.26*Math.sin(x*1.88+z*2.41)+.22*Math.cos(z*2.79-x*2.52);
       color.lerp(yardTint,lived*(.57+.30*dust)).lerp(yardWarm,lived*(1-dust)*.28);
@@ -517,6 +519,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     farFork.visible=z>=231;
     ridgeLookout.visible=z>=255;
     basinSector.visible=z>=282;
+    westTerrace.visible=x<6&&z>=66&&z<=151;
     market.visible=x<8&&z>=72&&z<=164;
   }
   return {group:root,update,tarnSignal,forkBreach,waystationCache,windGusts,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};

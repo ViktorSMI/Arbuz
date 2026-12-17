@@ -176,3 +176,14 @@ test('melee lock rises smoothly without reframing an unlocked or distant fight',
     assert.equal(fightLockRise(d,false),0);prev=y;
   }
 });
+
+test('flat yard wall retracts only when its actual height interrupts the camera arm',()=>{
+  const guard=createLodgeCameraGuard([],()=>0,[{x:0,z:0,width:3,depth:.44,yaw:0,top:1.6}]);
+  const focus=new T.Vector3(0,1.35,1.25),eye=new T.Vector3(0,1.75,-4),out=new T.Vector3();
+  const ratio=guard.place(focus,eye,1/60,out);
+  assert.ok(ratio>0&&ratio<.20&&out.z>.40);
+  guard.reset();
+  focus.y=2.3;eye.y=2.65;
+  assert.equal(guard.place(focus,eye,1/60,out),1);
+  assert.deepEqual(out,eye);
+});

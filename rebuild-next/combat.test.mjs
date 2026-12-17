@@ -886,3 +886,32 @@ test('crypt windup, contact and recovery meet without a visual jump',async()=>{
     assert.deepEqual(pose('recover',k,1),pose('pursue',1-k,0));
   }
 });
+
+test('the west drying terrace passes both ways and its stone spine stops walking and rolling',async()=>{
+  const {WEST_TERRACE_TRAIL, WEST_TERRACE_SOLIDS}=await import('./src/environment/west-terrace.js');
+  const {terrainHeight}=await import('./src/world.js');
+  for(const route of [WEST_TERRACE_TRAIL,[...WEST_TERRACE_TRAIL].reverse()]){
+    const g=createGame('explore');g.gateOpen=true;g.boss.hp=0;
+    Object.assign(g.player,{x:route[0][0],z:route[0][1]});
+    let grade=0;
+    for(const [x,z] of route.slice(1)){
+      for(let i=0;i<440&&Math.hypot(x-g.player.x,z-g.player.z)>.22;i++){
+        const {x:u,z:v}=g.player,y=terrainHeight(u,v);
+        tick(g,{dx:x-u,dz:z-v},STEP);
+        const move=Math.hypot(u-g.player.x,v-g.player.z);
+        if(move>.001)grade=Math.max(grade,Math.abs(terrainHeight(g.player.x,g.player.z)-y)/move);
+      }
+      assert.ok(Math.hypot(x-g.player.x,z-g.player.z)<.23,`Cannot reach ${x}, ${z}`);
+    }
+    assert.ok(grade<.30,`Too steep: ${grade}`);
+    assert.equal(g.crypt.visits,0);
+  }
+  const spine=WEST_TERRACE_SOLIDS[0];
+  for(const roll of [false,true]){
+    const g=createGame('explore');g.gateOpen=true;g.boss.hp=0;
+    Object.assign(g.player,{x:spine.x+1.65,z:spine.z,face:-Math.PI/2});
+    for(let i=0;i<125;i++)tick(g,{dx:-1,roll:roll&&i===0},STEP);
+    assert.ok(Math.abs(g.player.x-(spine.x+spine.width*.5+.56))<.002,g.player.x);
+    if(roll)assert.equal(g.rolls,1);
+  }
+});
