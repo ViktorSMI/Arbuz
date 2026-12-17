@@ -26,6 +26,14 @@ export function createHero(T) {
       } else {
         const rub=Math.sin(TAU*(u*3+v*4))*.11 + Math.cos(TAU*(u*16-v*7))*.05;
         q=.52+grain+rub+(speck-.5)*.15; bump=.53+grain*.55+(speck-.5)*.10;
+        if(kind==='closed plate'){
+          // Taper the raised, polished crease out before the cuffs.
+          const crease=(1-rise((Math.abs(u-.50)-.013)/.038))*rise((v-.10)/.13)*(1-rise((v-.83)/.12));
+          const cuffs=(1-rise((Math.min(Math.abs(v-.16),Math.abs(v-.82))-.013)/.046))
+            *rise((.35-Math.abs(u-.50))/.21);
+          q=lerp(q,.94,Math.min(.83,crease*.60+cuffs*.29));
+          bump+=crease*.14+cuffs*.065;
+        }
       }
       q=cap(q);
       let thread=0;
@@ -55,6 +63,8 @@ export function createHero(T) {
   // retains its own muted material and contact mesh.
   const headRind=new T.MeshPhysicalMaterial({...surface('rind','#0c392a','#8ba33f'),roughness:.38,clearcoat:.35,clearcoatRoughness:.38,bumpScale:.012});
   const steel=new T.MeshStandardMaterial({...surface('metal','#394549','#a2aaa5'),roughness:.39,metalness:.56,bumpScale:.007});
+  // Add diffuse fill and a quiet rim to the closed sleeves only.
+  const closedPlate=new T.MeshStandardMaterial({...surface('closed plate','#566168','#c4cdc8'),roughness:.46,metalness:.39,bumpScale:.006});
   const darkSteel=new T.MeshStandardMaterial({...surface('metal','#292c30','#6b7672'),roughness:.46,metalness:.56,bumpScale:.008});
   const brass=new T.MeshStandardMaterial({...surface('metal','#413422','#c69b53'),roughness:.54,metalness:.54,bumpScale:.009});
   const iron=new T.MeshStandardMaterial({...surface('metal','#141e20','#748481'),roughness:.46,metalness:.56,bumpScale:.008});
@@ -163,7 +173,8 @@ export function createHero(T) {
     part(sh,loft([[-.274,.042,.050],[-.231,.073,.066,.009],[-.135,.084,.078],[-.027,.062,.061]],{sides:20,section:2.15}),darkSteel);
     const fore=node(sh,sign*.016,-.268,.008);sh.userData.elbow=fore;
     dot(fore,steel,sign*.022,.003,.040,.078,.069,.069);
-    part(fore,loft([[-.218,.054,.052,.014],[-.174,.062,.065,.006],[-.087,.078,.081],[-.036,.077,.077], [.009,.057,.056]],{sides:24,section:2.25}),steel);
+    const vambrace=part(fore,loft([[-.218,.054,.052,.014],[-.174,.062,.065,.006],[-.087,.078,.081],[-.036,.077,.077], [.009,.057,.056]],{sides:24,section:2.25}),closedPlate);
+    vambrace.name='Steel vambrace';
     cord(fore,edge,[[0,-.041,.081],[0,-.102,.078],[0,-.174,.058],[0,-.201,.053]],.008,12);
     dot(fore,leatherDark,0,-.235,.030,.060,.074,.068);
     plate(fore,steel,flared,.090,.096,.012,[sign*.006,-.241,.073],[.18,0,sign*.04]);
@@ -172,7 +183,7 @@ export function createHero(T) {
     part(hip,loft([[-.318,.047,.052],[-.277,.073,.074,.008],[-.143,.090,.083],[0,.091,.089]],{sides:24,section:2.26}),darkSteel);
     plate(hip,steel,flared,.125,.251,.021,[sign*.002,-.156,.075],[-.06,sign*.07,0]);
     const shin=node(hip,sign*.014,-.314,.016);shins.push(shin);
-    const greave=part(shin,loft([[-.426,.056,.067,.018],[-.355,.060,.071,.013],[-.241,.070,.076,.009],[-.141,.091,.089],[-.070,.089,.087,.008],[.008,.062,.065,.016]],{sides:26,section:2.32}),steel);
+    const greave=part(shin,loft([[-.426,.056,.067,.018],[-.355,.060,.071,.013],[-.241,.070,.076,.009],[-.141,.091,.089],[-.070,.089,.087,.008],[.008,.062,.065,.016]],{sides:26,section:2.32}),closedPlate);
     greave.name='Steel greave';
     dot(shin,steel,0,-.009,.061,.084,.080,.064);
     cord(shin,edge,[[0,-.085,.099],[0,-.160,.091],[0,-.250,.083],[0,-.379,.081]],.009,12);

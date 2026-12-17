@@ -236,3 +236,20 @@ test('both soles settle onto a cross-slope when the gait stops mid-swing',()=>{
     }
   }
 });
+
+test('only the rear-leg and forearm plates use the closed-plate finish',()=>{
+  const {root}=createHero(T),plates=[],all=[];
+  root.traverse(o=>{
+    if(!o.isMesh)return;
+    all.push(o);
+    if(o.name==='Steel greave'||o.name==='Steel vambrace')plates.push(o);
+  });
+  assert.equal(plates.length,4);
+  const finish=plates[0].material;
+  assert.ok(plates.every(mesh=>mesh.material===finish));
+  assert.equal(finish.map.image.width,128);
+  assert.notEqual(finish.map,finish.bumpMap);
+  assert.equal(finish.emissive.getHex(),0);
+  assert.equal(all.filter(o=>Array.isArray(o.material)?o.material.includes(finish):o.material===finish).length,4);
+  root.getObjectByName('Rolling rind').traverse(o=>assert.notEqual(o.material,finish));
+});
