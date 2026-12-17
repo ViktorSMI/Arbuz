@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
-import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
+import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
 const trace=[];
@@ -133,7 +133,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   const a=[PASS_EXTENSION.at(-1),...SADDLE_EXTENSION];
   const starts=a[0],ends=a.at(-1);
   assert.ok(starts[1]<124&&ends[1]>=168&&ends[1]<=DISTRICT_BOUNDS.maxZ-1);
-  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:264});
+  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:286});
   let totalLength=0,maxGrade=0;
   for(let i=1;i<a.length;i++){
     const [x,z]=a[i-1],dx=a[i][0]-x,dz=a[i][1]-z,L=Math.hypot(dx,dz),n=Math.ceil(L*12);
@@ -206,10 +206,10 @@ const ROAD_FIXTURE=[
   [[0,35],[-.12,42],[.15,49],[0,60]],
   [...VILLAGE_PATH,...MARKET_APPROACH],
   [...OLD_CLIMB,...PASS_EXTENSION,...SADDLE_EXTENSION,...TARN_EXTENSION,...CAIRN_EXTENSION],
-  MARKET_RETURN,
+  MARKET_RETURN,WINDFALL_TRACK,WATCH_POST_TRACK,
 ];
 const roadTags={
-  isExtension:(i,j)=>i===2&&j>=OLD_CLIMB.length+PASS_EXTENSION.length,
+  isExtension:(i,j)=>(i===2&&j>=OLD_CLIMB.length+PASS_EXTENSION.length)||i>=4,
   isLegacy:(i,j)=>i===0||(i===1&&j<VILLAGE_PATH.length)||(i===2&&j<OLD_CLIMB.length)
 };
 function bruteRoad(routes,x,z,legacy=false,limit=Infinity,tags=roadTags){
@@ -438,8 +438,8 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
     if(o.name==='Pine trunks')trunks.push(o);
     if(o.name==='Pine branches')(o.geometry.name==='Seven folded needle boughs'?changed:stock).push(o);
   });
-  assert.equal(trunks.length,6);
-  assert.equal(changed.length,4);
+  assert.equal(trunks.length,7);
+  assert.equal(changed.length,5);
   assert.equal(stock.length,2);
   for(const branches of [...changed,...stock]){
     const stem=trunks.find(o=>o.parent===branches.parent);
@@ -522,6 +522,68 @@ test('north of the tarn the cairn route has a clear graded strip and bounded str
     assert.ok(top&&Math.abs(top.point.y-(h(x,z)-.015))<.09,{x,z});
   }
   assert.equal(group.visible,false);
+  assert.equal(d.lodStats().residentDetailGeometries,0);
+  assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
+});
+
+test('both new north arms connect to different landmarks on a clear dry grade and share the tile pool',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene}),d=world.district;
+  const sector=d.group.getObjectByName('Fifth sector: windfall and watch post');
+  assert.ok(sector.getObjectByName('Windfall: silver driftwood').count>=10);
+  assert.ok(sector.getObjectByName('Watch post: broken ashlar').count>=35);
+  assert.deepEqual(WINDFALL_TRACK[0],WATCH_POST_TRACK[0]);
+  assert.deepEqual(WINDFALL_TRACK[0],CAIRN_EXTENSION.at(-1));
+  assert.ok(terrainHeight(...WATCH_POST_TRACK.at(-1))-terrainHeight(...WINDFALL_TRACK.at(-1))>2.7);
+  const solids=sector.children.filter(o=>o.isInstancedMesh);
+  solids.push(d.group.getObjectByName('North cut: broken bedrock'),d.group.getObjectByName('North cut: fractured survey cairn'));
+  for(const o of solids)o.material.side=T.DoubleSide;
+  world.update(1/60,10,{x:4.4,z:257.3});scene.updateMatrixWorld(true);
+  for(const track of [WINDFALL_TRACK,WATCH_POST_TRACK]){
+    let length=0,steepest=0,side=0,probes=0;
+    for(let k=1;k<track.length;k++){
+      const [ax,az]=track[k-1],[bx,bz]=track[k],dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz),n=Math.ceil(len*19);
+      length+=len;
+      const nx=dz/len,nz=-dx/len,offsets=[-.55,0,.55],before=offsets.map(o=>terrainHeight(ax+nx*o,az+nz*o));
+      for(let j=1;j<=n;j++){
+        const x=ax+dx*j/n,z=az+dz*j/n,y=terrainHeight(x,z);
+        assert.ok(districtRoadDistance(x,z)<.001,{x,z});
+        offsets.forEach((o,i)=>{
+          const v=terrainHeight(x+nx*o,z+nz*o);
+          steepest=Math.max(steepest,Math.abs(v-before[i])*n/len);before[i]=v;
+        });
+        side=Math.max(side,Math.abs(before[0]-before[2])/1.1);
+        if(j%6!==0)continue;
+        for(const o of [-1,0,1]){
+          const X=x+nx*o,Z=z+nz*o,y=terrainHeight(X,Z);
+          const ray=new T.Raycaster(new T.Vector3(X,y+1.9,Z),new T.Vector3(0,-1,0),0,1.9);
+          assert.equal(ray.intersectObjects(solids,false).length,0,{x,z,o});probes++;
+        }
+        for(const yaw of [Math.atan2(dx,dz),Math.atan2(dx,dz)+Math.PI]){
+          const cx=x-Math.sin(yaw)*5.75-Math.cos(yaw)*.69,cz=z-Math.cos(yaw)*5.75+Math.sin(yaw)*.69;
+          const camera=new T.Vector3(cx,Math.max(y+3.04,terrainHeight(cx,cz)+1.3),cz);
+          const target=new T.Vector3(x,y+1.03,z).sub(camera),d=target.length();
+          const ray=new T.Raycaster(camera,target.normalize(),0,d);
+          assert.equal(ray.intersectObjects(solids,false).length,0,{x,z,yaw});
+        }
+      }
+    }
+    assert.ok(length>29&&length<34,length);
+    assert.ok(steepest<.22,steepest);
+    assert.ok(side<.12,side);
+    assert.ok(probes>250);
+  }
+  const trace=[...WINDFALL_TRACK,...WINDFALL_TRACK.slice().reverse(),...WATCH_POST_TRACK,...WATCH_POST_TRACK.slice().reverse(),[-54,285.99],[54,285.99],[0,33]];
+  for(const [x,z] of trace){
+    world.update(1/60,9,{x,z});scene.updateMatrixWorld(true);
+    const info=d.lodStats();
+    assert.equal(info.totalTiles,135);assert.equal(info.createdMeshObjects,10);assert.ok(info.activeDetail<=9);
+    if(z<100)continue;
+    const surfaces=[d.terrain.coarseMesh,...d.terrain.detailMeshes.filter(o=>o.visible)];
+    const ray=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0));
+    const ground=ray.intersectObjects(surfaces,false)[0];
+    assert.ok(ground&&Math.abs(ground.point.y-(terrainHeight(x,z)-.015))<.09,{x,z});
+  }
+  assert.equal(sector.visible,false);
   assert.equal(d.lodStats().residentDetailGeometries,0);
   assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
 });

@@ -139,6 +139,17 @@ async function tarnContact(){
   await drag(start+262,start);
   await wait(()=>Math.abs(window.__arbuz().view.yaw)<.01);
 }
+async function aimExplore(yaw){
+  const current=await read(),{width,height}=page.viewportSize();
+  const x=width*.5,y=height*.56,dx=Math.round(((current.view.yaw-yaw)/.006));
+  if(!dx)return;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await page.mouse.move(x,y+18);
+  await page.mouse.move(x+dx,y+18,{steps:5});
+  await page.mouse.up();
+  await wait(({yaw,frame})=>Math.abs(window.__arbuz().view.yaw-yaw)<.006&&window.__arbuz().frame>frame+17,{yaw,frame:current.frame});
+}
 async function pixels(label){
   const png=await page.locator('canvas').screenshot({timeout:90000});
   if(captures)await writeFile(resolve(captures,label+'.png'),png);
@@ -181,6 +192,10 @@ try{
       [6,175,null],[3.6,181.5,null],[.3,188.8,null],[-4.2,195.1,'tarn-descent'],
       [-8.2,201.6,null],[-10,207.6,'aqueduct-approach'],[-10.2,212.5,'aqueduct-crossing'],[-8,216.7,'tarn-overlook'],[-16,219,null],[-18.5,219,'tarn-probe'],[-15.5,219,null],[-8,216.7,null],
       [-5.6,223,null],[-3.3,231,'north-shore-road'],[1.8,237,null],[5.3,244.2,null],[5.6,251.5,'north-road-cut'],[4.4,257.3,'north-cairn'],
+      [0,263,null],[-6,269,null],[-13,275,null],[-18,280,'north-windthrow'],
+      [-13,275,null],[-6,269,null],[0,263,null],[4.4,257.3,'north-fork-west-return'],
+      [8.5,264.4,null],[13.5,270,null],[19,275.5,null],[23.6,280.8,'north-watch-post'],
+      [19,275.5,null],[13.5,270,null],[8.5,264.4,null],[4.4,257.3,'north-fork-east-return'],
       [5.6,251.5,null],[5.3,244.2,null],[1.8,237,null],[-3.3,231,null],[-5.6,223,null],[-8,216.7,'north-shore-return'],
       [-10.2,212.5,null],[-10,207.6,null],[-8.2,201.6,null],[-4.2,195.1,null],[.3,188.8,null],[3.6,181.5,null],[6,175,null],[9,169.1,null],
       [11.7,165.2,null],[15.1,158.4,null],[17,152.8,null],[18.8,145.6,null],[21.4,138.8,null],[23,132.2,null],[24,126,null],[27.1,122.1,null],[30.6,120.8,null],
@@ -196,7 +211,13 @@ try{
           if(label==='lodge-probe')await lodgeSolid();
           else if(label==='well-probe')await wellContact();
           else if(label==='tarn-probe')await tarnContact();
-          else if(label){await keys(new Set());await pixels(label);stamp(label,s);}
+          else if(label){
+            await keys(new Set());
+            const yaw=label==='north-windthrow'?-1.65:label==='north-watch-post'?1.59:0;
+            if(yaw)await aimExplore(yaw);
+            await pixels(label);stamp(label,await read());
+            if(yaw)await aimExplore(0);
+          }
           if(++routeIndex===route.length)break;
           continue;
         }
