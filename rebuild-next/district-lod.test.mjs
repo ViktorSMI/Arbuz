@@ -781,3 +781,66 @@ test('the northern vista is one connected, non-playable horizon sewn to the exac
     assert.equal(d.lodStats().createdMeshObjects,10);
   }
 });
+
+test('the inhabited roadside facade sits outside the timber, off the road and behind the original camera silhouette',()=>{
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  w.update(1/60,8,{x:-24,z:86});scene.updateMatrixWorld(true);
+  const parts=[];
+  d.group.traverse(o=>{if(o.isInstancedMesh&&o.name.startsWith('Farmstead entry:'))parts.push(o);});
+  const stock=['Timber lodges','Steep slate roofs'].map(n=>d.group.getObjectByName(n));
+  assert.equal(stock[0].count,DISTRICT_HOUSES.length);
+  assert.equal(d.group.getObjectByName('Farmstead footings').count,DISTRICT_HOUSES.length);
+  for(const o of [...parts,...stock])o.material.side=T.DoubleSide;
+  const [x0,z0,width,depth,,,turn]=DISTRICT_HOUSES[0],C=Math.cos(turn),S=Math.sin(turn),m=new T.Matrix4(),p=new T.Vector3();
+  const windows=parts.find(o=>o.name==='Farmstead entry: window glow');
+  assert.equal(windows.count,16);
+  let front=0,roadFace=0;
+  const pos=windows.geometry.attributes.position;
+  for(let i=0;i<windows.count;i++){
+    windows.getMatrixAt(i,m);
+    let nearU=Infinity,nearV=Infinity;
+    for(let j=0;j<pos.count;j++){
+      p.fromBufferAttribute(pos,j).applyMatrix4(m);
+      nearU=Math.min(nearU,(p.x-x0)*C-(p.z-z0)*S);
+      nearV=Math.min(nearV,-(p.z-z0)*C-(p.x-x0)*S);
+    }
+    if(nearU>width*.5+.030)roadFace++;
+    else if(nearV>depth*.5+.030)front++;
+  }
+  assert.equal(front,8);assert.equal(roadFace,8);
+  let min=Infinity,triangles=0;
+  for(const o of parts){
+    const v=o.geometry.attributes.position;
+    triangles+=o.count*(o.geometry.index?.count??v.count)/3;
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,m);
+      for(let j=0;j<v.count;j++){
+        p.fromBufferAttribute(v,j).applyMatrix4(m);
+        min=Math.min(min,districtRoadDistance(p.x,p.z));
+      }
+    }
+  }
+  assert.equal(parts.length,8);assert.ok(triangles<=1500);assert.ok(min>1.25,min);
+  const pts=VILLAGE_PATH.slice(3,6);
+  for(let k=1;k<pts.length;k++){
+    const [ax,az]=pts[k-1],[bx,bz]=pts[k],dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),n=Math.ceil(L*8);
+    for(let i=0;i<=n;i++){
+      const x=ax+dx*i/n,z=az+dz*i/n,y=terrainHeight(x,z);
+      for(const o of [-1,0,1]){
+        const X=x+dz/L*o,Z=z-dx/L*o,Y=terrainHeight(X,Z);
+        const body=new T.Raycaster(new T.Vector3(X,Y+1.9,Z),new T.Vector3(0,-1,0),0,1.9);
+        assert.equal(body.intersectObjects(parts,false).length,0,{x,z,o});
+      }
+      for(const a of [-.24,0,.24,Math.PI-.24,Math.PI,Math.PI+.24]){
+        const yaw=Math.atan2(dx,dz)+a,cx=x-Math.sin(yaw)*5.75-Math.cos(yaw)*.69,cz=z-Math.cos(yaw)*5.75+Math.sin(yaw)*.69;
+        const eye=new T.Vector3(cx,Math.max(y+3.04,terrainHeight(cx,cz)+1.3),cz);
+        const v=new T.Vector3(x,y+1.03,z).sub(eye),distance=v.length(),ray=new T.Raycaster(eye,v.normalize(),0,distance);
+        const cover=ray.intersectObjects(parts,false)[0];
+        if(cover){
+          const base=ray.intersectObjects(stock,false)[0];
+          assert.ok(base&&base.distance<=cover.distance,{x,z,yaw});
+        }
+      }
+    }
+  }
+});

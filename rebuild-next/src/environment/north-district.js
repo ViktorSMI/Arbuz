@@ -1,3 +1,4 @@
+import {createFarmsteadEntry} from './farmstead-entry.js';
 import {createNorthHorizon} from './north-horizon.js';
 import {createRidgeMicrotexture,installRidgeSurface} from './ridge-ground-material.js';
 import {createRidgeScree} from './ridge-scree.js';
@@ -316,6 +317,10 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     add('lodge','Steep slate roofs',roofG,roofMat,x,y+h-.02,z,w,h*.88,d,0x3b4c55,turn);
     const [cx,cz]=V(w*.21,d*.18);
     add('lodge','Slate chimney stacks',box,stone,cx,y+h*1.24,cz,.54,1.45,.63,0x5a5650,turn);
+    if(x===DISTRICT_HOUSES[0][0]&&z===DISTRICT_HOUSES[0][1]){
+      createFarmsteadEntry(T,zones.lodge,{height,grain,spec:DISTRICT_HOUSES[0]});
+      return;
+    }
     add('lodge','Timber braces',box,natural,X,y+h*.37,Z,w*.15,h*.75,.08,0x3c332e,turn);
     for(const k of [-1,1]){
       const [xx,zz]=V(k*w*.27,-d*.5-.043);
