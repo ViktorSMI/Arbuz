@@ -1159,3 +1159,33 @@ test('the wind-shaped tarn grove keeps an instanced canopy away from the travele
   }
   assert.ok(checked>500);
 });
+
+test('the valley alternative joins existing roads with a continuous dry grade',async()=>{
+  const {VALLEY_LINK,gradeValleyLink,valleyLinkCover}=await import('./src/environment/valley-link-layout.js');
+  const h=terrainHeight,end=VALLEY_LINK.at(-1),west=VALLEY_LINK[0];
+  assert.deepEqual(end,SADDLE_EXTENSION[4]);
+  assert.ok(districtRoadDistance(west[0],west[1])<.07);
+  assert.ok(valleyLinkCover(...VALLEY_LINK[7])>.95);
+  assert.equal(gradeValleyLink(0,151,17,12),17);
+  for(const point of [west,end,...VALLEY_LINK]){
+    assert.equal(gradeValleyLink(...point,19.75,.95),19.75);
+  }
+  let length=0,peak=0,transverse=0;
+  for(let i=1;i<VALLEY_LINK.length;i++){
+    const [ax,az]=VALLEY_LINK[i-1],[bx,bz]=VALLEY_LINK[i];
+    const dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),n=Math.ceil(L*14);
+    length+=L;
+    for(const off of [-.8,0,.8]){
+      let last=null;
+      for(let j=0;j<=n;j++){
+        const x=ax+dx*j/n+dz/L*off,z=az+dz*j/n-dx/L*off,y=h(x,z);
+        assert.ok(Number.isFinite(y)&&z<149&&x>DISTRICT_BOUNDS.minX&&x<DISTRICT_BOUNDS.maxX);
+        if(last!==null)peak=Math.max(peak,Math.abs(y-last)*n/L);
+        transverse=Math.max(transverse,Math.abs(y-h(x+dz/L*.08,z-dx/L*.08))/.08);
+        last=y;
+      }
+    }
+  }
+  assert.ok(length>50&&length<65,length);
+  assert.ok(peak<.31&&transverse<.33,JSON.stringify({peak,transverse}));
+});

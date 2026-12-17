@@ -1,3 +1,5 @@
+import {createValleyLink} from './valley-link.js';
+import {VALLEY_LINK,valleyLinkCover,gradeValleyLink} from './valley-link-layout.js';
 import {createTarnGrove,fitsTarnGrove} from './tarn-pines.js';
 import {createTarnLanding} from './tarn-landing.js';
 import {gradeTarnLanding,tarnLandingCover} from './tarn-landing-layout.js';
@@ -140,7 +142,7 @@ export function northDistrictHeight(x,z){
     centerY+=(originalProfile(x,z)-centerY)*smooth(106,109,z);
   }
   const newSurface=gradeCharcoalSpur(x,z,gradeShortcut(x,z,ground*(1-cut)+centerY*cut,near.d),near.d);
-  if(tarnBank<=0)return gradeTarnLanding(x,z,newSurface,near.d);
+  if(tarnBank<=0)return gradeTarnLanding(x,z,gradeValleyLink(x,z,newSurface,near.d),near.d);
   const old=beforeCairnRoads.near(x,z),oldCut=1-smooth(1.4,8.0,old.d);
   const oldY=old.extension?northGrade(old.z):profile(old.x,old.z);
   const oldSurface=ground*(1-oldCut)+oldY*oldCut;
@@ -152,6 +154,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   const wide=171,deep=289,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
   const sector=new T.Group();sector.name='Second sector: wooded saddle';root.add(sector);
   createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
+  const valleyLink=new T.Group();valleyLink.name='North district: interior valley link';sector.add(valleyLink);
+  createValleyLink(T,valleyLink,{height,grain,roadDistance});
   const kiln=new T.Group();kiln.name='Wooded saddle: abandoned charcoal kiln';sector.add(kiln);
   createCharcoalKiln(T,kiln,{height,grain,roadDistance});
   const tarn=new T.Group();tarn.name='Third sector: slate tarn and aqueduct';root.add(tarn);
@@ -169,6 +173,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createVillageMarket(T,market,{height,grain});
   const yards=new T.Group();yards.name='Village: connected working yards';root.add(yards);
   createVillageYards(T,yards,{height,grain,roadDistance});
+  const valleyRoad=new T.Color(0x967f66),valleyFlint=new T.Color(0x79786a);
   const bankGravel=new T.Color(0x8c816d), bankDamp=new T.Color(0x676d60);
   const kilnEarth=new T.Color(0x8b7a63),kilnSilt=new T.Color(0x60574b);
   const yardTint=new T.Color(0x8f836b),yardWarm=new T.Color(0x77674e);
@@ -195,6 +200,11 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
       const density=.56+.23*Math.sin(x*2.17+z*1.3)+.19*Math.cos(z*3.19-x*3.02);
       color.lerp(bankGravel,hauled*(.64+.29*density)).lerp(bankDamp,(1-density)*hauled*.24);
     }
+    const traveled=valleyLinkCover(x,z);
+    if(traveled>0){
+      const grainMix=.50+.24*Math.sin(x*1.75+z*2.10)+.22*Math.cos(x*3.10-z*2.43);
+      color.lerp(valleyRoad,traveled*(.75+.22*grainMix)).lerp(valleyFlint,traveled*(1-grainMix)*.32);
+    }
     const meadow=smooth(127,145,z)*(1-w*.90);
     color.lerp(soil,meadow*.47);
     const airy=smooth(282,298,z);
@@ -216,8 +226,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   // Road ribbons follow the exact same height function and fade into the
   // coarse terrain color. At the junction faded edges can overlap harmlessly.
   const rp=[],rc=[],ruv=[],ri=[];
-  for(let arm=0;arm<ROUTES.length;arm++){
-    const route=ROUTES[arm],samples=[];
+  for(let arm=0;arm<=ROUTES.length;arm++){
+    const valley=arm===ROUTES.length,route=valley?VALLEY_LINK:ROUTES[arm],samples=[];
     for(let j=0;j+1<route.length;j++){
       const a=route[j],b=route[j+1],n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/.69);
       for(let i=0;i<n;i++){const t=i/n;samples.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);}
@@ -227,16 +237,16 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     for(let i=0;i<n;i++){
       const [x,z]=samples[i],a=samples[Math.max(0,i-1)],b=samples[Math.min(n-1,i+1)];
       const d=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=(b[1]-a[1])/d,nz=-(b[0]-a[0])/d;
-      const width=arm===0?2.6:arm===3?1.94:arm===6?2.38:arm>=4?2.16:2.37;
+      const width=valley?1.71:arm===0?2.6:arm===3?1.94:arm===6?2.38:arm>=4?2.16:2.37;
       // The substrate already carries the continuous road color. Fade both
       // ends of the layered ribbons along the two playable connections.
-      const featherStart=arm===6?smooth(0,1.85,Math.hypot(x-route[0][0],z-route[0][1])):1;
+      const featherStart=arm===6||valley?smooth(0,1.85,Math.hypot(x-route[0][0],z-route[0][1])):1;
       const end=route.at(-1);
       const featherEnd=arm>=4?smooth(0,1.85,Math.hypot(x-end[0],z-end[1])):1;
       for(let k=0;k<7;k++){
         const lateral=(k-3)/3,edge=1-smooth(.51,1,Math.abs(lateral));
         const qx=x+nx*lateral*(width+.14*Math.sin(z*.58+arm*2)),qz=z+nz*lateral*width;
-        c.setHex(arm===6?0xa09682:arm===5?0x8a816e:arm===4?0x767762:arm===2?0x82766a:0x8a765f).lerp(pebble,Math.abs(lateral)*.16);
+        c.setHex(valley?0x9a886f:arm===6?0xa09682:arm===5?0x8a816e:arm===4?0x767762:arm===2?0x82766a:0x8a765f).lerp(pebble,Math.abs(lateral)*.16);
         c.multiplyScalar(.84+.075*Math.sin(qx*.81+qz*1.66)+.07*Math.cos(qx*2.7-qz*1.1));
         rp.push(qx,height(qx,qz)+.008,qz);rc.push(c.r,c.g,c.b,edge*.79*featherStart*featherEnd);ruv.push(qx*.91,qz*.91);
         if(i<n-1&&k<6){const a=base+i*7+k,b=a+7;ri.push(a,b,a+1,a+1,b,b+1);}
