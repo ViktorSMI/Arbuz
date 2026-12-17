@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
+import {createRidgeScree} from './src/environment/ridge-scree.js';
 import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,RIDGE_LOOP,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
@@ -650,4 +651,42 @@ test('the raised meridian road closes both north tracks without a new terrain po
   }
   assert.equal(region.visible,false);
   assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
+});
+
+test('ridge surface dressing is deterministic, bounded, and does not enter the travel strip',()=>{
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  const g=d.group.getObjectByName('Sixth sector: high meridian road');
+  const meshes=g.children.filter(o=>o.name.startsWith('Ridge surface: '));
+  assert.equal(meshes.length,3);
+  const repeated=new T.Group(),grain=meshes[0].material.map;
+  createRidgeScree(T,repeated,{height:terrainHeight,grain,distance:districtRoadDistance,route:RIDGE_LOOP});
+  // The production distance query is capped outside 8m. Both versions give
+  // identical local placement because all acceptance tests are within it.
+  for(let i=0;i<meshes.length;i++){
+    assert.deepEqual(repeated.children[i].instanceMatrix.array,meshes[i].instanceMatrix.array);
+    assert.deepEqual(repeated.children[i].instanceColor.array,meshes[i].instanceColor.array);
+  }
+  let total=0,count=0,min=Infinity;
+  const m=new T.Matrix4(),p=new T.Vector3();
+  for(const o of meshes){
+    const pos=o.geometry.attributes.position;
+    assert.ok(o.isInstancedMesh&&o.count>30&&o.count<220);
+    total+=o.count*o.geometry.index.count/3;count+=o.count;
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,m);
+      for(let j=0;j<pos.count;j++){
+        p.fromBufferAttribute(pos,j).applyMatrix4(m);
+        min=Math.min(min,districtRoadDistance(p.x,p.z));
+      }
+    }
+  }
+  assert.ok(total<15000&&count>300,{total,count});
+  assert.ok(min>1.55,{min});
+  w.update(1/60,10,{x:-16,z:288});
+  assert.equal(g.visible,true);
+  assert.equal(d.lodStats().totalTiles,153);
+  assert.ok(d.lodStats().activeDetail<=9);
+  w.update(1/60,10,{x:0,z:33});
+  assert.equal(g.visible,false);
+  assert.equal(d.lodStats().residentDetailGeometries,0);
 });

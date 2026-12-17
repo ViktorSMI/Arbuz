@@ -1,3 +1,4 @@
+import {createRidgeScree} from './ridge-scree.js';
 import {createRidgeLookout,RIDGE_LOOKOUT} from './ridge-lookout.js';
 import {createFarFork,WINDFALL,WATCH_POST} from './far-fork.js';
 import {createCairnCut,NORTH_CAIRN} from './cairn-cut.js';
@@ -147,10 +148,11 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createFarFork(T,farFork,{height,grain});
   const ridgeLookout=new T.Group();ridgeLookout.name='Sixth sector: high meridian road';root.add(ridgeLookout);
   createRidgeLookout(T,ridgeLookout,{height,grain});
+  createRidgeScree(T,ridgeLookout,{height,grain,distance:roadDistance,route:RIDGE_LOOP});
   const market=new T.Group();market.name='Village: Well Market Square';root.add(market);
   createVillageMarket(T,market,{height,grain});
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
-  const upland=new T.Color(0x999683),trackstone=new T.Color(0x9e9482);
+  const upland=new T.Color(0x999683),trackstone=new T.Color(0x9e9482),scree=new T.Color(0xb0ab96),turf=new T.Color(0x837b58);
   const terrain=createTerrainTiles(T,statics,{
     left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:17,height,
     material:new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),
@@ -164,6 +166,12 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
       const airy=smooth(282,298,z);
       color.lerp(upland,airy*(.73-.21*w));
       color.lerp(trackstone,airy*w*.48);
+      // Broken seams follow the crest slope, not a uniform checker of
+      // rocks. Keep the established ribbon tint at the walking centre.
+      const rim=smooth(281,288,z)*smooth(1.20,2.45,d)*(1-smooth(17,29,d));
+      const strata=.49+.23*Math.sin(x*.62+z*.77+1.8*Math.sin(z*.19))+.18*Math.sin(x*2.11-z*1.13);
+      color.lerp(scree,rim*smooth(.52,.86,strata)*.40);
+      color.lerp(turf,rim*(1-smooth(.21,.49,strata))*.28);
     }
   });
   // Road ribbons follow the exact same height function and fade into the
