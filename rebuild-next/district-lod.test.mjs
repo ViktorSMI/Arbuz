@@ -844,3 +844,53 @@ test('the inhabited roadside facade sits outside the timber, off the road and be
     }
   }
 });
+
+test('laid garden rubble occupies the old boundary, seats into terrain and leaves the village road clear',()=>{
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  w.update(1/60,8,{x:-22,z:82});scene.updateMatrixWorld(true);
+  const pieces=[];
+  d.group.traverse(o=>{if(o.isInstancedMesh&&o.name.startsWith('Garden boundary:'))pieces.push(o);});
+  assert.equal(d.group.getObjectByName('Mossy garden wall'),undefined);
+  assert.equal(pieces.length,4);
+  let count=0,triangles=0,lo=Infinity,hi=-Infinity,road=Infinity,top=0,grounded=0,raised=0;
+  const M=new T.Matrix4(),p=new T.Vector3(),step=Math.hypot(.61,.30),dx=-.61/step,dz=.30/step;
+  for(const o of pieces){
+    assert.equal(o.geometry.attributes.normal.count,o.geometry.attributes.position.count);
+    assert.ok(o.geometry.attributes.color.count>0&&o.material.vertexColors);
+    const a=o.geometry.attributes.position;
+    triangles+=a.count*o.count/3;count+=o.count;
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,M);
+      let bottom=Infinity,peak=-Infinity;
+      for(let j=0;j<a.count;j++){
+        p.fromBufferAttribute(a,j).applyMatrix4(M);
+        const dd=p.x+22.6,dz0=p.z-78.9,t=dd*dx+dz0*dz;
+        assert.ok(Math.abs(dd*dz-dz0*dx)<.46,{x:p.x,z:p.z});
+        lo=Math.min(lo,t);hi=Math.max(hi,t);
+        road=Math.min(road,districtRoadDistance(p.x,p.z));
+        const dy=p.y-terrainHeight(p.x,p.z);
+        bottom=Math.min(bottom,dy);peak=Math.max(peak,dy);top=Math.max(top,dy);
+      }
+      if(bottom<-.012)grounded++;
+      if(peak>.53)raised++;
+    }
+  }
+  assert.ok(count>=27&&count<=44&&triangles<=2450,{count,triangles});
+  assert.ok(lo>-.48&&lo<0&&hi>6.9&&hi<7.9,{lo,hi});
+  assert.ok(road>2.82&&top<.76&&grounded>=11&&raised>=4,JSON.stringify({road,top,grounded,raised}));
+  // Low straight-through camera sightline: behind and looking both ways.
+  // No changes to collision/terrain; test the actual transformed new meshes.
+  const pts=VILLAGE_PATH.slice(3,6);
+  for(let k=1;k<pts.length;k++){
+    const [ax,az]=pts[k-1],[bx,bz]=pts[k],dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),n=Math.ceil(L*8);
+    for(let i=0;i<=n;i++){
+      const x=ax+dx*i/n,z=az+dz*i/n,y=terrainHeight(x,z);
+      for(const a of [-.25,0,.25,Math.PI-.25,Math.PI,Math.PI+.25]){
+        const yaw=Math.atan2(dx,dz)+a,cx=x-Math.sin(yaw)*5.75-Math.cos(yaw)*.69,cz=z-Math.cos(yaw)*5.75+Math.sin(yaw)*.69;
+        const eye=new T.Vector3(cx,Math.max(y+3.04,terrainHeight(cx,cz)+1.3),cz);
+        const v=new T.Vector3(x,y+1.03,z).sub(eye),distance=v.length(),ray=new T.Raycaster(eye,v.normalize(),0,distance);
+        assert.equal(ray.intersectObjects(pieces,false).length,0,{x,z,yaw});
+      }
+    }
+  }
+});

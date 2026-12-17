@@ -1,3 +1,4 @@
+import {createDryStoneBoundary} from './dry-stone-boundary.js';
 import {createFarmsteadEntry} from './farmstead-entry.js';
 import {createNorthHorizon} from './north-horizon.js';
 import {createRidgeMicrotexture,installRidgeSurface} from './ridge-ground-material.js';
@@ -333,11 +334,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     }
   }
   for(const spec of DISTRICT_HOUSES)house(...spec);
-  for(let i=0;i<12;i++){
-    const x=-22.6-i*.61,z=78.9+i*.30;if(roadDistance(x,z)<2.58)continue;
-    const y=height(x,z);
-    add('lodge','Mossy garden wall',boulder,stone,x,y+.26,z,.41,.44,.41,0x627254,i);
-  }
+  createDryStoneBoundary(T,zones.lodge,{height,roadDistance,grain});
   // The pass has a different silhouette from the farm: layered grey faults,
   // a standing waystone and a clearly visible gap between the rocky flanks.
   for(const [x,z,w,h,l,face=-1] of [[33.0,90.7,2.78,5.15,2.2,1],[18.5,92.7,2.88,4.35,2.8],[36.5,95.2,2.2,6.4,3.3,1],[23.5,98.8,3.1,5.6,3.0],[44.7,103,5.9,10,5.5,1],[52.3,119,7.1,15,8.9,1],[54.3,109,8.4,17,9.4,1]]){
