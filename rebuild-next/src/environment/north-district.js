@@ -1,3 +1,4 @@
+import {createRidgeMicrotexture,installRidgeSurface} from './ridge-ground-material.js';
 import {createRidgeScree} from './ridge-scree.js';
 import {createRidgeLookout,RIDGE_LOOKOUT} from './ridge-lookout.js';
 import {createFarFork,WINDFALL,WATCH_POST} from './far-fork.js';
@@ -153,9 +154,10 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createVillageMarket(T,market,{height,grain});
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
   const upland=new T.Color(0x999683),trackstone=new T.Color(0x9e9482),scree=new T.Color(0xb0ab96),turf=new T.Color(0x837b58);
+  const ridgeMicro=createRidgeMicrotexture(T);
   const terrain=createTerrainTiles(T,statics,{
     left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:17,height,
-    material:new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),
+    material:installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro),
     shade(x,z,y,color){
       const d=roadDistance(x,z),w=1-smooth(1.40,2.82,d),e=smooth(1.8,13.3,y);
       const cut=.40+.25*Math.sin(x*.954+z*.632)+.21*Math.sin(z*1.69-x*.82);
@@ -205,7 +207,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     }
   }
   const roadG=new T.BufferGeometry();roadG.setAttribute('position',new T.Float32BufferAttribute(rp,3));roadG.setAttribute('color',new T.Float32BufferAttribute(rc,4));roadG.setAttribute('uv',new T.Float32BufferAttribute(ruv,2));roadG.setIndex(ri);roadG.computeVertexNormals();
-  const road=new T.Mesh(roadG,new T.MeshStandardMaterial({vertexColors:true,map:grain,transparent:true,depthWrite:false,side:T.DoubleSide,roughness:.94,polygonOffset:true,polygonOffsetFactor:-1}));road.name='District: road ribbons';road.receiveShadow=true;road.renderOrder=1;statics.add(road);
+  const road=new T.Mesh(roadG,installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,transparent:true,depthWrite:false,side:T.DoubleSide,roughness:.94,polygonOffset:true,polygonOffsetFactor:-1}),ridgeMicro,true));road.name='District: road ribbons';road.receiveShadow=true;road.renderOrder=1;statics.add(road);
   const box=new T.BoxGeometry(1,1,1),stem=new T.CylinderGeometry(.60,1,1,7),boulder=new T.IcosahedronGeometry(1,1);
   const sample=(seed)=>{let a=seed;return()=>((a=Math.imul(1664525,a)+1013904223|0)>>>0)/4294967296;};
   const plantRng=sample(0x462100);

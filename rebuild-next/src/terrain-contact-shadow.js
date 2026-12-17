@@ -5,7 +5,9 @@ import {ORCHARD_SEAM_Z} from './environment/north-district.js';
 export function createTerrainContactShadow(T,materials){
   const contact={value:new T.Vector3()};
   for(const material of new Set(materials)){
-    material.onBeforeCompile=shader=>{
+    const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+    material.onBeforeCompile=function(shader,renderer){
+      compile.call(this,shader,renderer);
       shader.uniforms.heroContact=contact;
       shader.vertexShader=shader.vertexShader
         .replace('#include <common>','#include <common>\nvarying vec2 vHeroGroundXZ;')
@@ -17,7 +19,7 @@ export function createTerrainContactShadow(T,materials){
           float softContact = 1.0 - smoothstep(0.08, 1.0, length(footprint));
           gl_FragColor.rgb *= 1.0 - 0.60 * softContact * heroContact.z;`);
     };
-    material.customProgramCacheKey=()=> 'arbuz-hero-contact-v1';
+    material.customProgramCacheKey=()=> key+'|arbuz-hero-contact-v1';
   }
   return {place(x,z){
     // The district starts at a shared mesh edge. Fade once the entire old

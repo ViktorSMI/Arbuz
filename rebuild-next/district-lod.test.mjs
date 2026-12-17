@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
+import {createRidgeMicrotexture} from './src/environment/ridge-ground-material.js';
+import {createTerrainContactShadow} from './src/terrain-contact-shadow.js';
 import {createRidgeScree} from './src/environment/ridge-scree.js';
 import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,RIDGE_LOOP,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
@@ -689,4 +691,46 @@ test('ridge surface dressing is deterministic, bounded, and does not enter the t
   w.update(1/60,10,{x:0,z:33});
   assert.equal(g.visible,false);
   assert.equal(d.lodStats().residentDetailGeometries,0);
+});
+
+test('the offline ridge rock material and hero contact share the existing terrain/ribbon draws',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene}),d=world.district;
+  const ground=d.terrain.coarseMesh,road=d.group.getObjectByName('District: road ribbons');
+  const receiv=[ground.material,road.material];
+  assert.deepEqual(d.contactReceivers,receiv);
+  const existing=new Set();d.group.traverse(o=>{if(o.isMesh)existing.add(o);});
+  const core=world.district.terrain.detailMeshes;
+  assert.ok(core.every(o=>o.material===ground.material));
+  const chain=createTerrainContactShadow(T,receiv);
+  const at=chain.place(3.74,301.5);
+  const key=receiv.map(m=>m.customProgramCacheKey());
+  assert.notEqual(key[0],key[1]);
+  assert.match(key[0],/arbuz-ridge-surface-v1-ground/);
+  assert.match(key[1],/arbuz-ridge-surface-v1-road/);
+  let texture;
+  for(const m of receiv){
+    const shader={
+      uniforms:{},vertexShader:'#include <common>\n#include <worldpos_vertex>',
+      fragmentShader:'#include <common>\n#include <map_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <opaque_fragment>'
+    };
+    m.onBeforeCompile(shader);
+    assert.match(shader.vertexShader,/varying vec2 vArbuzRidgeXZ/);
+    assert.match(shader.vertexShader,/varying vec2 vHeroGroundXZ/);
+    assert.match(shader.fragmentShader,/smoothstep\(278\.50, 287\.10/);
+    assert.match(shader.fragmentShader,/roughnessFactor = mix\(roughnessFactor/);
+    assert.match(shader.fragmentShader,/normal = normalize\(normal \+ ridgeTangent/);
+    assert.match(shader.fragmentShader,/gl_FragColor\.rgb \*= 1\.0 - 0\.60 \* softContact/);
+    const {arbuzRidgeMicro,heroContact}=shader.uniforms;
+    assert.ok(arbuzRidgeMicro.value.isDataTexture);
+    assert.equal(heroContact.value.z,at);
+    if(texture)assert.equal(arbuzRidgeMicro.value,texture);
+    else texture=arbuzRidgeMicro.value;
+  }
+  const recreated=createRidgeMicrotexture(T);
+  assert.equal(texture.image.data.length,128*128*4);
+  assert.deepEqual(texture.image.data,recreated.image.data);
+  world.update(1/60,9,{x:6,z:302});
+  d.group.traverse(o=>{if(o.isMesh)assert.ok(existing.has(o));});
+  assert.equal(d.lodStats().createdMeshObjects,10);
+  assert.ok(d.lodStats().activeDetail<=9);
 });

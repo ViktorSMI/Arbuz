@@ -253,3 +253,23 @@ test('only the rear-leg and forearm plates use the closed-plate finish',()=>{
   assert.equal(all.filter(o=>Array.isArray(o.material)?o.material.includes(finish):o.material===finish).length,4);
   root.getObjectByName('Rolling rind').traverse(o=>assert.notEqual(o.material,finish));
 });
+
+test('hero contact keeps the receiver material shader and its program identity',()=>{
+  const material=new T.MeshStandardMaterial();
+  const upstream={value:.7},renderer={id:'test-renderer'};
+  material.customProgramCacheKey=()=> 'ridge-surface-test';
+  material.onBeforeCompile=function(shader,activeRenderer){
+    assert.equal(this,material);assert.equal(activeRenderer,renderer);
+    shader.uniforms.upstream=upstream;
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n/* ridge surface */');
+  };
+  const contact=createTerrainContactShadow(T,[material]);
+  const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+  material.onBeforeCompile(shader,renderer);
+  contact.place(6,302);
+  assert.equal(shader.uniforms.upstream,upstream);
+  assert.deepEqual(shader.uniforms.heroContact.value.toArray(),[6,302,1]);
+  assert.match(shader.fragmentShader,/ridge surface/);
+  assert.match(shader.fragmentShader,/vHeroGroundXZ - heroContact\.xy/);
+  assert.equal(material.customProgramCacheKey(),'ridge-surface-test|arbuz-hero-contact-v1');
+});
