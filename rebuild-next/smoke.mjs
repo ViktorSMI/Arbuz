@@ -95,6 +95,9 @@ try{
       [-29.8,93.5,null],[-32,107,'village-upper-road'],
       [-29.8,93.5,null],[-24,86,null],[-16.8,76.5,null],[-10,70,null],[0,60,null],
       [10,73,null],[16.5,79.4,null],[25,90,'pass-approach'],[31.4,99.2,null],[42,115,'pass-upper-road'],[42.7,117,null],[42.25,119.3,null],[40.6,121,null],[37.8,122,null],[34.1,121.8,null],[30.6,120.8,'pass-lookout'],
+      [27.1,122.1,null],[24,126,null],[23,132.2,null],[21.4,138.8,null],[18.8,145.6,null],[17,152.8,'creek-crossing'],
+      [15.1,158.4,null],[11.7,165.2,null],[9,169.1,'wooded-saddle'],
+      [11.7,165.2,null],[15.1,158.4,null],[17,152.8,null],[18.8,145.6,null],[21.4,138.8,null],[23,132.2,null],[24,126,null],[27.1,122.1,null],[30.6,120.8,null],
       [34.1,121.8,null],[37.8,122,null],[40.6,121,null],[42.25,119.3,null],[42.7,117,null],[42,115,null],[31.4,99.2,null],[25,90,null],[16.5,79.4,null],[10,73,null],[0,60,null],[0,48,null],[0,33,'returned']
     ];
     const stop=Date.now()+Number(process.env.ROUTE_TIMEOUT_MS||540000);

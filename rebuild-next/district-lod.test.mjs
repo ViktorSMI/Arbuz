@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
-import {ORCHARD_SEAM_Z,PASS_EXTENSION,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
+import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
 const trace=[];
@@ -15,7 +15,7 @@ function area(mesh){
  }
  return total;
 }
-const expected=171*(98/115)*101*.94;
+const expected=171*(98/115)*153*.94;
 let maxAreaError=0;
 function at(x,z){
  world.update(1/60,8,{x,z});
@@ -25,7 +25,7 @@ function at(x,z){
  assert.ok(stats.activeDetail<=9);assert.equal(stats.createdMeshObjects,10);assert.equal(stats.activeDetail,stats.residentDetailGeometries);
  trace.push({at:[x,z],...stats});return surfaces;
 }
-const path=[[0,33],[0,49],[0,59],[12,73],[25,90],[44,112],[-31,111],[-24,86],[-12,70],[0,59],[0,33]];
+const path=[[0,33],[0,49],[0,59],[12,73],[25,90],[44,112],[17,152.8],[9,169.1],[-54,173.99],[-31,111],[-24,86],[-12,70],[0,59],[0,33]];
 for(let i=0;i<3;i++)for(const q of path)at(...q);
 assert.equal(d.lodStats().activeDetail,0);
 assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
@@ -124,4 +124,51 @@ test('the upper pass leads to a traversable overlook rather than ending against 
       assert.equal(ray.intersectObjects(meshes,false).length,0,JSON.stringify({x,z,offset,pitch}));
     }
   }
+});
+
+test('the wooded sector and its wet crossing cover the new play space with the same terrain pool',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene}),d=world.district,t=d.terrain;
+  const a=[PASS_EXTENSION.at(-1),...SADDLE_EXTENSION];
+  const starts=a[0],ends=a.at(-1);
+  assert.ok(starts[1]<124&&ends[1]>=168&&ends[1]<=DISTRICT_BOUNDS.maxZ-1);
+  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:174});
+  let totalLength=0,maxGrade=0;
+  for(let i=1;i<a.length;i++){
+    const [x,z]=a[i-1],dx=a[i][0]-x,dz=a[i][1]-z,L=Math.hypot(dx,dz),n=Math.ceil(L*12);
+    let before=terrainHeight(x,z);
+    totalLength+=L;
+    for(let j=1;j<=n;j++){
+      const X=x+dx*j/n,Z=z+dz*j/n,h=terrainHeight(X,Z);
+      assert.ok(districtRoadDistance(X,Z)<.001,{X,Z});
+      maxGrade=Math.max(maxGrade,Math.abs(h-before)*n/L);
+      before=h;
+    }
+  }
+  assert.ok(totalLength>=48&&totalLength<=65,totalLength);
+  assert.ok(maxGrade<.31,maxGrade);
+  for(const [x,z] of [[30,124],[17,152.8],[9,169.1],[-54,173.99],[54,173.99],[0,33]]){
+    world.update(1/60,8,{x,z});scene.updateMatrixWorld(true);
+    const stats=d.lodStats();
+    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,81);
+    assert.ok(stats.activeDetail<=9);
+    if(z<40)continue;
+    const ground=[t.coarseMesh,...t.detailMeshes.filter(o=>o.visible)];
+    const check=(X,Z)=>{
+      const ray=new T.Raycaster(new T.Vector3(X,100,Z),new T.Vector3(0,-1,0));
+      const hit=ray.intersectObjects(ground,false)[0];
+      assert.ok(hit,{X,Z});return hit.point.y;
+    };
+    assert.ok(Math.abs(check(x,z)-(terrainHeight(x,z)-.015))<.085,{x,z});
+    // Hit both sides of the fine door around the new mesh rows; no skirts,
+    // gaps or abrupt elevation jumps at the shared row edge.
+    for(let i=4;i<=8;i++){
+      const Z=ORCHARD_SEAM_Z+(i*17)*.94;
+      for(const X of [-54,-39.3,-17.9,0,9,17,19.8,25.5,36.2,54])
+        assert.ok(Math.abs(check(X,Z-1e-4)-check(X,Z+1e-4))<.002,{X,Z});
+    }
+  }
+  const deck=world.district.group.getObjectByName('Wooded saddle: dressed stone ford');
+  assert.ok(deck.count>=60);
+  assert.equal(d.lodStats().residentDetailGeometries,0);
+  assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
 });
