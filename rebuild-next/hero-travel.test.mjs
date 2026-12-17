@@ -303,3 +303,49 @@ test('the cape hem trails real turns without moving the shoulder seam or the rol
     assert.ok(Math.abs(d.at(-1))<.004);
   }
 });
+function startRoll(input, {hz=60,x=0,z=55,face=0}={}){
+  const game=createGame('explore'), hero=createHero(T), p=game.player;
+  const suit=hero.root.getObjectByName('Knight suit'), rind=hero.root.getObjectByName('Rolling rind');
+  game.gateOpen=true;game.boss.hp=0;game.boss.phase='dead';
+  Object.assign(p,{x,z,face});
+  let blade;
+  suit.traverse(mesh=>{if(mesh.isMesh&&Array.isArray(mesh.material))blade=mesh});
+  assert.ok(blade);
+  function render(){
+    hero.root.rotation.y=p.face;
+    hero.root.position.set(p.x,terrainHeight(p.x,p.z),p.z);
+    hero.update({time:game.t,dt:1/hz,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),
+      distance:p.distance,ground:terrainHeight,dodge:p.roll,rollAngle:p.rollAngle});
+    hero.root.updateMatrixWorld(true);
+    const tip=blade.localToWorld(new T.Vector3(.045,1.12,0)).sub(hero.root.position);
+    const up=new T.Vector3(0,0,1).applyQuaternion(suit.getWorldQuaternion(new T.Quaternion()));
+    return {tip,yaw:Math.atan2(up.x,up.z),phase:p.roll};
+  }
+  const before=render(), frames=[];
+  for(let i=0;i<Math.ceil(hz*.25);i++){
+    for(let j=0;j<120/hz;j++)tick(game,{...input,roll:i===0&&j===0},STEP);
+    frames.push({...render(),face:p.face,rindVisible:rind.visible});
+  }
+  return {before,frames,game};
+}
+const arc=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+
+test('directional dodge moves at once without teleporting the visible blade across the body',()=>{
+  for(const hz of [30,60,120])for(const [input,heading] of [[{dx:1},Math.PI/2],[{dz:-1},Math.PI]]){
+    const {before,frames,game}=startRoll(input,{hz}), first=frames[0];
+    assert.equal(game.rolls,1);
+    assert.ok(arc(first.face,heading)<1e-10);
+    assert.ok(first.tip.distanceTo(before.tip)<(hz===30?.95:hz===60?.50:.20),`${hz}Hz ${heading}: ${first.tip.distanceTo(before.tip)} m`);
+    assert.ok(arc(first.yaw,heading)>1.0);
+    const folded=frames.find(f=>f.phase>=.215);
+    assert.ok(folded.rindVisible&&arc(folded.yaw,heading)<1e-10);
+  }
+});
+
+test('forward dodge and wrapped facing keep their immediate short heading',()=>{
+  const straight=startRoll({dz:1}).frames;
+  assert.ok(straight.every(f=>arc(f.yaw,f.face)<1e-10));
+  const crossing=startRoll({dx:-.044,dz:-1},{face:Math.PI-.044});
+  assert.ok(crossing.frames.every(f=>arc(f.yaw,f.face)<.09));
+  assert.ok(crossing.frames[0].tip.distanceTo(crossing.before.tip)<.30);
+});

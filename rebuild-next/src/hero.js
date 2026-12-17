@@ -488,7 +488,8 @@ export function createHero(T) {
       }
     }
   }
-  let rollTravelFade=1;
+  let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0;
+  const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
   function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
@@ -519,6 +520,8 @@ export function createHero(T) {
     const newRoll=cloakCycle.lastDodge<0 || dodge<cloakCycle.lastDodge;
     if(tuckUp){
       if(newRoll){
+        const diff=previousFacing-root.rotation.y;
+        rollEntryYaw=Number.isFinite(diff)?Math.atan2(Math.sin(diff),Math.cos(diff)):0;
         // A render can miss the exact simulation tick at which Shift starts.
         // Bound its initial sample by the gameplay angle for that prefix;
         // every subsequent update is driven by actual displacement only.
@@ -527,6 +530,7 @@ export function createHero(T) {
       }else if(Number.isFinite(observed))cloakCycle.rindDistance+=observed;
       else cloakCycle.rindDistance=.52*Math.max(0,rollAngle);
     }
+    previousFacing=dead?NaN:root.rotation.y;
     cloakCycle.lastDistance=distance;
     cloakCycle.lastDodge=tuckUp?dodge:-1;
     const entering=rise(dodge/.236),leaving=rise((dodge-.69)/.30);
@@ -547,6 +551,15 @@ export function createHero(T) {
     const recoil=hit<0?0:Math.sin(Math.PI*cap(hit))*Math.exp(-1.9*cap(hit));
     body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.088*blend+.50*blend*blend-.074*draw-.098*sweep;
     body.rotation.set((.068*weight)*(1-blend)+1.22*blend-.13*recoil-.035*draw+.10*sweep,0,dead?1.46:.052*draw-.045*sweep);
+    // Movement takes its new direction immediately. Keep the visible suit's
+    // old heading through the first instant, then turn as it folds into the
+    // rind. The separate rolling shell always follows the real roll heading.
+    const entryYaw=tuckUp?rollEntryYaw*(1-rise(dodge/.215)):0;
+    if(entryYaw!==0){
+      body.quaternion.premultiply(entryTurn.setFromAxisAngle(yawAxis,entryYaw));
+      body.position.x=body.position.z*Math.sin(entryYaw);
+      body.position.z*=Math.cos(entryYaw);
+    }else body.position.x=0;
     if(dead)body.position.y=.34;
     rib.rotation.set(.06*weight-.10*draw+.13*sweep-.15*recoil,turn+.078*weight*cycle*(1-.75*attackBlend),.044*v*weight+.095*draw-.11*sweep);
     helm.rotation.set(-.048*Math.sin(time*2.1)+.055*draw+.064*sweep,.073*cycle*weight-turn*.58,-.038*v*weight);
