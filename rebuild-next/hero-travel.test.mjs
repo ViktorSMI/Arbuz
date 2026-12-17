@@ -414,3 +414,39 @@ test('a free roll reads the slope before changing back to ground locomotion',()=
     assert.ok(jump<.06,JSON.stringify({hz,x,z,jump}));
   }
 });
+
+test('holding guard raises a forward diagonal blade and smoothly returns to the idle pose',()=>{
+  const hero=createHero(T),suit=hero.root.getObjectByName('Knight suit');
+  let sword;suit.traverse(o=>{if(o.isMesh&&Array.isArray(o.material))sword=o;});
+  assert.ok(sword);
+  const measure=()=>{
+    hero.root.updateMatrixWorld(true);
+    return [sword.localToWorld(new T.Vector3()),sword.localToWorld(new T.Vector3(.045,1.12,0))];
+  };
+  const stock=measure();
+  hero.update({guard:true,time:0,dt:1/60});
+  const first=measure();
+  for(let i=0;i<39;i++)hero.update({guard:true,time:0,dt:1/60});
+  const held=measure();
+  assert.ok(held[0].y>stock[0].y+.19&&held[0].z>.29);
+  assert.ok(held[1].x<-.47&&held[1].y>1.70&&held[1].z>.57);
+  assert.ok(first[1].distanceTo(stock[1])<.65&&first[1].distanceTo(held[1])>.50);
+  hero.update({time:0,dt:1/60});const releasing=measure();
+  assert.ok(releasing[1].distanceTo(held[1])>.08&&releasing[1].distanceTo(stock[1])>.6);
+  for(let i=0;i<31;i++)hero.update({time:0,dt:1/60});
+  assert.ok(measure()[1].distanceTo(stock[1])<.003);
+});
+
+test('the visual guard yields to active strikes, jumps, backsteps and rolls without moving their blade pose',()=>{
+  const sample=(arm,action)=>{
+    const hero=createHero(T);let sword;
+    hero.root.getObjectByName('Knight suit').traverse(o=>{if(o.isMesh&&Array.isArray(o.material))sword=o;});
+    for(let i=0;i<30;i++)hero.update({guard:arm,dt:1/60,time:0});
+    hero.update({guard:arm,dt:1/60,time:0,...action});
+    hero.root.updateMatrixWorld(true);
+    return sword.localToWorld(new T.Vector3(.045,1.12,0));
+  };
+  for(const action of [{attack:.43},{dodge:.08,rollAngle:.11},{jump:.2,verticalSpeed:1},{backstep:.24}]){
+    assert.ok(sample(true,action).distanceTo(sample(false,action))<1e-7,JSON.stringify(action));
+  }
+});

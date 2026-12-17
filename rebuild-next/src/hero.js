@@ -299,7 +299,7 @@ export function createHero(T) {
   const curlAnchor=new T.Vector3();
   tuck.visible=false;
   clothPose(0,0,0);
-  const state={stride:0,weight:0};
+  const state={stride:0,weight:0,guard:0};
   // The attack is a connected weight shift, not two additive sine poses.
   // Columns: time, load, drive, torso yaw, sword-arm pitch/yaw/roll,
   // elbow pitch, blade direction relative to the player's facing.
@@ -319,6 +319,10 @@ export function createHero(T) {
   const attackPose=new Float32Array(cuts[0].length);
   const bladeAxis=new T.Vector3(0,1,0), aimedBlade=new T.Vector3(), currentBlade=new T.Vector3();
   const handInverse=new T.Quaternion(), swordAim=new T.Quaternion();
+  const guardBladeY=new T.Vector3(-.77,.53,.36).normalize();
+  const guardBladeZ=new T.Vector3(0,0,1).addScaledVector(guardBladeY,-guardBladeY.z).normalize();
+  const guardBladeX=new T.Vector3().crossVectors(guardBladeY,guardBladeZ);
+  const guardBlade=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(guardBladeX,guardBladeY,guardBladeZ));
   function poseCut(a){
     let i=1;
     while(i<cuts.length-1 && a>cuts[i][0])i++;
@@ -490,8 +494,14 @@ export function createHero(T) {
   }
   let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
-  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
+    // The simulation already owns guard, stamina and parry timing. This
+    // blend only shows its held stance; it cannot queue or extend a block.
+    const guardable=attack<0&&dodge<0&&backstep<0&&jump<0&&!dead;
+    if(!guardable)state.guard=0;
+    else state.guard=lerp(state.guard,guard?1:0,1-Math.exp(-Math.min(dt,.065)*(guard?17:21)));
+    const bracing=state.guard>.001?state.guard:0;
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
     state.stride=(state.stride+dt*(5.4+5.4*state.weight)*state.weight)%TAU;
     const walkingDistrict=typeof ground==='function'&&!dead&&dodge<0&&jump<0&&attack<0&&hit<0;
@@ -640,18 +650,32 @@ export function createHero(T) {
     arms[1].userData.elbow.rotation.x+=elbowX*cutWeight;
     arms[0].rotation.x+=-.27*draw+.30*sweep;
     arms[0].rotation.z+=.12*draw-.15*sweep;
+    if(bracing){
+      // The weapon hand rises forward; the offhand supports the stance
+      // without pretending to grip the blade. Feet keep their solved gait.
+      for(const [i,x,y,z,ex,ey,ez] of [[0,-.55,-.15,-.22,-.85,.03,-.04],[1,-.38,.05,.12,-1.09,-.04,.025]]){
+        const a=arms[i].rotation,e=arms[i].userData.elbow.rotation;
+        a.set(lerp(a.x,x,bracing),lerp(a.y,y,bracing),lerp(a.z,z,bracing));
+        e.set(lerp(e.x,ex,bracing),lerp(e.y,ey,bracing),lerp(e.z,ez,bracing));
+      }
+    }
     sword.rotation.set(-.18-.33*weight,.58,-.80);
-    if(attackBlend>0){
+    if(attackBlend>0||bracing){
       // Aim the blade in player space so no compounded shoulder/wrist Euler
       // angle can pull the knife backward through the strike's contact lane.
       handInverse.copy(body.quaternion).multiply(rib.quaternion).multiply(arms[1].quaternion)
         .multiply(arms[1].userData.elbow.quaternion).multiply(hand.quaternion).invert();
-      currentBlade.copy(bladeAxis).applyQuaternion(sword.quaternion);
-      aimedBlade.set(bladeX,bladeY+.81*airWind,bladeZ).normalize();
-      if(carry>0&&entryYaw!==0)aimedBlade.applyAxisAngle(yawAxis,entryYaw);
-      aimedBlade.applyQuaternion(handInverse);
-      swordAim.setFromUnitVectors(currentBlade,aimedBlade).multiply(sword.quaternion);
-      sword.quaternion.slerp(swordAim,attackBlend);
+      if(bracing){
+        // The diagonal reads as a blade rather than an edge-on sliver.
+        swordAim.copy(handInverse).multiply(guardBlade);
+      }else{
+        currentBlade.copy(bladeAxis).applyQuaternion(sword.quaternion);
+        aimedBlade.set(bladeX,bladeY+.81*airWind,bladeZ).normalize();
+        if(carry>0&&entryYaw!==0)aimedBlade.applyAxisAngle(yawAxis,entryYaw);
+        aimedBlade.applyQuaternion(handInverse);
+        swordAim.setFromUnitVectors(currentBlade,aimedBlade).multiply(sword.quaternion);
+      }
+      sword.quaternion.slerp(swordAim,bracing||attackBlend);
     }
     if(shell){
       const [r,support]=rollInterval(cloakCycle.rindDistance);
