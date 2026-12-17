@@ -4,6 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {DISTRICT_HOUSES,LODGE_FOOTING_SCALE} from './src/environment/north-district.js';
+import {MARKET_WELL} from './src/environment/village-market.js';
 
 const engine=process.env.ENGINE||'chromium';
 const isWK=engine==='webkit';
@@ -59,6 +60,46 @@ async function lodgeSolid(){
   await keys(new Set());
   await pixels('lodge-wall');
   stamp('lodge-blocks-walk-and-roll',{...(await read()),walked,rolled});
+}
+async function wellContact(){
+  const guard=.56+MARKET_WELL.radius;
+  async function watch(frames){
+    return page.evaluate(async ({n,cx,cz})=>{
+      let min=Infinity,clip=null,minAt=null;
+      for(let i=0;i<n;i++){
+        await new Promise(r=>requestAnimationFrame(r));
+        const s=window.__arbuz(),r=Math.hypot(s.player.x-cx,s.player.z-cz);
+        if(r<min){min=r;minAt=s.player;clip=document.querySelector('canvas').toDataURL();}
+      }
+      return {min,clip,minAt,end:window.__arbuz().player};
+    },{n:frames,cx:MARKET_WELL.x,cz:MARKET_WELL.z});
+  }
+  await keys(new Set(['w']));
+  const walk=await watch(6);
+  await keys(new Set());
+  assert(walk.min>=guard-.004&&walk.min<guard+.09,JSON.stringify(walk.minAt));
+  if(captures)await writeFile(resolve(captures,'well-walk-contact.png'),Buffer.from(walk.clip.split(',')[1],'base64'));
+  await keys(new Set(['s']));
+  await wait(()=>window.__arbuz().player.z<114.7);
+  await keys(new Set());
+  await page.waitForTimeout(150);
+  const before=await read(),aim=Math.atan2(MARKET_WELL.x-before.player.x,MARKET_WELL.z-before.player.z);
+  const {width,height}=page.viewportSize(),center=width*.5,goal=center-Math.round(aim/.006),y=height*.56;
+  async function drag(a,b){
+    await page.mouse.move(a,y);await page.mouse.down();await page.mouse.move(b,y,{steps:5});await page.mouse.up();
+  }
+  if(goal!==center)await drag(center,goal);
+  await wait(yaw=>Math.abs(window.__arbuz().view.yaw-yaw)<.01,aim);
+  await keys(new Set(['w']));
+  await page.keyboard.press('Shift');
+  const roll=await watch(8);
+  await keys(new Set());
+  assert((await read()).rolls>before.rolls);
+  assert(roll.min>=guard-.004&&roll.min<guard+.06,JSON.stringify(roll.minAt));
+  if(captures)await writeFile(resolve(captures,'well-roll-contact.png'),Buffer.from(roll.clip.split(',')[1],'base64'));
+  if(goal!==center)await drag(goal,center);
+  await wait(()=>Math.abs(window.__arbuz().view.yaw)<.01);
+  stamp('well-blocks-walk-and-roll',{...(await read()),walk:walk.min,roll:roll.min});
 }
 async function tarnContact(){
   await keys(new Set());
@@ -129,7 +170,7 @@ try{
     const route=[
       [0,48,null],[0,60,'junction'],[-10,70,null],[-16.8,76.5,null],[-24,86,'village-approach'],[-24,84.7,'lodge-probe'],[-24,86,null],
       [-29.8,93.5,null],[-32,107,'village-upper-road'],
-      [-34.4,111.8,null],[-35.6,116.3,'village-square'],[-34.8,121.1,null],[-31.4,123.3,'village-north-turn'],[-27.4,121.4,null],
+      [-34.4,111.8,null],[-32.6,113.8,null],[-31.80,114.8,'well-probe'],[-35.6,116.3,'village-square'],[-34.8,121.1,null],[-31.4,123.3,'village-north-turn'],[-27.4,121.4,null],
       [-24.1,116.4,null],[-23.7,111,null],[-22.05,103.5,null],[-16.4,98.6,'village-side-lane'],[-15.8,91.4,null],[-17.8,86.4,null],[-21,84,null],[-24,86,'village-loop-closed'],
       [-16.8,76.5,null],[-10,70,null],[0,60,null],
       [10,73,null],[16.5,79.4,null],[25,90,'pass-approach'],[31.4,99.2,null],[42,115,'pass-upper-road'],[42.7,117,null],[42.25,119.3,null],[40.6,121,null],[37.8,122,null],[34.1,121.8,null],[30.6,120.8,'pass-lookout'],
@@ -147,16 +188,17 @@ try{
       if(s.mode==='explore'){
         assert(sawFight&&sawWon&&s.gateOpen&&b.hp===0&&s.rolls>=2&&s.attacks>0&&s.evades>0);
         const [x,z,label]=route[routeIndex];
-        if(Math.hypot(x-p.x,z-p.z)<(label==='tarn-probe'?.55:label==='lodge-probe'?.65:1.20)){
+        if(Math.hypot(x-p.x,z-p.z)<(label==='well-probe'?.31:label==='tarn-probe'?.55:label==='lodge-probe'?.65:1.20)){
           if(label==='lodge-probe')await lodgeSolid();
+          else if(label==='well-probe')await wellContact();
           else if(label==='tarn-probe')await tarnContact();
           else if(label){await keys(new Set());await pixels(label);stamp(label,s);}
           if(++routeIndex===route.length)break;
           continue;
         }
         const dx=x-p.x,dz=z-p.z,largest=Math.max(Math.abs(dx),Math.abs(dz));
-        if(Math.abs(dx)>Math.max(label==='lodge-probe'||label==='tarn-probe'?.19:.28,largest*.48))k.add(dx>0?'a':'d');
-        if(Math.abs(dz)>Math.max(label==='lodge-probe'||label==='tarn-probe'?.19:.28,largest*.48))k.add(dz>0?'w':'s');
+        if(Math.abs(dx)>Math.max(label==='lodge-probe'||label==='tarn-probe'||label==='well-probe'?.10:.28,largest*.48))k.add(dx>0?'a':'d');
+        if(Math.abs(dz)>Math.max(label==='lodge-probe'||label==='tarn-probe'||label==='well-probe'?.10:.28,largest*.48))k.add(dz>0?'w':'s');
       }
       assert.notEqual(s.mode,'death',JSON.stringify(s));
       if(s.mode==='approach'){k.add('w');if(!roll1){roll1=true;roll=true;}}

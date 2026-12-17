@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {MARKET_WELL} from './src/environment/village-market.js';
 import assert from 'node:assert/strict';
 import { createGame,tick,STEP,PATTERNS } from './src/combat.js';
 import { DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './src/environment/north-district.js';
@@ -144,4 +145,37 @@ test('keyboard-direction movement reaches both upper road spurs and returns thro
     assert(Math.hypot(x-g.player.x,z-g.player.z)<.9,JSON.stringify({target:[x,z],player:g.player}));
   }
   assert(g.player.z<35.85&&g.mode==='explore'&&g.gateOpen&&g.player.hp===100);
+});
+
+const wellRadius=MARKET_WELL.radius+.56;
+function wellFixture(dx,z){
+  const s=createGame('explore');s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+  Object.assign(s.player,{x:MARKET_WELL.x+dx,z:MARKET_WELL.z+z});
+  return s;
+}
+const wellClearance=s=>Math.hypot(s.player.x-MARKET_WELL.x,s.player.z-MARKET_WELL.z);
+test('stone well stops a head-on walk and roll without penetrating the visible ring',()=>{
+  for(const roll of [false,true]){
+    const s=wellFixture(0,-3);
+    for(let i=0;i<115;i++){
+      tick(s,{dz:1,roll:roll&&i===0},STEP);
+      assert(wellClearance(s)>=wellRadius-1e-8);
+    }
+    assert(wellClearance(s)<wellRadius+.001);
+    assert.equal(s.rolls,Number(roll));
+    assert(s.player.z<MARKET_WELL.z);
+  }
+});
+test('well permits a glancing slide and clear tangent but cannot be tunneled by a long step',()=>{
+  const glance=wellFixture(-.7,-4),tangent=wellFixture(wellRadius,-4),long=wellFixture(0,-3);
+  for(let i=0;i<200;i++){
+    tick(glance,{dz:1},STEP);tick(tangent,{dz:1},STEP);
+    assert(wellClearance(glance)>=wellRadius-1e-8);
+    assert(wellClearance(tangent)>=wellRadius-1e-8);
+  }
+  assert(glance.player.z>MARKET_WELL.z+1&&glance.player.x<MARKET_WELL.x-1.7);
+  assert(tangent.player.z>MARKET_WELL.z+2&&Math.abs(tangent.player.x-(MARKET_WELL.x+wellRadius))<1e-10);
+  tick(long,{dz:1},1.35);
+  assert(wellClearance(long)>=wellRadius-1e-8 && wellClearance(long)<wellRadius+.001);
+  assert(long.player.z<MARKET_WELL.z);
 });

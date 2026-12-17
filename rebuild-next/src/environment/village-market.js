@@ -1,5 +1,6 @@
 // The small square occupies the island between two walkable village lanes.
-export const MARKET_WELL=Object.freeze({x:-31.8,z:117.8});
+// Bounding circle of the authored stonework, including the staggered coping.
+export const MARKET_WELL=Object.freeze({x:-31.8,z:117.8,radius:1.42});
 export const MARKET_STALLS=Object.freeze([
   Object.freeze({x:-29.5,z:112.5,yaw:.36,w:3.45,d:2.55,tint:0x8b5540}),
   Object.freeze({x:-29.9,z:115.2,yaw:.68,w:2.70,d:1.91,tint:0x696f5d})

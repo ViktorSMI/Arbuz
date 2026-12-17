@@ -1,4 +1,5 @@
 import { DISTRICT_BOUNDS, DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './environment/north-district.js';
+import { MARKET_WELL } from './environment/village-market.js';
 export const STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 const angle=(x,z)=>Math.atan2(x,z);
@@ -23,11 +24,11 @@ const LODGES=DISTRICT_HOUSES.map(([x,z,w,d,,,turn])=>({
   x,z,hx:w*LODGE_FOOTING_SCALE[0]*.5,hz:d*LODGE_FOOTING_SCALE[1]*.5,
   sin:Math.sin(turn),cos:Math.cos(turn)
 }));
-const LODGE_SKIN=.00005;
+const DISTRICT_SKIN=.00005;
 // One envelope includes the broad rolling shell and never expands through
 // a wall on the frame Shift changes the visible silhouette.
-const LODGE_PLAYER_RADIUS=.56;
-function firstLodgeContact(x,z,dx,dz,radius){
+const DISTRICT_PLAYER_RADIUS=.56;
+function firstDistrictContact(x,z,dx,dz,radius){
   let time=Infinity,nx=0,nz=0;
   const length=dx*dx+dz*dz;
   for(const {x:ox,z:oz,hx,hz,sin,cos} of LODGES){
@@ -60,17 +61,31 @@ function firstLodgeContact(x,z,dx,dz,radius){
       }
     }
   }
+  // The well uses the same earliest-contact and slide response as houses.
+  // q + t*v intersects the sum of the stone and player radii. Use the
+  // cancellation-safe near root for a character almost touching the rim.
+  const wx=x-MARKET_WELL.x,wz=z-MARKET_WELL.z,r=MARKET_WELL.radius+radius;
+  if(Math.min(wx,wx+dx)<=r&&Math.max(wx,wx+dx)>=-r&&Math.min(wz,wz+dz)<=r&&Math.max(wz,wz+dz)>=-r){
+    const b=wx*dx+wz*dz,c=wx*wx+wz*wz-r*r,d=b*b-length*c;
+    if(b<0&&d>0&&c>=-1e-8){
+      const t=c/(-b+Math.sqrt(d)),ux=wx+t*dx,uz=wz+t*dz;
+      if(t>=-1e-6&&t<=1&&t<time&&ux*dx+uz*dz<-1e-10){
+        const n=Math.hypot(ux,uz);
+        time=Math.max(0,t);nx=ux/n;nz=uz/n;
+      }
+    }
+  }
   return {time,nx,nz};
 }
 
-function slideAroundLodges(x,z,toX,toZ,radius){
+function slideAroundDistrictProps(x,z,toX,toZ,radius){
   let dx=toX-x,dz=toZ-z;
   for(let pass=0;pass<4&&dx*dx+dz*dz>1e-15;pass++){
-    const {time,nx,nz}=firstLodgeContact(x,z,dx,dz,radius);
+    const {time,nx,nz}=firstDistrictContact(x,z,dx,dz,radius);
     if(time===Infinity){x+=dx;z+=dz;break;}
     // Nudge outward to avoid repeated t=0 on the same face; remove only
     // the inward portion of the unapplied movement, allowing glancing slide.
-    x+=dx*time+nx*LODGE_SKIN;z+=dz*time+nz*LODGE_SKIN;
+    x+=dx*time+nx*DISTRICT_SKIN;z+=dz*time+nz*DISTRICT_SKIN;
     dx*=1-time;dz*=1-time;
     const inwards=Math.min(0,dx*nx+dz*nz);
     dx-=inwards*nx;dz-=inwards*nz;
@@ -96,7 +111,7 @@ function movePlayer(s,dx,dz){
     const cx=x-b.x,cz=z-b.z,d=Math.hypot(cx,cz),limit=p.roll>=0?.93:1.22;
     if(d<limit&&d>.0001){x=b.x+cx/d*limit;z=b.z+cz/d*limit;}
   }
-  if(over)[x,z]=slideAroundLodges(p.x,p.z,x,z,LODGE_PLAYER_RADIUS);
+  if(over)[x,z]=slideAroundDistrictProps(p.x,p.z,x,z,DISTRICT_PLAYER_RADIUS);
   const distance=Math.hypot(p.x-x,p.z-z);p.x=x;p.z=z;
   return distance;
 }

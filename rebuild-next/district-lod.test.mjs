@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {MARKET_WELL} from './src/environment/village-market.js';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
@@ -326,6 +327,17 @@ test('the well market forms a loop with both lanes graded and clear of existing 
   const group=scene.getObjectByName('Village: Well Market Square');
   const blockers=group.children.filter(o=>o.isInstancedMesh&&!/apron/i.test(o.name));
   assert.ok(blockers.length>=5);
+  const ring=group.getObjectByName('Market: ring and coping'),positions=ring.geometry.attributes.position;
+  const matrix=new T.Matrix4(),point=new T.Vector3();
+  let ringRadius=0;
+  for(let piece=0;piece<ring.count;piece++){
+    ring.getMatrixAt(piece,matrix);
+    for(let v=0;v<positions.count;v++){
+      point.fromBufferAttribute(positions,v).applyMatrix4(matrix);
+      ringRadius=Math.max(ringRadius,Math.hypot(point.x-MARKET_WELL.x,point.z-MARKET_WELL.z));
+    }
+  }
+  assert(MARKET_WELL.radius>=ringRadius&&MARKET_WELL.radius-ringRadius<.03,{ringRadius});
   w.update(1/60,10,{x:-35,z:116});scene.updateMatrixWorld(true);
   assert.equal(group.visible,true);
   let routeLength=0,steepest=0,stripGrade=0,minHouseClearance=Infinity;
