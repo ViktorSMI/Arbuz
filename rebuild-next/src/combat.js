@@ -4,6 +4,7 @@ import {VILLAGE_WORKBENCH} from './environment/village-yard-layout.js';
 import {CHARCOAL_KILN_WALLS} from './environment/charcoal-kiln-layout.js';
 import {TARN_SHELTER_SOLIDS} from './environment/tarn-landing-layout.js';
 import {MERIDIAN_WAYSTATION_WALLS} from './environment/meridian-waystation-layout.js';
+import {KILN_EMBER} from './environment/kiln-ember.js';
 import {terrainHeight} from './world.js';
 export const STEP=1/120;
 const DODGE_BUFFER=.16, ATTACK_BUFFER=.11;
@@ -25,7 +26,7 @@ export function createGame(mode='title'){
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
-    gateOpen:false,events:[],fightAt:0,wonAt:0};
+    gateOpen:false,kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
 }
 const emit=(s,id,data={})=>s.events.push({id,...data});
 const DISTRICT_FOOTINGS=DISTRICT_HOUSES.map(([x,z,w,d,,,turn])=>({
@@ -312,6 +313,16 @@ export function tick(s,input,dt=STEP){
       if(airCut?p.attack>.35&&p.attack<.50:p.attack>.30&&p.attack<.52)attackBoss(s,airCut);
       if(p.attack>=1)p.attack=-1;
     }
+  }
+  if(s.mode==='explore'&&s.gateOpen&&!s.kilnEmberUsed){
+    const e=KILN_EMBER,near=Math.hypot(p.x-e.x,p.z-e.z)<=e.radius;
+    if(near&&p.hp<100&&p.airTime<0&&p.roll<0&&p.attack<0){
+      s.kilnEmberTime+=dt;
+      if(s.kilnEmberTime>=.28){
+        const heal=Math.min(e.heal,100-p.hp);p.hp+=heal;s.kilnEmberUsed=true;
+        emit(s,'ember-rest',{heal,x:e.x,z:e.z});
+      }
+    }else s.kilnEmberTime=0;
   }
   if(!p.block&&(!p.sprinting||s.mode!=='fight')&&p.roll<0&&p.attack<0&&s.t-p.lastAttackStart>.43)p.stamina=Math.min(100,p.stamina+27*dt);
   if(s.mode==='approach'&&p.z>=18){s.mode='fight';s.fightAt=s.t;emit(s,'arena');}

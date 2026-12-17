@@ -626,3 +626,19 @@ test('early taps, alternate attacks and cancelled or unaffordable queues cannot 
     assert.equal(s.attacks,1,reason);
   }
 });
+
+test('the optional kiln ember heals once, only on the grounded spur and not on the main road',()=>{
+  const s=createGame('explore'),p=s.player;
+  s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';p.hp=51;
+  Object.assign(p,{x:13.5,z:165.2});for(let i=0;i<80;i++)tick(s,{},STEP);
+  assert.equal(p.hp,51);assert.equal(s.kilnEmberUsed,false);
+  Object.assign(p,{x:2.67,z:165.15,airTime:.03,airY:20,airV:0});
+  for(let i=0;i<40;i++)tick(s,{},STEP);
+  assert.equal(s.kilnEmberUsed,false);
+  p.airTime=-1;p.airY=0;p.airV=0;
+  let collected=0;
+  for(let i=0;i<80;i++){tick(s,{},STEP);collected+=s.events.filter(e=>e.id==='ember-rest').length;}
+  assert.equal(p.hp,86);assert.equal(collected,1);assert.equal(s.kilnEmberUsed,true);
+  p.hp=44;for(let i=0;i<90;i++)tick(s,{},STEP);assert.equal(p.hp,44);
+  assert.equal(createGame('approach').kilnEmberUsed,false);
+});

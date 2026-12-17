@@ -1,3 +1,4 @@
+import {createKilnEmber} from './environment/kiln-ember.js';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { createWorld,terrainHeight } from './world.js';
@@ -58,6 +59,7 @@ void main(){
 `});
 const sky=new T.Mesh(new T.SphereGeometry(115,32,20),skyData);sky.frustumCulled=false;sky.renderOrder=-99;scene.add(sky);
 const world=createWorld({THREE:T,scene,renderer});
+const kilnEmber=createKilnEmber(T,world.district.group,terrainHeight);
 const hero=createHero(T),guardian=createGuardian(T);
 scene.add(hero.root,guardian.root);
 
@@ -229,6 +231,7 @@ function effect(ev){
   heroAudio.event(id);
   if(id==='hero-hit'){particles.burst(b.x,terrainHeight(b.x,b.z)+1.28,b.z,[1,.51,.20],15,3.0);bump=.10;}
   if(id==='roll')particles.burst(p.x,terrainHeight(p.x,p.z)+.14,p.z,[.53,.67,.48],11,1.9);
+  if(id==='ember-rest')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.20,ev.z,[1,.61,.28],14,1.25);
   if(id==='hurt'){flash=.86;bump=.28;particles.burst(p.x,terrainHeight(p.x,p.z)+.83,p.z,[1,.14,.07],18,3.3);}
   if(id==='parry'){bump=.14;particles.burst(p.x,terrainHeight(p.x,p.z)+1.1,p.z,[1,.82,.46],37,5.2);}
   if(id==='block')particles.burst(p.x,terrainHeight(p.x,p.z)+1.0,p.z,[.94,.56,.28],12,3.0);
@@ -296,6 +299,7 @@ function updateView(dt){
   camera.position.copy(displayCam);camera.lookAt(aim);sky.position.copy(displayCam);
   cameraYaw=camInputYaw;
   heroAudio.environment(p.x,p.z,cameraYaw,mode==='explore');
+  kilnEmber.update(time,state.kilnEmberUsed);
   portrait.visible=mode==='title';
   if(mode==='title')hero.root.position.set(-2.06,terrainHeight(-2.06,.24),.24);else hero.root.position.set(p.x,y+rise,p.z);guardian.root.position.set(b.x,by,b.z);guardian.root.rotation.y=b.face;
   hero.root.visible=true;guardian.root.visible=b.phase!=='dead'||b.age<3.8;
@@ -356,6 +360,6 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-terrainHeight(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-terrainHeight(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
 }});
 requestAnimationFrame(loop);
