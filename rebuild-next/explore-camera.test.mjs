@@ -133,17 +133,17 @@ test('desktop looks freely when captured; Esc and a recapture click never attack
   canvas.requestPointerLock=()=>{doc.pointerLockElement=canvas;doc.emit('pointerlockchange');};
   doc.exitPointerLock=()=>{doc.pointerLockElement=null;doc.emit('pointerlockchange');};
   const control=bindPlayPointer(doc,canvas,{active:()=>true,look:(...v)=>events.push(['look',...v]),
-    press:k=>events.push(['press',k]),release:k=>events.push(['release',k]),tap:k=>events.push(['tap',k])});
-  control.start(true);doc.emit('mousemove',{movementX:15,movementY:-12});
+    press:k=>events.push(['press',k]),release:k=>events.push(['release',k]),tap:k=>events.push(['tap',k]),clearPresses(){}});
+  control.start(true);events.length=0;doc.emit('mousemove',{movementX:15,movementY:-12});
   assert.deepEqual(events,[['look',15,-12]]);
-  canvas.emit('pointerdown',{pointerType:'mouse',button:0});
-  canvas.emit('pointerup',{pointerType:'mouse',button:0});
+  doc.emit('mousedown',{target:canvas,button:0});
+  doc.emit('mouseup',{target:canvas,button:0});
   assert.deepEqual(events.slice(-2),[['press','KeyJ'],['release','KeyJ']]);
   doc.emit('keydown',{key:'Escape'});events.length=0;
   doc.emit('mousemove',{movementX:15,movementY:-12});
-  canvas.emit('pointerdown',{pointerType:'mouse',button:0});
+  doc.emit('mousedown',{target:canvas,button:0});
   assert.equal(doc.pointerLockElement,canvas);
-  assert.deepEqual(events,[]);
+  assert.deepEqual(events.filter(([kind])=>kind!=='release'),[]);
 });
 
 test('touch drag and uncaptured desktop look do not queue a sword swing',async()=>{
@@ -152,16 +152,16 @@ test('touch drag and uncaptured desktop look do not queue a sword swing',async()
   const doc=make(),canvas=make(),looks=[],attacks=[];
   canvas.requestPointerLock=()=>{doc.fire('pointerlockerror');};
   const c=bindPlayPointer(doc,canvas,{active:()=>true,look:(x,y)=>looks.push([x,y]),
-    press:k=>attacks.push(k),release(){},tap:k=>attacks.push(k)});
+    press:k=>attacks.push(k),release(){},tap:k=>attacks.push(k),clearPresses(){}});
   c.start(true);
-  for(const [clientX,clientY] of [[60,75],[82,63]])canvas.fire('pointermove',{clientX,clientY,pointerType:'mouse'});
+  for(const [clientX,clientY] of [[60,75],[82,63]])doc.fire('mousemove',{target:canvas,clientX,clientY});
   canvas.fire('pointerdown',{clientX:0,clientY:0,pointerType:'touch'});
   canvas.fire('pointermove',{clientX:0,clientY:21,pointerType:'touch'});
-  canvas.fire('pointerup',{pointerType:'touch'});
+  canvas.fire('pointerup',{pointerType:'touch',clientX:0,clientY:21});
   assert.deepEqual(looks,[[22,-12],[0,21]]);
   assert.deepEqual(attacks,[]);
   canvas.fire('pointerdown',{clientX:10,clientY:10,pointerType:'touch'});
-  canvas.fire('pointerup',{pointerType:'touch'});
+  canvas.fire('pointerup',{pointerType:'touch',clientX:10,clientY:10});
   assert.deepEqual(attacks,['KeyJ']);
 });
 

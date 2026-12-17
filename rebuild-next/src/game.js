@@ -167,8 +167,11 @@ let state=createGame(),frame=0,held=new Set(),pressed=new Set(),cameraYaw=0,camI
 const dodgeKey=createDodgeKey();
 function clearDodgeInput(){dodgeKey.clear();state.player.rollBuffer=null;}
 let targetLock=false;
+const pointerHeld=new Set(),pointerPressed=new Set();
+const down=code=>held.has(code)||pointerHeld.has(code);
+const edge=code=>pressed.has(code)||pointerPressed.has(code);
 const commands=['Space','KeyF','KeyQ','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','KeyJ','KeyK','KeyR'];
-function press(code){if(!held.has(code))pressed.add(code);held.add(code);}
+function press(code){if(!down(code))pressed.add(code);held.add(code);}
 function release(code){held.delete(code);}
 addEventListener('keydown',e=>{
   if(e.key==='Escape')clearDodgeInput();
@@ -182,7 +185,9 @@ addEventListener('keyup',e=>{if(e.code==='Space')dodgeKey.up(performance.now());
 const pointer=bindPlayPointer(document,renderer.domElement,{
   active:()=>!['title','death','ending'].includes(state.mode),
   look(dx,dy){if(targetLock)return;camInputYaw-=dx*.006;camInputPitch=clamp(camInputPitch-dy*.005,-.90,.57);},
-  press,release,tap:code=>pressed.add(code)
+  press(code){if(!down(code))pointerPressed.add(code);pointerHeld.add(code);},
+  release:code=>pointerHeld.delete(code),tap:code=>pointerPressed.add(code),
+  clearPresses:()=>pointerPressed.clear()
 });
 addEventListener('blur',()=>{held.clear();pressed.clear();clearDodgeInput();pointer.clear();});
 for(const el of document.querySelectorAll('[data-key]')){
@@ -206,7 +211,7 @@ function lockable(){
 }
 function gameInput(){
   if(targetLock&&!lockable())targetLock=false;
-  if(pressed.has('KeyQ')){
+  if(edge('KeyQ')){
     if(lockable()){
       targetLock=!targetLock;
       if(targetLock)camInputPitch=0;
@@ -216,8 +221,8 @@ function gameInput(){
   const w=+(held.has('KeyW')||held.has('ArrowUp'))-+(held.has('KeyS')||held.has('ArrowDown'));
   const a=+(held.has('KeyD')||held.has('ArrowRight'))-+(held.has('KeyA')||held.has('ArrowLeft'));
   const c=Math.cos(camInputYaw),s=Math.sin(camInputYaw);
-  const i={dx:w*s-a*c,dz:w*c+a*s,attack:pressed.has('KeyJ'),attackHeld:held.has('KeyJ'),roll:dodge.tap||pressed.has('ShiftLeft')||pressed.has('ShiftRight'),backstep:dodge.tap,jump:pressed.has('KeyF'),sprint:dodge.dash,lockTarget:targetLock,guard:held.has('KeyK')};
-  pressed.clear();return i;
+  const i={dx:w*s-a*c,dz:w*c+a*s,attack:edge('KeyJ'),attackHeld:down('KeyJ'),roll:dodge.tap||pressed.has('ShiftLeft')||pressed.has('ShiftRight'),backstep:dodge.tap,jump:pressed.has('KeyF'),sprint:dodge.dash,lockTarget:targetLock,guard:down('KeyK')};
+  pressed.clear();pointerPressed.clear();return i;
 }
 function effect(ev){
   const id=ev.id,p=state.player,b=state.boss;
@@ -329,7 +334,7 @@ function loop(now){
       for(const ev of state.events)effect(ev);
       carry-=STEP;
     }
-  } else {carry=0;pressed.clear();}
+  } else {carry=0;pressed.clear();pointerPressed.clear();}
   if(state.player.roll<0&&state.player.airTime<0&&state.player.distance>nextFoot){
     nextFoot=state.player.distance+.66;
     if(Math.hypot(state.player.vx,state.player.vz)>.65)heroAudio.event('step');
