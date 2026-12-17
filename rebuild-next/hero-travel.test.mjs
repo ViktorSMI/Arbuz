@@ -195,3 +195,44 @@ test('hero contact uses both rendered district receivers and fades beyond the or
   assert.deepEqual(state.toArray(),[-18,219,1]);
   assert.equal(contact.place(0,33),0);
 });
+
+test('both soles settle onto a cross-slope when the gait stops mid-swing',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene});
+  const point=new T.Vector3(),down=new T.Vector3(0,-1,0);
+  for(const [x,z,yaw] of [[21.6,91.4,1.57],[-19,277.2,-.78],[25,90,.64],[6,302,-.75]]){
+    const {hero,soles}=fixture(),previous=[NaN,NaN];
+    for(let i=0;i<95;i++){
+      const offset=Math.max(45-i,0)*.028,px=x-offset*Math.sin(yaw),pz=z-offset*Math.cos(yaw);
+      hero.root.position.set(px,terrainHeight(px,pz),pz);hero.root.rotation.y=yaw;
+      hero.update({time:(i+1)/60,dt:1/60,move:i<45?.32:0,ground:terrainHeight,distance:.028*Math.min(i,45)});
+      hero.root.updateMatrixWorld(true);
+      for(let k=0;k<2;k++){
+        const mesh=soles[k],pos=mesh.geometry.attributes.position;
+        // Watch the heel through the stop, not only the eventual static pose.
+        point.fromBufferAttribute(pos,0).applyMatrix4(mesh.matrixWorld);
+        // The stock gait already shifts the support heel by 36.7 mm as
+        // it releases the old anchor. The new swing-to-rest phase is gentler.
+        if(i>46){
+          const delta=Math.abs(point.y-previous[k]);
+          assert.ok(delta<(i<=48?.039:.032),JSON.stringify({x,z,i,k,delta}));
+        }
+        previous[k]=point.y;
+      }
+    }
+    world.update(1/60,1,{x,z});scene.updateMatrixWorld(true);
+    const road=world.district.group.getObjectByName('District: road ribbons');
+    const physical=[...world.district.terrain.detailMeshes.filter(o=>o.visible),road];
+    for(const mesh of soles){
+      const pos=mesh.geometry.attributes.position;
+      let clearance=Infinity;
+      for(let i=0;i<pos.count;i++){
+        if(pos.getY(i)>-.346)continue;
+        point.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
+        const ray=new T.Raycaster(new T.Vector3(point.x,point.y+2,point.z),down,0,4);
+        const hit=ray.intersectObjects(physical,false)[0];
+        if(hit)clearance=Math.min(clearance,point.y-hit.point.y);
+      }
+      assert.ok(clearance>-.006&&clearance<.035,JSON.stringify({x,z,clearance}));
+    }
+  }
+});

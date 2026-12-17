@@ -389,7 +389,7 @@ export function createHero(T) {
     shins[i].rotation.x=knee;
     boots[i].rotation.set(-(thigh+knee)+pitch-body.rotation.x,0,bank-body.rotation.z-sign*.025-rollFix);
   }
-  function groundPose(ground,weight){
+  function groundPose(ground,weight,rest){
     const yaw=root.rotation.y, sx=Math.sin(yaw),cx=Math.cos(yaw),x=root.position.x,z=root.position.z;
     const df=(ground(x+.32*sx,z+.32*cx)-ground(x-.32*sx,z-.32*cx))/.64;
     const dc=(ground(x+.26*cx,z-.26*sx)-ground(x-.26*cx,z+.26*sx))/.52;
@@ -409,14 +409,15 @@ export function createHero(T) {
       const X=ankleWorld.x,Z=ankleWorld.z;
       const toe=ground(X+sx*.145,Z+cx*.145),heel=ground(X-sx*.115,Z-cx*.115);
       const outer=ground(X+cx*.073,Z-sx*.073),inner=ground(X-cx*.073,Z+sx*.073);
-      const polish=intent.planted?1:.46;
+      const polish=intent.planted?1:lerp(.46,1,rest);
       intent.pitch=-Math.atan(bound((toe-heel)/.26,.60))*polish*strength+intent.swingPitch*(1-strength);
       intent.bank=Math.atan(bound((outer-inner)/.146,.52))*polish*strength;
       intent.y+=initialDrop;
     }
-    for(let pass=0;pass<(travel.blend>.001?5:3);pass++){
+    const passes=travel.blend>.001||rest>0?5:3;
+    for(let pass=0;pass<passes;pass++){
       for(let i=0;i<2;i++)solveTerrainLeg(i,legIntent[i]);
-      if(pass===(travel.blend>.001?4:2))break;
+      if(pass===passes-1)break;
       body.updateWorldMatrix(true,true);
       let extraDrop=0;
       for(let i=0;i<2;i++){
@@ -434,14 +435,15 @@ export function createHero(T) {
           intent.lateral=bound(intent.lateral+bound((cx*dx-sx*dz)*.70,.075),.285);
           intent.z=bound(intent.z+bound((sx*dx+cx*dz)*.70,.075),.425);
         }
-        const clearance=.012+(intent.planted?0:intent.lift*.74);
+        const clearance=.012+(intent.planted?0:intent.lift*.74*(1-rest));
         const delta=bound((clearance-gap)*support,.16);
-        // Swing only corrects impending clipping. Keep the original lift
-        // when it's already safely above the slope.
-        if(intent.planted||delta>0)intent.y+=delta;
-        if(intent.planted && pass===0 && delta<0){
+        // While moving, a swing foot only corrects impending clipping.
+        // As travel settles, lower it even if the gait stopped mid-swing.
+        const plantedWeight=intent.planted?1:rest;
+        intent.y+=delta>0?delta:delta*plantedWeight;
+        if(plantedWeight>0&&pass===0&&delta<0){
           const maxReach=Math.sqrt(Math.max(.01,.734**2-intent.z**2-(intent.lateral??0)**2));
-          extraDrop=Math.max(extraDrop,-intent.y-maxReach);
+          extraDrop=Math.max(extraDrop,(-intent.y-maxReach)*plantedWeight);
         }
       }
       extraDrop=Math.min(.12,extraDrop);
@@ -552,7 +554,10 @@ export function createHero(T) {
       }
       body.position.y+=(1-blend)*Math.max(-.026,Math.min(.045,.004-(bottom-root.matrixWorld.elements[13])));
     }
-    if(walkingDistrict)groundPose(ground,weight);
+    if(walkingDistrict){
+      const rest=(1-rise((travel.speed-.025)/.55))*rise(rollTravelFade);
+      groundPose(ground,weight,rest);
+    }
     arms[1].rotation.x+=upperX;
     arms[1].rotation.y+=upperY;
     arms[1].rotation.z+=upperZ;
