@@ -71,6 +71,24 @@ export function stepRidgeSentinel(s,h,dt){
     change(e,next);
   }
 }
+// Gameplay resolves the hit at strike entry. The last part of the windup
+// covers the downswing, so the club is already in front of the body then.
+const CONTACT_SWING=.245, DOWNSWING_START=.80;
+export function ridgeSentinelSwing(e){
+  const t=sentinelProgress(e);
+  if(e.phase==='windup'&&t<DOWNSWING_START){
+    const raise=t/DOWNSWING_START;
+    return {pitch:-.16*raise,armPitch:-1.48*raise,armYaw:.53*raise};
+  }
+  if(e.phase==='windup'||e.phase==='strike'){
+    const f=e.phase==='windup'?(t-DOWNSWING_START)/(1-DOWNSWING_START):t;
+    const u=e.phase==='windup'?CONTACT_SWING*f:CONTACT_SWING+(1-CONTACT_SWING)*f;
+    const raise=1-Math.min(1,u*3),arc=Math.sin(Math.PI*u);
+    return {pitch:.18*arc-.16*Math.max(0,1-u/CONTACT_SWING),
+      armPitch:-1.48*raise+.65*arc,armYaw:.53*raise};
+  }
+  return {pitch:0,armPitch:0,armYaw:0};
+}
 export function createRidgeSentinelMesh(T){
   const root=new T.Group(),body=new T.Group(),arm=new T.Group();
   root.add(body);body.add(arm);arm.position.set(.46,.61,.02);
@@ -98,12 +116,12 @@ export function createRidgeSentinelMesh(T){
   return {root,update(e,y){
     root.position.set(e.x,y,e.z);root.rotation.y=e.face;
     const t=sentinelProgress(e),down=e.phase==='dead'?t:0;
-    const raise=e.phase==='windup'?t:e.phase==='strike'?1-Math.min(1,t*3):0;
+    const swing=ridgeSentinelSwing(e);
     body.position.y=-.32*down;
     body.rotation.z=e.hit/.16*.075-down*1.28;
-    body.rotation.x=(e.phase==='strike'?.18*Math.sin(t*Math.PI):-.16*raise);
-    arm.rotation.x=-1.48*raise+(e.phase==='strike'?.65*Math.sin(t*Math.PI):0);
-    arm.rotation.y=raise*.53;
+    body.rotation.x=swing.pitch;
+    arm.rotation.x=swing.armPitch;
+    arm.rotation.y=swing.armYaw;
     relic.visible=e.phase==='dead'&&t===1&&!e.claimed;
     relic.position.y=.57+.041*Math.sin(e.age*3.2);
     relic.rotation.y=e.age*.75;

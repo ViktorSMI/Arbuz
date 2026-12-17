@@ -1164,3 +1164,17 @@ test('the roofless watch post has two clear approaches and solid pier walls',asy
   const gap=(p.x-west.x)*sin+(p.z-west.z)*cos;
   assert.ok(gap<=-west.depth*.5-.56&&gap>=-west.depth*.5-.566,gap);
 });
+
+test('sentry club descends before damage and flows across the strike boundary',async()=>{
+  const T=await import('three');
+  const {createRidgeSentinel,createRidgeSentinelMesh}=await import('./src/ridge-sentinel.js');
+  const mesh=createRidgeSentinelMesh(T),e=createRidgeSentinel();
+  e.x=0;e.z=0;e.face=0;
+  const club=mesh.root.children[0].children[0].children[2];
+  function point(phase,age){e.phase=phase;e.age=age;mesh.update(e,0);return club.getWorldPosition(new T.Vector3());}
+  const crest=point('windup',.82*.8),windEnd=point('windup',.82-.001),strike=point('strike',0);
+  assert.ok(crest.y-strike.y>.21);
+  assert.ok(strike.z>.85);
+  assert.ok(windEnd.distanceTo(strike)<.02);
+  assert.ok(point('strike',.23).distanceTo(point('recover',0))<1e-8);
+});
