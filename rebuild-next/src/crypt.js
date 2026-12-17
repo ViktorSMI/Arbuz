@@ -20,6 +20,35 @@ export const cryptHeight=(x,z)=>{
   return .68-1.68*u*u*(3-2*u)+.043*Math.sin((x-121)*1.04)*Math.sin(z*.67);
 };
 export const cryptInterior=(x,z)=>CRYPT_ROOMS.some(([a,b,c,d])=>x>=a&&x<=b&&z>=c&&z<=d);
+// Combat travels through the union of the walkable chambers, not the
+// bounding box of the crypt. Join the exact in-room segments so even a
+// thin seam of solid masonry breaks contact, in either direction.
+export function cryptMeleeOpen(x0,z0,x1,z1,gateOpen){
+  if(!gateOpen&&Math.max(x0,x1)>CRYPT_GATE.x)return false;
+  const dx=x1-x0,dz=z1-z0,intervals=[];
+  for(const [left,right,entry,end] of CRYPT_ROOMS){
+    let lo=0,hi=1;
+    if(dx===0){if(x0<left||x0>right)continue;}
+    else{
+      const a=(left-x0)/dx,b=(right-x0)/dx;
+      lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));
+    }
+    if(dz===0){if(z0<entry||z0>end)continue;}
+    else{
+      const a=(entry-z0)/dz,b=(end-z0)/dz;
+      lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));
+    }
+    if(lo<=hi)intervals.push([lo,hi]);
+  }
+  intervals.sort((a,b)=>a[0]-b[0]);
+  let reached=0;
+  for(const [lo,hi] of intervals){
+    if(lo>reached+1e-10)return false;
+    if(hi>=1)return true;
+    reached=Math.max(reached,hi);
+  }
+  return false;
+}
 const disc=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[.707,-.707],[-.707,.707],[-.707,-.707]];
 function passable(x,z,radius,gateOpen){
   if(!gateOpen&&x>CRYPT_GATE.x-radius)return false;
@@ -86,6 +115,7 @@ export function hitCrypt(s,air){
   const dx=b.x-p.x,dz=b.z-p.z;
   if(Math.hypot(dx,dz)>(air?2.27:2.66)||Math.abs(turn(angle(dx,dz),p.face))>1.13)return;
   if(air&&(p.airTime<0||p.airY+.48>cryptHeight(b.x,b.z)+1.94))return;
+  if(!cryptMeleeOpen(p.x,p.z,b.x,b.z,cryptGateOpen(s)))return;
   if(b.phase==='waiting')phase(b,'pursue');
   const damage=(air?29:20)+(p.combo===2?(s.crypt.claimed?15:7):0)+(b.phase==='stagger'?10:0);
   b.hp=Math.max(0,b.hp-damage);b.hit=.21;s.attackLanded=true;
@@ -113,7 +143,7 @@ export function stepCrypt(s,dt){
     if(b.age<k.wind*.47){b.aim+=turn(aim,b.aim)*Math.min(1,dt*10);b.face=b.aim;}
     if(b.age>=k.wind){
       phase(b,'strike');s.events.push({id:'boss-swing'});
-      if(distance>k.reach||Math.abs(turn(aim,b.aim))>k.arc)return;
+      if(distance>k.reach||Math.abs(turn(aim,b.aim))>k.arc||!cryptMeleeOpen(b.x,b.z,p.x,p.z,cryptGateOpen(s)))return;
       if(p.rollKind!=='backstep'&&p.roll>=.055&&p.roll<.73){s.events.push({id:'evade'});return;}
       if(p.block&&Math.abs(turn(aim+Math.PI,p.face))<1.38){
         if(p.guardAge<=.19&&p.stamina>=12){p.stamina-=12;s.parries++;phase(b,'stagger');s.events.push({id:'parry'});return;}

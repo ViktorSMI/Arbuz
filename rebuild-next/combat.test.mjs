@@ -915,3 +915,55 @@ test('the west drying terrace passes both ways and its stone spine stops walking
     if(roll)assert.equal(g.rolls,1);
   }
 });
+
+test('crypt melee checks the exact connected opening and the closed vault gate',async()=>{
+  const {cryptMeleeOpen:open}=await import('./src/crypt.js');
+  const cases=[
+    [[124.08,75.25,125.24,76.75],false,false],
+    [[124.08,75.25,123.50,77.00],false,true],
+    [[125.10,84.9,126.8,84.9],false,false],
+    [[125.10,84.9,126.8,84.9],true,true],
+    [[121,61,121,82],false,true],
+    [[116.0,79,125.5,79],false,true],
+    [[123.90,76.20,124.63,76.22],false,true],
+    [[124.60,76.20,125.65,76.219],false,false]
+  ];
+  for(const [[x,z,xx,zz],gate,ok] of cases){
+    assert.equal(open(x,z,xx,zz,gate),ok,[x,z,xx,zz]);
+    assert.equal(open(xx,zz,x,z,gate),ok,[xx,zz,x,z]);
+  }
+});
+
+test('crypt stone stops reciprocal ground and aerial cuts, without changing open hits or recovery',async()=>{
+  const {hitCrypt,stepCrypt,cryptHeight,cryptSlide,CRYPT_PATTERNS}=await import('./src/crypt.js');
+  const aim=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
+  function setup(blocked,pattern,air){
+    const s=createGame('dungeon');s.crypt.inside=true;s.gateOpen=true;
+    const p=s.player,b=s.crypt.foe;
+    Object.assign(p,blocked?{x:125.20,z:76.77}:{x:123.50,z:77.00});
+    if(air)Object.assign(p,{airTime:.11,airY:cryptHeight(p.x,p.z)+.32});
+    Object.assign(b,{x:124.08,z:75.25,phase:'windup',age:CRYPT_PATTERNS[pattern].wind-STEP/2,pattern});
+    // Check legal collision centers by taking a tiny outward step and returning.
+    for(const [q,r] of [[p,.53],[b,.51]])assert.deepEqual(cryptSlide(q.x+.001,q.z,q.x,q.z,r,false),[q.x,q.z]);
+    p.face=aim(p,b);b.face=b.aim=aim(b,p);return s;
+  }
+  for(const blocked of [true,false]){
+    for(const air of [false,true]){
+      const h=setup(blocked,0,air);hitCrypt(h,air);
+      assert.equal(h.crypt.foe.hp,blocked?78:air?49:58);
+      assert.equal(h.attackLanded,!blocked);
+      assert.equal(h.airHits,air&&!blocked?1:0);
+    }
+    for(const pattern of [0,1]){
+      const h=setup(blocked,pattern,false),k=CRYPT_PATTERNS[pattern];stepCrypt(h,STEP);
+      assert.equal(h.player.hp,blocked?100:100-k.damage);
+      assert.equal(h.crypt.foe.phase,'strike');
+      assert.deepEqual(h.events.map(e=>e.id),blocked?['boss-swing']:['boss-swing','hurt']);
+      h.crypt.foe.age=k.active;stepCrypt(h,STEP);assert.equal(h.crypt.foe.phase,'recover');
+    }
+  }
+  const guarded=setup(true,1,false);guarded.player.block=true;guarded.player.guardAge=.13;
+  stepCrypt(guarded,STEP);
+  assert.equal(guarded.player.stamina,100);assert.equal(guarded.parries,0);
+  assert.deepEqual(guarded.events.map(e=>e.id),['boss-swing']);
+});
