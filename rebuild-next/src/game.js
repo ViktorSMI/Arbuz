@@ -5,6 +5,7 @@ import { createHero } from './hero.js';
 import { createTerrainContactShadow } from './terrain-contact-shadow.js';
 import { createExploreCamera } from './explore-camera.js';
 import {createLodgeCameraGuard} from './lodge-camera.js';
+import {bindPlayPointer} from './play-pointer.js';
 import {DISTRICT_HOUSES} from './environment/north-district.js';
 import { createTarnContacts } from './tarn-contact.js';
 import { createGuardian } from './guardian.js';
@@ -161,38 +162,31 @@ function setTelegraph(pattern){
   dangerMesh.geometry=new T.RingGeometry(pattern.reach-.14,pattern.reach,48,1,Math.PI*.5-pattern.arc,2*pattern.arc);
 }
 
-let state=createGame(),frame=0,held=new Set(),pressed=new Set(),drag=null,cameraYaw=0,camInputYaw=0,last=performance.now(),carry=0,time=0,ratio=1,flash=0,gateAnim=0,bump=0,nextFoot=0,evades=0;
+let state=createGame(),frame=0,held=new Set(),pressed=new Set(),cameraYaw=0,camInputYaw=0,camInputPitch=0,last=performance.now(),carry=0,time=0,ratio=1,flash=0,gateAnim=0,bump=0,nextFoot=0,evades=0;
 const commands=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','KeyJ','KeyK','KeyR'];
 function press(code){if(!held.has(code))pressed.add(code);held.add(code);}
 function release(code){held.delete(code);}
 addEventListener('keydown',e=>{if(!commands.includes(e.code))return;e.preventDefault();press(e.code);if(e.code==='KeyR'&&state.mode==='death')start();});
-addEventListener('keyup',e=>release(e.code));addEventListener('blur',()=>{held.clear();pressed.clear();drag=null;});
-renderer.domElement.addEventListener('pointerdown',e=>{
-  if(state.mode==='title')return;
-  try{renderer.domElement.setPointerCapture(e.pointerId);}catch{}
-  if(e.button===0||e.pointerType==='touch'){press('KeyJ');drag={id:e.pointerId,x:e.clientX,y:e.clientY,total:0};}
-  if(e.button===2){e.preventDefault();press('KeyK');}
+addEventListener('keyup',e=>release(e.code));
+const pointer=bindPlayPointer(document,renderer.domElement,{
+  active:()=>!['title','death','ending'].includes(state.mode),
+  look(dx,dy){camInputYaw-=dx*.006;camInputPitch=clamp(camInputPitch-dy*.005,-.90,.57);},
+  press,release,tap:code=>pressed.add(code)
 });
-renderer.domElement.addEventListener('pointermove',e=>{
-  if(!drag||e.pointerId!==drag.id)return;
-  const diff=e.clientX-drag.x;drag.total+=Math.hypot(diff,e.clientY-drag.y);
-  if(drag.total>10){release('KeyJ');camInputYaw-=diff*.006;}
-  drag.x=e.clientX;drag.y=e.clientY;
-});
-function stopPointer(e){if(e.button===2||e.type==='pointercancel')release('KeyK');if(e.button!==2||e.type==='pointercancel'){drag=null;release('KeyJ');}}
-renderer.domElement.addEventListener('pointerup',stopPointer);renderer.domElement.addEventListener('pointercancel',stopPointer);
-renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('blur',()=>{held.clear();pressed.clear();pointer.clear();});
 for(const el of document.querySelectorAll('[data-key]')){
   const code=el.dataset.key;
   el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);press(code);});
   for(const t of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(t,()=>release(code));
 }
-function start(){
-  heroAudio.ready();tarnContacts.reset();state=createGame('approach');held.clear();pressed.clear();cameraYaw=camInputYaw=0;gateAnim=0;flash=0;bump=0;nextFoot=0;evades=0;
+function start(event){
+  heroAudio.ready();tarnContacts.reset();state=createGame('approach');held.clear();pressed.clear();cameraYaw=camInputYaw=camInputPitch=0;gateAnim=0;flash=0;bump=0;nextFoot=0;evades=0;
   $('veil').hidden=true;$('veil').classList.remove('center');$('hud').hidden=false;document.body.classList.add('play');
+  pointer.start(Boolean(event)&&matchMedia('(pointer:fine)').matches);
 }
 $('play').addEventListener('click',start);
 function outcome(title,label){
+  pointer.leave();
   $('veil').hidden=false;$('veil').classList.add('center');$('title').classList.add('small');$('title').textContent=title;$('play').textContent=label;document.body.classList.remove('play');
 }
 function gameInput(){
@@ -227,10 +221,15 @@ function updateView(dt){
     hero.root.rotation.y=-3.00+Math.sin(time*.31)*.075;
   }else{
     const fighting=mode==='fight',a=camInputYaw;
-    const side=fighting?.93:.69,zBack=fighting?6.10:5.75;
-    want.set(p.x-Math.sin(a)*zBack-Math.cos(a)*side,y+(fighting?3.40:3.04),p.z-Math.cos(a)*zBack+Math.sin(a)*side);
+    const side=fighting?.93:.69,zBack=fighting?6.10:5.75,eyeHeight=fighting?3.40:3.04;
+    const pitch=camInputPitch,pc=Math.cos(pitch),ps=Math.sin(pitch),pivot=1.18,eyeUp=eyeHeight-pivot;
+    const back=pitch===0?zBack:zBack*pc+eyeUp*ps;
+    const up=pitch===0?eyeHeight:pivot+eyeUp*pc-zBack*ps;
+    want.set(p.x-Math.sin(a)*back-Math.cos(a)*side,y+up,p.z-Math.cos(a)*back+Math.sin(a)*side);
     const floor=terrainHeight(want.x,want.z)+1.3;want.y=Math.max(want.y,floor);
-    look.set(p.x+Math.sin(a)*2.2,y+1.03,p.z+Math.cos(a)*2.2);
+    const ahead=pitch===0?2.2:2.2*pc-(1.03-pivot)*ps;
+    const gaze=pitch===0?1.03:pivot+(1.03-pivot)*pc+2.2*ps;
+    look.set(p.x+Math.sin(a)*ahead,y+gaze,p.z+Math.cos(a)*ahead);
     if(fighting&&Math.abs(a)<.75){
       const d=Math.hypot(b.x-p.x,b.z-p.z);
       if(d<6){const bias=.34*(1-clamp((d-2)*.14,0,1));look.x+=(b.x-look.x)*bias;look.y+=(by+1.01-look.y)*bias;look.z+=(b.z-look.z)*bias;}
@@ -314,6 +313,6 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},attacks:state.attacks,rolls:state.rolls,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},attacks:state.attacks,rolls:state.rolls,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
 }});
 requestAnimationFrame(loop);
