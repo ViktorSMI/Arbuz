@@ -52,3 +52,29 @@ test('well canopy uses its own near-eye fade and leaves ring, stalls and waylamp
   cam.place('fight',focus,eye,1/60,out);
   assert.equal(shader.uniforms.arbuzPineClear.value,0);
 });
+
+test('only the rear arena seal opens a fight-only sight tube between camera and knight',()=>{
+  const root=new T.Group(),seal=new T.Group(),stock=new T.MeshStandardMaterial(),g=new T.BoxGeometry();
+  seal.position.z=17.80;
+  const rail=new T.Mesh(g,stock),neighbor=new T.Mesh(g,stock);seal.add(rail);root.add(neighbor);
+  const eye=new T.Vector3(-.93,3.4,12.2),focus=new T.Vector3(0,1.35,18.4),out=new T.Vector3();
+  const placement=createExploreCamera(T,[root],seal);
+  assert.equal(neighbor.material,stock);
+  assert.notEqual(rail.material,stock);
+  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <alphatest_fragment>'};
+  rail.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/float coverage = 1\.0;/);
+  assert.match(shader.fragmentShader,/depth > 0\.02 && depth < 1\.00/);
+  assert.match(shader.fragmentShader,/discard/);
+  for(const mode of ['approach','fight','won','explore','death']){
+    assert.deepEqual(placement.place(mode,focus,eye,1/60,out),eye);
+    assert.equal(shader.uniforms.arbuzPineClear.value,+(mode==='fight'));
+  }
+  assert.deepEqual(shader.uniforms.arbuzPineEye.value,eye);
+  assert.deepEqual(shader.uniforms.arbuzPineSubject.value,focus);
+  assert.match(shader.fragmentShader,/dot\(eyeToFragment\.xz, axis\.xz\)/);
+  placement.place('fight',focus,new T.Vector3(0,3.4,20),1/60,out);
+  assert.equal(shader.uniforms.arbuzPineClear.value,0);
+  assert.equal(rail.material.transparent,false);
+  assert.equal(rail.material.depthWrite,true);
+});

@@ -4,18 +4,20 @@
 const PINES=new Set(['Pine branches','Pine trunks']);
 const CANOPY=new Set(['Market: roof','Market: well timber']);
 const PROFILES={pine:{start:2.62,end:3.48},well:{start:1.80,end:2.90}};
-export function createExploreCamera(T,roots){
-  const enabled={value:0}, eye={value:new T.Vector3()}, subject={value:new T.Vector3()};
-  const materials={pine:new Map(),well:new Map()};
+export function createExploreCamera(T,roots,fightSeal){
+  const enabled={value:0}, fight={value:0}, eye={value:new T.Vector3()}, subject={value:new T.Vector3()};
+  const materials={pine:new Map(),well:new Map(),seal:new Map()};
   function cover(material,kind){
-    const profile=PROFILES[kind],cache=materials[kind];
+    const profile=PROFILES[kind],cache=materials[kind],seal=kind==='seal';
+    const plane=seal?'.xz':'';
+    const initial=seal?'1.0':`smoothstep(${profile.start.toFixed(2)}, ${profile.end.toFixed(2)}, length(eyeToFragment))`;
     let clone=cache.get(material);
     if(clone)return clone;
     clone=material.clone();
     const compile=material.onBeforeCompile;
     clone.onBeforeCompile=function(shader,renderer){
       compile.call(this,shader,renderer);
-      shader.uniforms.arbuzPineClear=enabled;
+      shader.uniforms.arbuzPineClear=seal?fight:enabled;
       shader.uniforms.arbuzPineEye=eye;
       shader.uniforms.arbuzPineSubject=subject;
       shader.vertexShader='varying vec3 vArbuzPineWorld;\n'+shader.vertexShader.replace(
@@ -34,19 +36,18 @@ export function createExploreCamera(T,roots){
         #include <alphatest_fragment>
         if (arbuzPineClear > 0.5) {
           vec3 eyeToFragment = vArbuzPineWorld - arbuzPineEye;
-          float distanceToChaseEye = length(eyeToFragment);
-          float coverage = smoothstep(${profile.start.toFixed(2)}, ${profile.end.toFixed(2)}, distanceToChaseEye);
+          float coverage = ${initial};
           // Open a narrow sight tube between the eye and the knight.
           // Outside the near-eye fade, geometry remains opaque off axis.
           vec3 axis = arbuzPineSubject - arbuzPineEye;
-          float depth = dot(eyeToFragment, axis) / max(dot(axis, axis), 0.01);
-          if (depth > 0.02 && depth < 1.04) {
+          float depth = dot(eyeToFragment${plane}, axis${plane}) / max(dot(axis${plane}, axis${plane}), 0.01);
+          if (depth > 0.02 && depth < ${seal?"1.00":"1.04"}) {
             vec3 deviation = eyeToFragment - depth * axis;
-            float sideRadius = mix(0.24, 0.58, depth);
-            float endRadius = deviation.y < 0.0 ? mix(0.39, 1.11, depth) : mix(0.29, 0.61, depth);
+            float sideRadius = mix(0.24, ${seal?"0.77":"0.58"}, depth);
+            float endRadius = deviation.y < 0.0 ? mix(0.39, ${seal?"1.72":"1.11"}, depth) : mix(0.29, 0.61, depth);
             vec2 keyhole = vec2(length(deviation.xz) / sideRadius, deviation.y / endRadius);
             float outline = smoothstep(0.87, 1.25, length(keyhole));
-            float throughKnight = smoothstep(0.95, 1.04, depth);
+            float throughKnight = ${seal?"smoothstep(0.97, 1.00, depth)":"smoothstep(0.95, 1.04, depth)"};
             coverage = min(coverage, mix(outline, 1.0, throughKnight));
           }
           // Screen-stable stipple avoids alpha sorting and is clipped out of
@@ -64,9 +65,15 @@ export function createExploreCamera(T,roots){
     const kind=PINES.has(mesh.name)?'pine':CANOPY.has(mesh.name)?'well':null;
     if(kind)mesh.material=Array.isArray(mesh.material)?mesh.material.map(m=>cover(m,kind)):cover(mesh.material,kind);
   });
+  // The rear battle barrier shares standard materials with the exit. Clone
+  // just this group's surfaces; leave its mesh transforms and shadow pass.
+  fightSeal?.traverse(mesh=>{
+    if(mesh.isMesh)mesh.material=Array.isArray(mesh.material)?mesh.material.map(m=>cover(m,'seal')):cover(mesh.material,'seal');
+  });
   return {place(mode,focus,base,_dt,out){
     enabled.value=mode==='explore'?1:0;
-    if(enabled.value){eye.value.copy(base);subject.value.copy(focus);}
+    fight.value=mode==='fight'&&fightSeal&&base.z<fightSeal.position.z&&focus.z>fightSeal.position.z?1:0;
+    if(enabled.value||fight.value){eye.value.copy(base);subject.value.copy(focus);}
     return out.copy(base);
   }};
 }

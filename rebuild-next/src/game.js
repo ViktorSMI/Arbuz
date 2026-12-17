@@ -212,7 +212,7 @@ function effect(ev){
 }
 let camAt=new T.Vector3(-2.5,1.76,-2.9),camAim=new T.Vector3(.12,1.28,3.20);
 const want=new T.Vector3(),look=new T.Vector3(),camFocus=new T.Vector3(),displayCam=new T.Vector3();
-const exploreCamera=createExploreCamera(T,[world.group,world.district.group]);
+const exploreCamera=createExploreCamera(T,[world.group,world.district.group],southSeal);
 function updateView(dt){
   const p=state.player,b=state.boss, y=terrainHeight(p.x,p.z),by=terrainHeight(b.x,b.z);
   const mode=state.mode;
