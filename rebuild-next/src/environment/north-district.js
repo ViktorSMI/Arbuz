@@ -38,6 +38,7 @@ import {createFordPines,fitsFordPines} from './ford-pines.js';
 import {createFordGauge,fordGaugeCover} from './ford-gauge.js';
 import {createVillageMarket,MARKET_WELL} from './village-market.js';
 import {createSlateTarn,tarnGround,SLATE_TARN} from './slate-tarn.js';
+import {createTarnSlateShoulder,tarnSlateShoulderCover} from './tarn-slate-shoulder.js';
 /* North district: the first bounded stretch, not the eventual 50-km map.
    One deterministic height field supplies the rendered ground, road strips,
    prop bases and player/camera height via the exported world terrainHeight. */
@@ -184,6 +185,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   createCharcoalKiln(T,kiln,{height,grain,roadDistance});
   const tarn=new T.Group();tarn.name='Third sector: slate tarn and aqueduct';root.add(tarn);
   createSlateTarn(T,tarn,{height,grain});
+  createTarnSlateShoulder(T,tarn,{height,grain,distance:roadDistance});
   const landing=new T.Group();landing.name='Slate tarn: north-bank landing';tarn.add(landing);
   const landingSurface=createTarnLanding(T,landing,{height,grain});
   if(groundSurface)installGroundSurface(landingSurface,groundSurface,'setts');
@@ -217,6 +219,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const stationSilt=new T.Color(0x93836f),saddleDust=new T.Color(0xa19580);
   const meridianGravel=new T.Color(0x9b917a),basinGrass=new T.Color(0x777b65),basinStone=new T.Color(0x8b948c);
   const valleyRoad=new T.Color(0x967f66),valleyFlint=new T.Color(0x79786a);
+  const scrapeFlint=new T.Color(0x737e75),scrapeLoam=new T.Color(0x746e57);
   const bankGravel=new T.Color(0x8c816d), bankDamp=new T.Color(0x676d60);
   const kilnEarth=new T.Color(0x8b7a63),kilnSilt=new T.Color(0x60574b),kilnReturnTint=new T.Color(0x978973);
   const watchDust=new T.Color(0x959380),watchFlint=new T.Color(0x747a6a);
@@ -250,6 +253,11 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     }
     const returnLane=kilnReturnCover(x,z);
     if(returnLane>0)color.lerp(kilnReturnTint,returnLane*(.68+.18*cut));
+    const scrape=tarnSlateShoulderCover(x,z,d);
+    if(scrape>0){
+      const cleavage=smooth(.28,.84,.51+.26*Math.sin(x*.97-z*.62)+.21*Math.cos(z*.53+x*1.28));
+      color.lerp(scrapeLoam,scrape*(.24-.16*cleavage)).lerp(scrapeFlint,scrape*(.36+.34*cleavage));
+    }
     const hauled=tarnLandingCover(x,z)*smooth(2.18,2.56,y);
     if(hauled>0){
       const density=.56+.23*Math.sin(x*2.17+z*1.3)+.19*Math.cos(z*3.19-x*3.02);
