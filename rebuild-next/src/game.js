@@ -295,6 +295,7 @@ function updateView(dt){
   if(camera.fov!==viewFov){camera.fov=viewFov;camera.updateProjectionMatrix();}
   camera.position.copy(displayCam);camera.lookAt(aim);sky.position.copy(displayCam);
   cameraYaw=camInputYaw;
+  heroAudio.environment(p.x,p.z,cameraYaw,mode==='explore');
   portrait.visible=mode==='title';
   if(mode==='title')hero.root.position.set(-2.06,terrainHeight(-2.06,.24),.24);else hero.root.position.set(p.x,y+rise,p.z);guardian.root.position.set(b.x,by,b.z);guardian.root.rotation.y=b.face;
   hero.root.visible=true;guardian.root.visible=b.phase!=='dead'||b.age<3.8;

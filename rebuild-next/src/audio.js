@@ -1,6 +1,7 @@
+import {creekAcoustics,createCreekSound} from './creek-audio.js';
 const V=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function makeSound(){
-  let ac,bus,noise,air,begun=false;
+  let ac,bus,noise,air,creek,begun=false;
   function ready(){
     if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
       ac=new C();bus=ac.createGain();bus.gain.value=.32;bus.connect(ac.destination);
@@ -39,5 +40,11 @@ export function makeSound(){
     else if(id==='ending'){[196,293.66,392,493.88].forEach((h,i)=>tone(h,h,.17,1.7,'sine',i*.22));}
     else if(id==='step')hiss(390+Math.random()*150,130,.22,.11);
   }
-  return {ready,event};
+  function environment(x,z,yaw,exploring){
+    if(!ac)return;
+    const target=creekAcoustics(x,z,yaw,exploring);
+    if(!creek&&target.level>0)creek=createCreekSound(ac,bus);
+    creek?.update(target,!exploring);
+  }
+  return {ready,event,environment};
 }
