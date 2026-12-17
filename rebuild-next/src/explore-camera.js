@@ -1,13 +1,15 @@
 // Keep the actual chase camera and input intact. Only the portions of the
-// nearest named pine geometry that would engulf it dissolve; distant trees
-// still write depth normally, and no sorting/alpha-blend pass is added.
+// near-eye pine and well-canopy geometry that would engulf it dissolve.
+// Untagged props keep their regular opaque render and depth behavior.
 const PINES=new Set(['Pine branches','Pine trunks']);
-const CLEAR_RADIUS=2.62, FADE_RADIUS=3.48;
+const CANOPY=new Set(['Market: roof','Market: well timber']);
+const PROFILES={pine:{start:2.62,end:3.48},well:{start:1.80,end:2.90}};
 export function createExploreCamera(T,roots){
   const enabled={value:0}, eye={value:new T.Vector3()}, subject={value:new T.Vector3()};
-  const materials=new Map();
-  function cover(material){
-    let clone=materials.get(material);
+  const materials={pine:new Map(),well:new Map()};
+  function cover(material,kind){
+    const profile=PROFILES[kind],cache=materials[kind];
+    let clone=cache.get(material);
     if(clone)return clone;
     clone=material.clone();
     const compile=material.onBeforeCompile;
@@ -33,10 +35,9 @@ export function createExploreCamera(T,roots){
         if (arbuzPineClear > 0.5) {
           vec3 eyeToFragment = vArbuzPineWorld - arbuzPineEye;
           float distanceToChaseEye = length(eyeToFragment);
-          float coverage = smoothstep(${CLEAR_RADIUS.toFixed(2)}, ${FADE_RADIUS.toFixed(2)}, distanceToChaseEye);
-          // A narrow sight tube opens only pine fragments between the eye
-          // and the knight's silhouette. Branches beyond the knight remain
-          // intact, as do branches just off the line of sight.
+          float coverage = smoothstep(${profile.start.toFixed(2)}, ${profile.end.toFixed(2)}, distanceToChaseEye);
+          // Open a narrow sight tube between the eye and the knight.
+          // Outside the near-eye fade, geometry remains opaque off axis.
           vec3 axis = arbuzPineSubject - arbuzPineEye;
           float depth = dot(eyeToFragment, axis) / max(dot(axis, axis), 0.01);
           if (depth > 0.02 && depth < 1.04) {
@@ -54,13 +55,14 @@ export function createExploreCamera(T,roots){
           if (coverage <= stipple) discard;
         }`);
     };
-    clone.customProgramCacheKey=()=>material.customProgramCacheKey()+'|arbuz-near-pine-v2';
-    materials.set(material,clone);
+    clone.customProgramCacheKey=()=>material.customProgramCacheKey()+'|arbuz-occlusion-v3-'+kind;
+    cache.set(material,clone);
     return clone;
   }
   for(const root of roots)root.traverse(mesh=>{
-    if(mesh.isInstancedMesh&&PINES.has(mesh.name))
-      mesh.material=Array.isArray(mesh.material)?mesh.material.map(cover):cover(mesh.material);
+    if(!mesh.isInstancedMesh)return;
+    const kind=PINES.has(mesh.name)?'pine':CANOPY.has(mesh.name)?'well':null;
+    if(kind)mesh.material=Array.isArray(mesh.material)?mesh.material.map(m=>cover(m,kind)):cover(mesh.material,kind);
   });
   return {place(mode,focus,base,_dt,out){
     enabled.value=mode==='explore'?1:0;

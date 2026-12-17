@@ -34,13 +34,13 @@ export function createVillageMarket(T,group,{height,grain}){
   const w=new T.Mesh(new T.CircleGeometry(.99,24),new T.MeshStandardMaterial({color:0x1d3637,roughness:.36,metalness:.15}));
   w.name='Market: still well water';w.rotation.x=-Math.PI/2;w.position.set(x,y+.345,z);group.add(w);
   for(const sign of [-1,1]){
-    add('Market: timber',x+sign*.97,y+1.48,z,.204,2.75,.19,timber,0,sign*.065);
-    add('Market: timber',x+sign*.65,y+2.16,z,.14,1.08,.16,timber,0,sign*.71);
-    add('Market: timber',x+sign*.93,y+2.83,z,.17,.19,2.72,timber);
+    add('Market: well timber',x+sign*.97,y+1.48,z,.204,2.75,.19,timber,0,sign*.065);
+    add('Market: well timber',x+sign*.65,y+2.16,z,.14,1.08,.16,timber,0,sign*.71);
+    add('Market: well timber',x+sign*.93,y+2.83,z,.17,.19,2.72,timber);
   }
   add('Market: roof',x,y+2.72,z,2.37,1.33,2.46,0x546263,0,0,roof);
-  add('Market: timber',x,y+3.26,z,.13,.145,2.68,0x404b4b);
-  add('Market: timber',x+.5,y+1.73,z-.17,.065,.60,.065,0x2d261e);
+  add('Market: well timber',x,y+3.26,z,.13,.145,2.68,0x404b4b);
+  add('Market: well timber',x+.5,y+1.73,z-.17,.065,.60,.065,0x2d261e);
   add('Market: ironwork',x+.50,y+1.44,z-.17,.27,.244,.27,0x384443);
   for(const sign of [-1,1]){
     const px=x+sign*.93,pz=z-.24;
