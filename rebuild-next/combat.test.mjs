@@ -377,3 +377,83 @@ test('the tarn shelter is accessible through the posts but its windbreak stops w
   for(let i=0;i<90;i++)tick(outside,{dz:1},STEP);
   assert.ok(outside.player.z>rear.z+.7);
 });
+
+function dodgeSequence(){
+  const s=createGame('explore');s.gateOpen=true;s.boss.phase='dead';s.boss.hp=0;s.player.z=48;
+  return s;
+}
+test('late Space dodge queues the released direction and matches a manual tap on the first legal tick',()=>{
+  const late=dodgeSequence(),manual=dodgeSequence();
+  for(let i=1;i<=145;i++){
+    const first=i===1?{dz:1,roll:true}:{};
+    const lateral={dx:-1,roll:true,backstep:true};
+    tick(late,i===51?lateral:first,STEP);
+    // Hold the same ordinary movement intent on the baseline during the early tap.
+    tick(manual,i===70?lateral:i===51?{dx:-1}:first,STEP);
+    if(i<70){
+      assert.equal(late.rolls,1);
+      assert.equal(late.player.rollBuffer!==null,i>=51);
+      assert.equal(late.player.stamina,manual.player.stamina);
+    }else{
+      assert.equal(late.rolls,2);
+      assert.equal(late.player.rollBuffer,null);
+      for(const prop of ['x','z','distance','roll','rollKind','rollAngle','rollGround','rollCD','stamina','face','vx','vz'])
+        assert.equal(late.player[prop],manual.player[prop],JSON.stringify({i,prop}));
+      assert.equal(late.player.rollDirX,-1);assert.equal(late.player.rollDirZ,0);
+      assert.deepEqual(late.events,manual.events);
+    }
+  }
+});
+test('late neutral Space queues one backstep, not a delayed directional roll',()=>{
+  const s=dodgeSequence(),marks=[];
+  for(let i=1;i<=107;i++){
+    tick(s,(i===1||i===32)?{roll:true,backstep:true}:{},STEP);
+    if(s.events.some(e=>e.id==='backstep'))marks.push(i);
+  }
+  assert.deepEqual(marks,[1,46]);
+  assert.equal(s.rolls,0);
+  assert.equal(s.player.rollBuffer,null);
+});
+test('early taps, legacy Shift, held sprint, guard and airborne states cannot leave a stale dodge',()=>{
+  const cases=[
+    {name:'early',i:38,tap:{roll:true,backstep:true,dx:-1}},
+    {name:'legacy',i:51,tap:{roll:true,dx:-1}},
+    {name:'guard at release',i:51,tap:{roll:true,backstep:true,dx:-1,guard:true}},
+    {name:'held sprint',i:51,tap:{sprint:true,dx:-1}},
+    {name:'guard cancels',i:51,interrupt:{guard:true}},
+    {name:'jump cancels',i:51,interrupt:{jump:true}},
+    {name:'sprint cancels',i:51,interrupt:{sprint:true,dz:1}},
+    {name:'hit cancels',i:51,mutate:p=>{p.hit=.99;}},
+    {name:'expiry',i:51,mutate:p=>{p.rollCD=.28;}},
+    {name:'no stamina',i:51,mutate:p=>{p.stamina=0;}},
+  ];
+  for(const c of cases){
+    const s=dodgeSequence();
+    for(let i=1;i<=140;i++){
+      if(i===57&&c.mutate)c.mutate(s.player);
+      const inp=i===1?{roll:true,dz:1}:i===c.i?(c.tap??{roll:true,backstep:true,dx:-1}):i===57?(c.interrupt??{}):{};
+      tick(s,inp,STEP);
+    }
+    assert.equal(s.rolls,1,c.name);
+    assert.equal(s.jumps,c.name==='jump cancels'?1:0,c.name);
+    assert.equal(s.player.rollBuffer,null,c.name);
+  }
+});
+
+test('a queued second roll against the gate wall cannot tunnel or add rotation without travel',()=>{
+  const s=createGame('approach'),p=s.player;
+  // Outside the open doorway, the original arena wall still blocks travel.
+  // Staying outside the doorway also exercises the wall when the boss is gone.
+  s.mode='won';s.boss.hp=0;s.boss.phase='dead';s.gateOpen=true;
+  Object.assign(p,{x:5.4,z:31.9,face:0});
+  const events=[];
+  for(let i=1;i<=107;i++){
+    tick(s,i===1?{roll:true,dz:1}:i===51?{roll:true,backstep:true,dz:1}:{},STEP);
+    if(s.events.some(e=>e.id==='roll'))events.push(i);
+    assert.equal(s.mode,'won');
+    assert.ok(p.z<35.85,p.z);
+  }
+  assert.deepEqual(events,[1,70]);
+  assert.equal(p.rollGround,0);assert.equal(p.rollAngle,0);
+  assert.ok(p.stamina<100);
+});
