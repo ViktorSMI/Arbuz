@@ -280,3 +280,28 @@ test('jump cannot pass through the lodge or evade a grounded attack by using rol
   assert.ok(fight.damageTaken>0);assert.equal(fight.rolls,0);
   assert.ok(!fight.events.some(o=>o.id==='evade'));
 });
+
+test('the forest kiln mouth is walkable but its back and side masonry are solid',async()=>{
+  const {CHARCOAL_KILN_WALLS:[back,north,south]}=await import('./src/environment/charcoal-kiln-layout.js');
+  const g=createGame('explore');g.gateOpen=true;g.boss.phase='dead';
+  const p=g.player,inner=(south.z+south.depth*.5+north.z-north.depth*.5)*.5;
+  Object.assign(p,{x:5.65,z:inner,face:-Math.PI/2});
+  const stopX=back.x+back.width*.5+.56;
+  for(let i=0;i<125;i++){
+    tick(g,{dx:-1},STEP);
+    assert.ok(p.x>=stopX-1e-5);
+  }
+  assert.ok(Math.abs(p.x-stopX)<.003);
+  assert.ok(Math.abs(p.z-inner)<.03);
+  const rolls=g.rolls;
+  for(let i=0;i<58;i++){
+    tick(g,{dx:-1,roll:i===0},STEP);
+    assert.ok(p.x>=stopX-1e-5);
+  }
+  assert.equal(g.rolls,rolls+1);
+  const northEdge=north.z-north.depth*.5-.56;
+  for(let i=0;i<60;i++)tick(g,{dz:1},STEP);
+  assert.ok(Math.abs(p.z-northEdge)<.003);
+  for(let i=0;i<120;i++)tick(g,{dx:1},STEP);
+  assert.ok(p.x>5.65);
+});

@@ -1,3 +1,5 @@
+import {createCharcoalKiln} from './charcoal-kiln.js';
+import {charcoalCover,gradeCharcoalSpur} from './charcoal-kiln-layout.js';
 import {installVillageGround} from './village-ground-material.js';
 import {createVillageYards} from './village-yards.js';
 import {gradeShortcut,yardCover} from './village-yard-layout.js';
@@ -134,7 +136,7 @@ export function northDistrictHeight(x,z){
   if(!near.extension&&near.x<0&&x<-13&&z>106){
     centerY+=(originalProfile(x,z)-centerY)*smooth(106,109,z);
   }
-  const newSurface=gradeShortcut(x,z,ground*(1-cut)+centerY*cut,near.d);
+  const newSurface=gradeCharcoalSpur(x,z,gradeShortcut(x,z,ground*(1-cut)+centerY*cut,near.d),near.d);
   if(tarnBank<=0)return newSurface;
   const old=beforeCairnRoads.near(x,z),oldCut=1-smooth(1.4,8.0,old.d);
   const oldY=old.extension?northGrade(old.z):profile(old.x,old.z);
@@ -147,6 +149,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   const wide=171,deep=289,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
   const sector=new T.Group();sector.name='Second sector: wooded saddle';root.add(sector);
   createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
+  const kiln=new T.Group();kiln.name='Wooded saddle: abandoned charcoal kiln';sector.add(kiln);
+  createCharcoalKiln(T,kiln,{height,grain,roadDistance});
   const tarn=new T.Group();tarn.name='Third sector: slate tarn and aqueduct';root.add(tarn);
   createSlateTarn(T,tarn,{height,grain});
   const cairn=new T.Group();cairn.name='Fourth sector: north slate cut';root.add(cairn);
@@ -160,6 +164,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createVillageMarket(T,market,{height,grain});
   const yards=new T.Group();yards.name='Village: connected working yards';root.add(yards);
   createVillageYards(T,yards,{height,grain,roadDistance});
+  const kilnEarth=new T.Color(0x8b7a63),kilnSilt=new T.Color(0x60574b);
   const yardTint=new T.Color(0x8f836b),yardWarm=new T.Color(0x77674e);
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
   const upland=new T.Color(0x999683),trackstone=new T.Color(0x9e9482),scree=new T.Color(0xb0ab96),turf=new T.Color(0x837b58);
@@ -173,6 +178,11 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     if(lived>0){
       const dust=.50+.26*Math.sin(x*1.88+z*2.41)+.22*Math.cos(z*2.79-x*2.52);
       color.lerp(yardTint,lived*(.57+.30*dust)).lerp(yardWarm,lived*(1-dust)*.28);
+    }
+    const workingTrace=charcoalCover(x,z);
+    if(workingTrace>0){
+      const soilUse=.51+.27*Math.sin(x*1.31+z*2.17)+.21*Math.cos(x*2.47-z*1.46);
+      color.lerp(kilnEarth,workingTrace*(.55+.32*soilUse)).lerp(kilnSilt,workingTrace*(1-soilUse)*.26);
     }
     const meadow=smooth(127,145,z)*(1-w*.90);
     color.lerp(soil,meadow*.47);
@@ -250,8 +260,9 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     g.setAttribute('position',new T.Float32BufferAttribute([-.57,0,-.55,.57,0,-.55,0,.46,-.55,-.57,0,.55,.57,0,.55,0,.46,.55],3));
     g.setIndex([0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4]);g.computeVertexNormals();return g;
   })();
-  const zones={lodge:new T.Group(),ridge:new T.Group(),forest:new T.Group(),saddle:sector,tarn,cairn,farFork};
-  for(const z of Object.values(zones))if(z!==sector&&z!==tarn&&z!==cairn&&z!==farFork)root.add(z);
+  const kilnPines=new T.Group();kilnPines.name='Charcoal spur: retained pine crowns';sector.add(kilnPines);
+  const zones={kilnPines,lodge:new T.Group(),ridge:new T.Group(),forest:new T.Group(),saddle:sector,tarn,cairn,farFork};
+  for(const z of Object.values(zones))if(z!==sector&&z!==tarn&&z!==cairn&&z!==farFork&&z!==kilnPines)root.add(z);
   const batches=new Map();
   function add(zone,key,g,mat,x,y,z,sx,sy,sz,color=0xffffff,ry=0,rx=0,rz=0){
     let k=zone+':'+key,b=batches.get(k);if(!b){b={zone,key,g,mat,a:[]};batches.set(k,b);}
@@ -261,10 +272,13 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   function frostPine(zone,x,z,H,index){
     const y=height(x,z),r=.12+H*.027,turn=plantRng()*6.28;
     add(zone,'Pine trunks',stem,natural,x,y+H*.43,z,r,H*.86,r,0x493d33,turn,.035*Math.sin(index));
-    const nearer=zone==='forest'||zone==='lodge'||zone==='ridge'||zone==='cairn'||zone==='farFork';
+    // Only these existing crowns frame the new trail. Keep every trunk,
+    // matrix seed, elevation and the rest of the old saddle batch intact.
+    const kilnFrame=zone==='saddle'&&x>-.4&&x<10.5&&z>156.8&&z<168.7;
+    const nearer=kilnFrame||zone==='forest'||zone==='lodge'||zone==='ridge'||zone==='cairn'||zone==='farFork';
     for(let i=0;i<4;i++){
       const f=i/4,rad=H*(.298-.172*f)*(1+plantRng()*.16),py=y+H*(.30+.162*i);
-      add(zone,'Pine branches',nearer?boughs.geometry:pineGeometry,nearer?boughs.material:natural,x+Math.sin(i+index)*.095*H,py,z+Math.sin(i*2.1+index)*.06*H,rad,H*(.34-.083*f),rad, [0x324b42,0x40594c,0x47614f,0x527058][i],turn+i*.81);
+      add(kilnFrame?'kilnPines':zone,'Pine branches',nearer?boughs.geometry:pineGeometry,nearer?boughs.material:natural,x+Math.sin(i+index)*.095*H,py,z+Math.sin(i*2.1+index)*.06*H,rad,H*(.34-.083*f),rad, [0x324b42,0x40594c,0x47614f,0x527058][i],turn+i*.81);
     }
   }
   const nearestSettlement=(x,z)=>Math.hypot(x+25,z-87);

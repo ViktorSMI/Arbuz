@@ -6,6 +6,7 @@ import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
 import {createRidgeMicrotexture} from './src/environment/ridge-ground-material.js';
 import {createTerrainContactShadow} from './src/terrain-contact-shadow.js';
+import {CHARCOAL_SPUR,CHARCOAL_KILN_WALLS,charcoalCover,gradeCharcoalSpur} from './src/environment/charcoal-kiln-layout.js';
 import {VILLAGE_SHORTCUT,VILLAGE_YARDS,VILLAGE_WORKBENCH,gradeShortcut,shortcutDistance,yardCover} from './src/environment/village-yard-layout.js';
 import {createRidgeScree} from './src/environment/ridge-scree.js';
 import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,RIDGE_LOOP,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
@@ -443,9 +444,14 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
     if(o.name==='Pine branches')(o.geometry.name==='Seven folded needle boughs'?changed:stock).push(o);
   });
   assert.equal(trunks.length,7);
-  assert.equal(changed.length,5);
+  assert.equal(changed.length,6);
   assert.equal(stock.length,2);
-  for(const branches of [...changed,...stock]){
+  const kiln=changed.find(o=>o.parent.name==='Charcoal spur: retained pine crowns');
+  assert.ok(kiln&&kiln.count>0&&kiln.count<=32);
+  const saddle=stock.find(o=>o.parent===kiln.parent.parent);
+  const saddleStem=trunks.find(o=>o.parent===saddle.parent);
+  assert.equal(saddle.count+kiln.count,saddleStem.count*4);
+  for(const branches of [...changed,...stock].filter(o=>o!==kiln&&o!==saddle)){
     const stem=trunks.find(o=>o.parent===branches.parent);
     assert.equal(branches.count,stem.count*4);
   }
@@ -990,4 +996,50 @@ test('working yards connect the two village lanes without reshaping their intact
     w.update(1/60,5,{x,z});
     assert.ok(d.lodStats().activeDetail<=9);
   }
+});
+
+test('the wooded saddle trail meets a grounded, open-throat charcoal kiln inside the existing district',()=>{
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  w.update(1/60,4,{x:5.65,z:165.1});scene.updateMatrixWorld(true);
+  const group=d.group.getObjectByName('Wooded saddle: abandoned charcoal kiln');
+  assert.ok(group&&group.visible);assert.ok(group.children.length<=7);
+  assert.equal(gradeCharcoalSpur(14.3,160,25,0),25);
+  assert.equal(charcoalCover(-32,107),0);
+  assert.ok(charcoalCover(4.0,165.1)>.94);
+  const M=new T.Matrix4(),v=new T.Vector3();
+  let masonry=0,roots=0,tri=0;
+  for(const o of group.children){
+    const a=o.geometry.attributes.position,N=o.isInstancedMesh?o.count:1;
+    tri+=(o.geometry.index?.count??a.count)*N/3;
+    if(!o.name.startsWith('Charcoal kiln: chipped masonry '))continue;
+    for(let j=0;j<N;j++){
+      o.getMatrixAt(j,M);const p=new T.Vector3().setFromMatrixPosition(M);
+      const pts=Array.from({length:a.count},(_,i)=>new T.Vector3().fromBufferAttribute(a,i).applyMatrix4(M));
+      if(!CHARCOAL_KILN_WALLS.some(b=>Math.abs(p.x-b.x)<=b.width*.5&&Math.abs(p.z-b.z)<=b.depth*.5)){
+        assert.ok(Math.max(...pts.map(q=>q.y-terrainHeight(q.x,q.z)))<.145);
+        continue;
+      }
+      const accepted=CHARCOAL_KILN_WALLS.find(b=>pts.every(q=>Math.abs(q.x-b.x)<=b.width*.5+.001&&Math.abs(q.z-b.z)<=b.depth*.5+.001));
+      assert.ok(accepted,{name:o.name,p});masonry++;
+      if(pts.some(q=>q.y<terrainHeight(q.x,q.z)))roots++;
+    }
+  }
+  assert.ok(tri<=7000&&masonry>=70&&roots>=12,{tri,masonry,roots});
+  let grade=0,bodyRays=0;
+  for(let i=1;i<CHARCOAL_SPUR.length;i++){
+    const [ax,az]=CHARCOAL_SPUR[i-1],[bx,bz]=CHARCOAL_SPUR[i],dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),N=Math.ceil(L*22);
+    for(let j=0;j<N;j++){
+      const x=ax+dx*j/N,z=az+dz*j/N;
+      for(const side of [-.68,0,.68]){
+        const X=x+side*dz/L,Z=z-side*dx/L,y=terrainHeight(X,Z),next=terrainHeight(X+dx/N,Z+dz/N);
+        grade=Math.max(grade,Math.abs(next-y)*N/L);
+        if(j%2===0){
+          const ray=new T.Raycaster(v.set(X,y+1.75,Z),new T.Vector3(0,-1,0),0,1.59);
+          assert.equal(ray.intersectObjects(group.children,false).length,0,{X,Z,side});bodyRays++;
+        }
+      }
+    }
+  }
+  assert.ok(grade<.21&&bodyRays>=300,{grade,bodyRays});
+  assert.ok(d.lodStats().activeDetail<=9);
 });
