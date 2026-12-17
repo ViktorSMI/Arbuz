@@ -8,9 +8,9 @@ export function createValleyLink(T,group,{height,grain,roadDistance}){
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)|0)>>>0)/4294967296;
   const xyz=[],uv=[],rgb=[],idx=[],tone=new T.Color();
   const rockColors=[0x777875,0x827969,0x6b716a,0x8e8470,0x727065,0x646b65];
-  function chip(x,z,rx,rz,yaw,dy=0.029){
+  function chip(x,z,rx,rz,yaw,dy=0.029,tint){
     const n=6+(random()>.55?1:0),N=xyz.length/3,C=Math.cos(yaw),S=Math.sin(yaw);
-    tone.setHex(rockColors[Math.floor(random()*rockColors.length)]);
+    tone.setHex(tint??rockColors[Math.floor(random()*rockColors.length)]);
     for(let i=0;i<n;i++){
       const a=(i+.16*(random()-.5))/n*Math.PI*2,r=.73+.25*random();
       const u=Math.cos(a)*rx*r,v=Math.sin(a)*rz*r,X=x+C*u+S*v,Z=z-S*u+C*v;
@@ -30,6 +30,24 @@ export function createValleyLink(T,group,{height,grain,roadDistance}){
       chip(X,Z,w,d,a+(random()-.5)*1.4,.016+.027*random());
     }
   }
+  // A broken pitched-stone throat picks out the east turn from the
+  // market lane. Stones become patchier as the route leaves the village.
+  // Reuse the settled surface batch and preserve prior verge randomness.
+  const oldSeed=seed;seed=0x4a554e43;
+  const lip=[0xaa9c83,0x9d927c,0x8d8371,0x9a8c73,0xaaa08b];
+  for(let j=0;j<28;j++){
+    const u=(j+.22*random())/27,x=-25.44+6.96*u;
+    const z=x<-22.4?119.4+(x+26.08)*1.25/3.68:120.65+(x+22.4)*.37/5.10;
+    for(const side of [-1,1]){
+      if((j>13&&random()<.32)||(j>19&&side===-1&&j%3!==0))continue;
+      const spread=.43+.38*u+.07*Math.sin(j*.54),zz=z+side*spread+.06*(random()-.5);
+      if(roadDistance(x,zz)<1.31)continue;
+      chip(x,zz,.139+.098*random(),.15+.12*random(),.48+1.1*random(),.021+.014*random(),lip[(j+2*(side+1))%lip.length]);
+    }
+    if(j%4===1&&j<23&&roadDistance(x,z)>1.32)
+      chip(x+.1,z+.15*(random()-.5),.09+.2*random(),.10+.13*random(),1.1,.020,lip[(j+2)%lip.length]);
+  }
+  seed=oldSeed;
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.setIndex(idx);g.computeVertexNormals();
@@ -45,12 +63,32 @@ export function createValleyLink(T,group,{height,grain,roadDistance}){
     M.compose(P.set(x,height(x,z)+dy,z),Q.setFromEuler(E.set(rx,yaw,rz,'YXZ')),S.set(wx,wy,wz));
     rows.get(key).a.push([M.clone(),new T.Color(color)]);
   }
-  const a='Valley link: fallen boundary stone';
-  add(a,flag,worn,-4.20,126.58,.024,1.08,.36,.64,0x787775,-.50,.10,.06);
-  add(a,flag,worn,-3.92,126.79,.122,.62,.49,.48,0x969385,-.61,-.11,.27);
-  add(a,flag,worn,-4.59,126.49,.051,.68,.31,.46,0x666862,-.53,.18,-.24);
-  add(a,flag,worn,-3.77,126.45,.059,.42,.26,.43,0x74736a,.53,-.10,.30);
-  add('Valley link: boundary stone limestone seam',split,worn,-3.94,126.70,.254,.49,.042,.043,0x9f9577,-.54,.08,-.34);
+  // Remains of a cut-road boundary niche, not another painted sign.
+  // The rear and risers are real shapes; the inset is quiet amber rather
+  // than lighting, so neighboring plants/materials are not re-exposed.
+  // A low ruined road stand, well beyond the wheel strip. Its notch
+  // frames an old terracotta socket rather than acting as a lamp.
+  const a='Valley link: fallen boundary stone',mx=-1.87,mz=127.34;
+  const yaw=-1.15,fx=Math.sin(yaw),fz=Math.cos(yaw),ux=Math.cos(yaw),uz=-Math.sin(yaw);
+  const foot=height(mx,mz),place=(name,shape,mat,u,v,y,w,h,d,tint,lean=0)=>{
+    const x=mx+u*ux+v*fx,z=mz+u*uz+v*fz;
+    add(name,shape,mat,x,z,y+foot-height(x,z),w,h,d,tint,yaw,0,lean);
+  };
+  place(a,flag,worn,-.48,.04,.08,.80,.34,.66,0x837765,.09);
+  place(a,flag,worn,.52,-.015,.07,.66,.39,.64,0x71695e,-.17);
+  place(a,flag,worn,-.33,.24,.031,.51,.18,.48,0x756e60,.14);
+  place(a,flag,worn,.66,-.20,-.015,.59,.25,.39,0x6e6d58,-.10);
+  const marker='Valley link: road niche dressed masonry',B=(...args)=>place(marker,split,worn,...args);
+  B(0,0,.117,.85,.25,.58,0x8b7c68,-.02);
+  B(-.222,0,.345,.39,.26,.51,0x968570,.043);
+  B(.235,-.04,.36,.29,.24,.50,0x817467,-.048);
+  B(-.265,.014,.59,.261,.26,.44,0x95846d,.047);
+  B(.231,-.011,.604,.237,.27,.48,0x897760,-.054);
+  B(0,-.13,.56,.38,.31,.17,0x473b32);
+  B(-.03,-.009,.769,.70,.16,.53,0xa69476,-.068);
+  place(a,flag,worn,-.214,-.062,.854,.49,.25,.42,0xaa9a81,-.09);
+  const ochre=new T.MeshStandardMaterial({color:0xe4a367,roughness:.95,emissive:0x734125,emissiveIntensity:.66});
+  place('Valley link: recessed ochre ceramic',split,ochre,.003,-.016,.567,.26,.244,.13,0xe4a367,-.04);
   // Layered low grass in grouped edges, well away from both old and new
   // wheel strips; path shoulders retain asymmetric negative space.
   const leaf=new T.BufferGeometry(),p=[],u=[],c=[],i=[];
