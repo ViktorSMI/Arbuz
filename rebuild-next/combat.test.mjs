@@ -732,3 +732,41 @@ test('only a lit signal restores the landing, with combat clean and world reward
   const reset=restartGame({...s,ridgeSentinel:{...s.ridgeSentinel,hp:23,claimed:false}});
   assert.equal(reset.ridgeSentinel.hp,46);assert.equal(reset.ridgeSentinel.phase,'dormant');
 });
+
+test('north fork brush stops a normal approach, breaks only on a real directed roll, then stays open',async()=>{
+  const {FORK_BARRIER:b,FORK_CUT:P}=await import('./src/environment/fork-breach.js');
+  const s=createGame('explore'),p=s.player;
+  s.gateOpen=true;s.boss.phase='dead';s.boss.hp=0;p.x=b.x-2;p.z=b.z;
+  const events=[];
+  const step=(i,n=1)=>{for(let j=0;j<n;j++){tick(s,i);events.push(...s.events.map(e=>e.id));}};
+  step({dx:1},130);
+  assert.ok(p.x>b.x-.91&&p.x<b.x-.88);assert.equal(s.forkBreachBroken,false);
+  step({attack:true});step({},80);assert.equal(s.forkBreachBroken,false);
+  step({roll:true,backstep:true});step({},70);assert.equal(s.forkBreachBroken,false);
+  step({dx:1},90);
+  step({roll:true,dx:1});step({},68);
+  assert.equal(s.forkBreachBroken,true);
+  assert.ok(p.x>b.x+2.22,{x:p.x});
+  const toward=([x,z])=>{
+    for(let i=0;i<530&&Math.hypot(p.x-x,p.z-z)>.14;i++)step({dx:x-p.x,dz:z-p.z});
+    assert.ok(Math.hypot(p.x-x,p.z-z)<=.14,{x,z,px:p.x,pz:p.z});
+  };
+  for(const pt of [P[5],...P.slice(6),...P.slice().reverse()])toward(pt);
+  assert.equal(events.filter(id=>id==='fork-breach').length,1);
+  assert.equal(s.mode,'explore');assert.equal(s.gateOpen,true);
+});
+
+test('north cut stone wings block both approaches and a broken fork is retained at the tarn checkpoint',async()=>{
+  const {FORK_STONE_WINGS:W}=await import('./src/environment/fork-breach.js');
+  const {restartGame}=await import('./src/combat.js');
+  for(const o of W){
+    for(const side of [-1,1]){
+      const s=createGame('explore');s.gateOpen=true;s.forkBreachBroken=true;const p=s.player;
+      p.x=o.x+side*2.7;p.z=o.z;
+      for(let i=0;i<100;i++)tick(s,{dx:-side});
+      assert.ok(Math.abs(p.x-o.x)>1.14&&Math.abs(p.x-o.x)<1.17);
+    }
+  }
+  const s=createGame('death');s.gateOpen=true;s.tarnSignalLit=true;s.forkBreachBroken=true;s.forkBreachAt=90;
+  const r=restartGame(s);assert.equal(r.forkBreachBroken,true);assert.equal(r.forkBreachAt,90);
+});

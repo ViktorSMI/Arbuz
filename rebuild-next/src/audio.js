@@ -39,6 +39,7 @@ export function makeSound(){
     else if(id==='victory'){tone(110,55,.48,.9,'sine');hiss(840,102,.44,.66);[146.83,220,293.66].forEach((h,i)=>tone(h,h,.12,1.35,'sine',.38+i*.17));}
     else if(id==='ending'){[196,293.66,392,493.88].forEach((h,i)=>tone(h,h,.17,1.7,'sine',i*.22));}
     else if(id==='ember-rest'){tone(196,196,.14,.32,'sine');tone(294,294,.09,.44,'sine',.11);}
+    else if(id==='fork-breach'){hiss(1050,340,.63,.27);tone(123,62,.34,.22);hiss(2280,640,.24,.24,.07);}
     else if(id==='tarn-signal'){
       tone(238,237,.25,1.55,'sine');tone(497,494,.14,1.27,'sine');
       tone(743,733,.08,.82,'sine');tone(1034,1025,.045,.34,'sine');hiss(1680,920,.17,.13);

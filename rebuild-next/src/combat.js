@@ -1,3 +1,4 @@
+import {FORK_BARRIER,FORK_STONE_WINGS,rollBreaksFork} from './environment/fork-breach.js';
 import {TARN_SIGNAL_BELL} from './environment/tarn-signal.js';
 import {createRidgeSentinel,hitRidgeSentinel,stepRidgeSentinel,combatTarget} from './ridge-sentinel.js';
 import { DISTRICT_BOUNDS, DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './environment/north-district.js';
@@ -28,7 +29,7 @@ export function createGame(mode='title'){
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
-    gateOpen:false,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
+    gateOpen:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
 }
 // Only a previously lit signal replaces the ordinary restart. A new
 // approach still starts at the orchard with none of its world state carried.
@@ -38,6 +39,7 @@ export function restartGame(previous){
   next.t=previous.t;next.gateOpen=true;next.wonAt=previous.wonAt;
   next.boss={...previous.boss,hp:0,phase:'dead',age:Math.max(4,previous.boss.age)};
   next.kilnEmberUsed=previous.kilnEmberUsed;
+  next.forkBreachBroken=previous.forkBreachBroken;next.forkBreachAt=previous.forkBreachAt;
   next.tarnSignalLit=true;next.tarnSignalLitAt=previous.tarnSignalLitAt;
   if(previous.ridgeSentinel.hp===0)next.ridgeSentinel={...previous.ridgeSentinel};
   p.x=bell.returnX;p.z=bell.returnZ;p.face=bell.returnYaw;
@@ -62,14 +64,17 @@ const {x:workX,z:workZ,width:workW,depth:workD,yaw:workYaw}=VILLAGE_WORKBENCH;
 DISTRICT_FOOTINGS.push({x:workX,z:workZ,hx:workW*.5,hz:workD*.5,sin:Math.sin(workYaw),cos:Math.cos(workYaw)});
 for(const {x,z,width,depth,yaw} of [...CHARCOAL_KILN_WALLS,...TARN_SHELTER_SOLIDS,...MERIDIAN_WAYSTATION_WALLS])
   DISTRICT_FOOTINGS.push({x,z,hx:width*.5,hz:depth*.5,sin:Math.sin(yaw),cos:Math.cos(yaw)});
+const forkFoot=o=>({x:o.x,z:o.z,hx:o.width*.5,hz:o.depth*.5,sin:0,cos:1});
+DISTRICT_FOOTINGS.push(...FORK_STONE_WINGS.map(forkFoot));
+const intactDistrictFootings=[...DISTRICT_FOOTINGS,forkFoot(FORK_BARRIER)];
 const DISTRICT_SKIN=.00005;
 // One envelope includes the broad rolling shell and never expands through
 // a wall on the frame Shift changes the visible silhouette.
 const DISTRICT_PLAYER_RADIUS=.56;
-function firstDistrictContact(x,z,dx,dz,radius){
+function firstDistrictContact(x,z,dx,dz,radius,footings){
   let time=Infinity,nx=0,nz=0;
   const length=dx*dx+dz*dz;
-  for(const {x:ox,z:oz,hx,hz,sin,cos} of DISTRICT_FOOTINGS){
+  for(const {x:ox,z:oz,hx,hz,sin,cos} of footings){
     const rx=x-ox,rz=z-oz,lx=cos*rx-sin*rz,lz=sin*rx+cos*rz;
     const vx=cos*dx-sin*dz,vz=sin*dx+cos*dz;
     if(Math.min(lx,lx+vx)>hx+radius||Math.max(lx,lx+vx)<-hx-radius
@@ -116,10 +121,10 @@ function firstDistrictContact(x,z,dx,dz,radius){
   return {time,nx,nz};
 }
 
-function slideAroundDistrictProps(x,z,toX,toZ,radius){
+function slideAroundDistrictProps(x,z,toX,toZ,radius,footings){
   let dx=toX-x,dz=toZ-z;
   for(let pass=0;pass<4&&dx*dx+dz*dz>1e-15;pass++){
-    const {time,nx,nz}=firstDistrictContact(x,z,dx,dz,radius);
+    const {time,nx,nz}=firstDistrictContact(x,z,dx,dz,radius,footings);
     if(time===Infinity){x+=dx;z+=dz;break;}
     // Nudge outward to avoid repeated t=0 on the same face; remove only
     // the inward portion of the unapplied movement, allowing glancing slide.
@@ -154,7 +159,13 @@ function movePlayer(s,dx,dz){
     const ox=x-e.x,oz=z-e.z,d=Math.hypot(ox,oz);
     if(d<.73&&d>1e-7){x=e.x+ox/d*.73;z=e.z+oz/d*.73;}
   }
-  if(over)[x,z]=slideAroundDistrictProps(p.x,p.z,x,z,DISTRICT_PLAYER_RADIUS);
+  if(over){
+    if(!s.forkBreachBroken&&rollBreaksFork(p,x,z,DISTRICT_PLAYER_RADIUS)){
+      s.forkBreachBroken=true;s.forkBreachAt=s.t;
+      emit(s,'fork-breach',{x:FORK_BARRIER.x,z:FORK_BARRIER.z});
+    }
+    [x,z]=slideAroundDistrictProps(p.x,p.z,x,z,DISTRICT_PLAYER_RADIUS,s.forkBreachBroken?DISTRICT_FOOTINGS:intactDistrictFootings);
+  }
   const distance=Math.hypot(p.x-x,p.z-z);p.x=x;p.z=z;
   return distance;
 }

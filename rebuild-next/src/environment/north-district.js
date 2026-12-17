@@ -1,3 +1,4 @@
+import {createForkBreach} from './fork-breach.js';
 import {createTarnSignal} from './tarn-signal.js';
 import {WIND_SADDLE_TRAIL,WIND_SADDLE_LOOKOUT,gradeWindSaddle,windSaddleCover,createWindSaddle} from './wind-saddle.js';
 import {createMeridianWaystation} from './meridian-waystation.js';
@@ -178,6 +179,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createCairnCut(T,cairn,{height,grain});
   const farFork=new T.Group();farFork.name='Fifth sector: windfall and watch post';root.add(farFork);
   createFarFork(T,farFork,{height,grain});
+  const forkBreach=createForkBreach(T,farFork,{height,grain});
   const ridgeLookout=new T.Group();ridgeLookout.name='Sixth sector: high meridian road';root.add(ridgeLookout);
   createRidgeLookout(T,ridgeLookout,{height,grain});
   createRidgeScree(T,ridgeLookout,{height,grain,distance:roadDistance,route:RIDGE_LOOP,clearance:basinTrailDistance});
@@ -509,6 +511,6 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     basinSector.visible=z>=282;
     market.visible=x<8&&z>=72&&z<=164;
   }
-  return {group:root,update,tarnSignal,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};
+  return {group:root,update,tarnSignal,forkBreach,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};
 }
 
