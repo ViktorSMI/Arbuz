@@ -1052,3 +1052,57 @@ test('both post-victory return points preserve one-time rewards, with the lit be
     tick(r,{interact:true});assert.ok(!r.events.some(e=>e.id==='crypt-loot'));assert.equal(r.crypt.foe.hp,0);
   }
 });
+
+test('a landed aerial cut buffers short Space without advancing the first legal dodge tick',()=>{
+  const early=dodgeSequence(),manual=dodgeSequence();
+  early.player.z=manual.player.z=55;
+  for(let i=1;i<=154;i++){
+    const common=i===1?{jump:true}:i===62?{attack:true}:i===88?{dx:-1}:{};
+    const tap={dx:-1,roll:true,backstep:true};
+    // At tick 88 the knight is on the ground, but the cut is still winding down.
+    tick(early,i===88?tap:common,STEP);
+    tick(manual,i===95?tap:common,STEP);
+    if(i===88){
+      assert.equal(early.player.airTime,-1);
+      assert.equal(early.player.rollBuffer?.dx,-1);
+    }
+    if(i<95){
+      assert.equal(early.rolls,0);
+      for(const key of ['x','z','attack','stamina','distance','rollCD'])
+        assert.equal(early.player[key],manual.player[key],key);
+    }else{
+      assert.equal(early.rolls,1);
+      assert.deepEqual(early,manual);
+    }
+  }
+});
+
+test('airborne, too early, interrupted and Shift requests do not defer an aerial dodge',()=>{
+  for(const [name,cut,release,extra,interrupt] of [
+    ['airborne',62,70,{},null],['too early',72,76,{},null],['outside buffer',72,85,{},null],
+    ['Shift',62,88,{backstep:false},null],['guard at release',62,88,{guard:true},null],
+    ['guard after release',62,88,{}, {guard:true}],['attack after release',62,88,{}, {attack:true}]
+  ]){
+    const s=dodgeSequence();s.player.z=55;
+    for(let i=1;i<=130;i++){
+      tick(s,i===1?{jump:true}:i===cut?{attack:true}:i===release?{dx:-1,roll:true,backstep:true,...extra}:
+        i===release+1&&interrupt?interrupt:{},STEP);
+      if(i===release&&!interrupt)assert.equal(s.player.rollBuffer,null,name);
+    }
+    assert.equal(s.airAttacks,1,name);
+    assert.equal(s.rolls,0,name);
+    assert.equal(s.player.rollBuffer,null,name);
+  }
+});
+
+test('the late aerial dodge window handles a fresh directional roll and a neutral backstep',()=>{
+  for(const [release,dx,expected] of [[86,-1,'roll'],[104,-1,'roll'],[104,0,'backstep'],[105,-1,'roll']]){
+    const s=dodgeSequence();s.player.z=55;
+    const starts=[];
+    for(let i=1;i<=126;i++){
+      tick(s,i===1?{jump:true}:i===72?{attack:true}:i===release?{dx,roll:true,backstep:true}:{},STEP);
+      for(const e of s.events)if(e.id==='roll'||e.id==='backstep')starts.push([i,e.id,s.player.stamina]);
+    }
+    assert.deepEqual(starts,[[105,expected,dx?58:70]]);
+  }
+});

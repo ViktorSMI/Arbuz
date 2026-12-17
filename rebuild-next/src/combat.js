@@ -316,13 +316,14 @@ export function tick(s,input,dt=STEP){
     p.attackBufferUntil=s.t+ATTACK_BUFFER;
   }
   if(p.block&&s.mode==='fight'&&Math.hypot(b.x-p.x,b.z-p.z)<7)p.face=angle(b.x-p.x,b.z-p.z);
-  // A short Space release near the end of a previous dodge is intentional.
-  // Consume only after the original cooldown, retaining the released direction.
+  // Save one short Space release near the end of a dodge or a landed
+  // aerial cut. Neither cooldown nor aerial recovery is shortened.
   const ready=!airborne&&!airRecovery&&p.roll<0&&p.rollCD<=0;
-  const interrupted=airborne||airRecovery||p.hit>0||input.guard||input.jump||input.sprint||input.attack;
+  const interrupted=airborne||p.hit>0||input.guard||input.jump||input.sprint||input.attack;
+  const dodgeWait=Math.max(p.rollCD,airRecovery?(.74-p.attack)*attackDuration(p):0);
   if(interrupted||input.roll||p.rollBuffer?.until<s.t)p.rollBuffer=null;
   let back=Boolean(input.backstep)&&!dx&&!dz, roll=input.roll;
-  if(roll&&input.backstep&&!ready&&!interrupted&&p.rollCD<=DODGE_BUFFER&&p.stamina>=(back?12:24)){
+  if(roll&&input.backstep&&!ready&&!interrupted&&dodgeWait<=DODGE_BUFFER&&p.stamina>=(back?12:24)){
     p.rollBuffer={dx,dz,back,until:s.t+DODGE_BUFFER};
   }else if(!roll&&p.rollBuffer&&ready){
     const queued=p.rollBuffer;p.rollBuffer=null;
