@@ -1106,3 +1106,20 @@ test('the late aerial dodge window handles a fresh directional roll and a neutra
     assert.deepEqual(starts,[[105,expected,dx?58:70]]);
   }
 });
+
+test('the dry gauge loop returns to the ford road, with a solid gauge bed off the path',async()=>{
+  const {FORD_GAUGE_TRAIL, FORD_GAUGE_SOLIDS}=await import('./src/environment/ford-gauge.js');
+  const road=[17,152.8], south=[18.8,145.6], north=[11.7,165.2];
+  for(const points of [[south,road,...FORD_GAUGE_TRAIL,north],[north,...FORD_GAUGE_TRAIL.slice().reverse(),road,south]]){
+    const s=dodgeSequence(),p=s.player;[p.x,p.z]=points.shift();
+    for(const [x,z] of points){
+      for(let i=0;i<400&&Math.hypot(x-p.x,z-p.z)>.36;i++)tick(s,{dx:x-p.x,dz:z-p.z},STEP);
+      assert.ok(Math.hypot(x-p.x,z-p.z)<=.36,[x,z,p.x,p.z]);
+    }
+  }
+  const gauge=FORD_GAUGE_SOLIDS[0],s=dodgeSequence(),p=s.player;
+  Object.assign(p,{x:gauge.x,z:gauge.z+2.10,face:Math.PI});
+  tick(s,{dz:-1,roll:true},STEP);
+  for(let i=0;i<120;i++)tick(s,{dz:-1},STEP);
+  assert.ok(p.z>=gauge.z+gauge.depth*.5+.56&&p.z<=gauge.z+gauge.depth*.5+.565,[p.x,p.z]);
+});

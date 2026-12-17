@@ -32,6 +32,7 @@ import {createTerrainTiles} from './district-terrain-tiles.js';
 import {createRoadIndex} from './road-index.js';
 import {createForestSeep,forestSeepCover} from './forest-seep.js';
 import {createCreek} from './wooded-saddle.js';
+import {createFordGauge,fordGaugeCover} from './ford-gauge.js';
 import {createVillageMarket,MARKET_WELL} from './village-market.js';
 import {createSlateTarn,tarnGround,SLATE_TARN} from './slate-tarn.js';
 /* North district: the first bounded stretch, not the eventual 50-km map.
@@ -173,6 +174,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const sector=new T.Group();sector.name='Second sector: wooded saddle';root.add(sector);
   const fordSurface=createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
   if(groundSurface)installGroundSurface(fordSurface,groundSurface,'setts');
+  createFordGauge(T,sector,{height,grain});
   const valleyLink=new T.Group();valleyLink.name='North district: interior valley link';sector.add(valleyLink);
   createValleyLink(T,valleyLink,{height,grain,roadDistance});
   const kiln=new T.Group();kiln.name='Wooded saddle: abandoned charcoal kiln';sector.add(kiln);
@@ -229,6 +231,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
       const variation=.49+.22*Math.sin(x*2.8-z*1.94);
       color.lerp(seepLeaf,seep*variation).lerp(seepWet,seep*(1-variation)*.64);
     }
+    const tread=fordGaugeCover(x,z)*smooth(.95,2.0,d);
+    if(tread>0)color.lerp(bankGravel,tread*(.49+.23*cut)).lerp(bankDamp,tread*.16);
     const lived=Math.max(yardCover(x,z),westTerraceCover(x,z));
     if(lived>0){
       const dust=.50+.26*Math.sin(x*1.88+z*2.41)+.22*Math.cos(z*2.79-x*2.52);
