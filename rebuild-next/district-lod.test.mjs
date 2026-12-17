@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
-import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
+import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,RIDGE_LOOP,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
 const trace=[];
@@ -17,7 +17,7 @@ function area(mesh){
  }
  return total;
 }
-const expected=171*(98/115)*255*.94;
+const expected=171*(98/115)*289*.94;
 let maxAreaError=0;
 function at(x,z){
  world.update(1/60,8,{x,z});
@@ -133,7 +133,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   const a=[PASS_EXTENSION.at(-1),...SADDLE_EXTENSION];
   const starts=a[0],ends=a.at(-1);
   assert.ok(starts[1]<124&&ends[1]>=168&&ends[1]<=DISTRICT_BOUNDS.maxZ-1);
-  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:286});
+  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:308});
   let totalLength=0,maxGrade=0;
   for(let i=1;i<a.length;i++){
     const [x,z]=a[i-1],dx=a[i][0]-x,dz=a[i][1]-z,L=Math.hypot(dx,dz),n=Math.ceil(L*12);
@@ -151,7 +151,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   for(const [x,z] of [[30,124],[17,152.8],[9,169.1],[-54,173.99],[54,173.99],[0,33]]){
     world.update(1/60,8,{x,z});scene.updateMatrixWorld(true);
     const stats=d.lodStats();
-    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,135);
+    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,153);
     assert.ok(stats.activeDetail<=9);
     if(z<40)continue;
     const ground=[t.coarseMesh,...t.detailMeshes.filter(o=>o.visible)];
@@ -206,7 +206,7 @@ const ROAD_FIXTURE=[
   [[0,35],[-.12,42],[.15,49],[0,60]],
   [...VILLAGE_PATH,...MARKET_APPROACH],
   [...OLD_CLIMB,...PASS_EXTENSION,...SADDLE_EXTENSION,...TARN_EXTENSION,...CAIRN_EXTENSION],
-  MARKET_RETURN,WINDFALL_TRACK,WATCH_POST_TRACK,
+  MARKET_RETURN,WINDFALL_TRACK,WATCH_POST_TRACK,RIDGE_LOOP,
 ];
 const roadTags={
   isExtension:(i,j)=>(i===2&&j>=OLD_CLIMB.length+PASS_EXTENSION.length)||i>=4,
@@ -513,7 +513,7 @@ test('north of the tarn the cairn route has a clear graded strip and bounded str
   assert.equal(hits,0);
   for(const [x,z] of [[-8,216.7],[-5.6,223],[-3.3,231],[5.3,244.2],[5.6,251.5],[4.4,257.3],[-54,263.99],[54,263.99],[4.4,257.3],[-8,216.7],[0,33]]){
     world.update(1/60,12,{x,z});scene.updateMatrixWorld(true);
-    const stats=d.lodStats();assert.equal(stats.totalTiles,135);
+    const stats=d.lodStats();assert.equal(stats.totalTiles,153);
     assert.equal(stats.createdMeshObjects,10);assert.ok(stats.activeDetail<=9);
     if(z<40)continue;
     const terrain=[d.terrain.coarseMesh,...d.terrain.detailMeshes.filter(m=>m.visible)];
@@ -576,7 +576,7 @@ test('both new north arms connect to different landmarks on a clear dry grade an
   for(const [x,z] of trace){
     world.update(1/60,9,{x,z});scene.updateMatrixWorld(true);
     const info=d.lodStats();
-    assert.equal(info.totalTiles,135);assert.equal(info.createdMeshObjects,10);assert.ok(info.activeDetail<=9);
+    assert.equal(info.totalTiles,153);assert.equal(info.createdMeshObjects,10);assert.ok(info.activeDetail<=9);
     if(z<100)continue;
     const surfaces=[d.terrain.coarseMesh,...d.terrain.detailMeshes.filter(o=>o.visible)];
     const ray=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0));
@@ -585,5 +585,69 @@ test('both new north arms connect to different landmarks on a clear dry grade an
   }
   assert.equal(sector.visible,false);
   assert.equal(d.lodStats().residentDetailGeometries,0);
+  assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
+});
+
+test('the raised meridian road closes both north tracks without a new terrain pool',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene}),d=world.district;
+  const region=d.group.getObjectByName('Sixth sector: high meridian road');
+  assert.ok(region.getObjectByName('Ridge: broken meridian ring')?.count>=12);
+  assert.deepEqual(RIDGE_LOOP[0],WINDFALL_TRACK.at(-1));
+  assert.deepEqual(RIDGE_LOOP.at(-1),WATCH_POST_TRACK.at(-1));
+  const ribbon=d.group.getObjectByName('District: road ribbons');
+  assert.ok(d.contactReceivers.includes(ribbon.material));
+  const {position,color}=ribbon.geometry.attributes;
+  for(const [x,z] of [RIDGE_LOOP[0],RIDGE_LOOP.at(-1)]){
+    const endpoints=[],ramps=[];
+    for(let i=3;i<position.count;i+=7){
+      const distance=Math.hypot(position.getX(i)-x,position.getZ(i)-z);
+      if(distance<.0001)endpoints.push(color.getW(i));
+      else if(distance<1.80)ramps.push(color.getW(i));
+    }
+    assert.deepEqual(endpoints,[0,0]);
+    assert.ok(ramps.length>=4&&ramps.every(a=>a>0&&a<.79),{x,z,ramps});
+  }
+  const heights=RIDGE_LOOP.map(([x,z])=>terrainHeight(x,z));
+  assert.ok(Math.max(...heights)-Math.max(heights[0],heights.at(-1))>2.3);
+  const blockers=[...region.children,...d.group.getObjectByName('Fifth sector: windfall and watch post').children].filter(o=>o.isInstancedMesh);
+  for(const o of blockers)o.material.side=T.DoubleSide;
+  world.update(1/60,12,{x:6,z:302});scene.updateMatrixWorld(true);
+  const route=[WINDFALL_TRACK.at(-2),...RIDGE_LOOP,WATCH_POST_TRACK.at(-2)];
+  let length=0,worst=0,cross=0;
+  for(let i=1;i<route.length;i++){
+    const [ax,az]=route[i-1],[bx,bz]=route[i],dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz),n=Math.ceil(len*24);
+    if(i>1&&i<route.length-1)length+=len;
+    const nx=dz/len,nz=-dx/len,offsets=[-.55,0,.55],previous=offsets.map(o=>terrainHeight(ax+nx*o,az+nz*o));
+    for(let j=1;j<=n;j++){
+      const x=ax+dx*j/n,z=az+dz*j/n,y=terrainHeight(x,z);
+      assert.ok(districtRoadDistance(x,z)<.001);
+      offsets.forEach((o,k)=>{const h=terrainHeight(x+nx*o,z+nz*o);worst=Math.max(worst,Math.abs(h-previous[k])*n/len);previous[k]=h;});
+      cross=Math.max(cross,Math.abs(previous[2]-previous[0])/1.1);
+      if(j%8)continue;
+      for(const o of [-1,0,1]){
+        const X=x+nx*o,Z=z+nz*o,h=terrainHeight(X,Z);
+        const ray=new T.Raycaster(new T.Vector3(X,h+1.9,Z),new T.Vector3(0,-1,0),0,1.9);
+        assert.equal(ray.intersectObjects(blockers,false).length,0,{x,z,o});
+      }
+      for(const yaw of [Math.atan2(dx,dz),Math.atan2(dx,dz)+Math.PI]){
+        const cx=x-Math.sin(yaw)*5.75-Math.cos(yaw)*.69,cz=z-Math.cos(yaw)*5.75+Math.sin(yaw)*.69;
+        const eye=new T.Vector3(cx,Math.max(y+3.04,terrainHeight(cx,cz)+1.3),cz);
+        const target=new T.Vector3(x,y+1.03,z).sub(eye),len=target.length();
+        assert.equal(new T.Raycaster(eye,target.normalize(),0,len).intersectObjects(blockers,false).length,0,{x,z,yaw});
+      }
+    }
+  }
+  assert.ok(length>60&&length<69,length);
+  assert.ok(worst<.27,worst);assert.ok(cross<.30,cross);
+  for(const [x,z] of [...RIDGE_LOOP,[-54,307.99],[54,307.99],...RIDGE_LOOP.slice().reverse(),[0,33]]){
+    world.update(1/60,12,{x,z});scene.updateMatrixWorld(true);
+    const stats=d.lodStats();assert.equal(stats.totalTiles,153);
+    assert.equal(stats.createdMeshObjects,10);assert.ok(stats.activeDetail<=9);
+    if(z<40)continue;
+    const ray=new T.Raycaster(new T.Vector3(x,90,z),new T.Vector3(0,-1,0));
+    const hit=ray.intersectObjects([d.terrain.coarseMesh,...d.terrain.detailMeshes.filter(m=>m.visible)],false)[0];
+    assert.ok(hit&&Math.abs(hit.point.y-(terrainHeight(x,z)-.015))<.09,{x,z});
+  }
+  assert.equal(region.visible,false);
   assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
 });

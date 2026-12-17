@@ -11,6 +11,7 @@ const isWK=engine==='webkit';
 const opts=isWK?{}:{executablePath:process.env.CHROMIUM_BIN,args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']};
 const browser=await (isWK?webkit:chromium).launch(opts);
 const captures=process.env.CAPTURE_DIR;
+const routeShots=process.env.ROUTE_SHOTS?new Set(process.env.ROUTE_SHOTS.split(',')):null;
 if(captures)await mkdir(captures,{recursive:true});
 const ctx=await browser.newContext({viewport:{width:Number(process.env.WIDTH||720),height:Number(process.env.HEIGHT||460)},deviceScaleFactor:Number(process.env.SCALE||.74),...(!isWK?{offline:true}:{}),...(process.env.VIDEO_DIR?{recordVideo:{dir:process.env.VIDEO_DIR,size:{width:960,height:600}}}:{})});
 const page=await ctx.newPage(),trace=[],errors=[],network=[],held=new Set();
@@ -193,8 +194,8 @@ try{
       [-8.2,201.6,null],[-10,207.6,'aqueduct-approach'],[-10.2,212.5,'aqueduct-crossing'],[-8,216.7,'tarn-overlook'],[-16,219,null],[-18.5,219,'tarn-probe'],[-15.5,219,null],[-8,216.7,null],
       [-5.6,223,null],[-3.3,231,'north-shore-road'],[1.8,237,null],[5.3,244.2,null],[5.6,251.5,'north-road-cut'],[4.4,257.3,'north-cairn'],
       [0,263,null],[-6,269,null],[-13,275,null],[-18,280,'north-windthrow'],
-      [-13,275,null],[-6,269,null],[0,263,null],[4.4,257.3,'north-fork-west-return'],
-      [8.5,264.4,null],[13.5,270,null],[19,275.5,null],[23.6,280.8,'north-watch-post'],
+      [-16,288,'north-ridge-west'],[-11,295,null],[-3,300,null],[6,302,'north-ridge-lookout'],
+      [14,298,null],[20,292,'north-ridge-east'],[23.6,280.8,'north-watch-post'],
       [19,275.5,null],[13.5,270,null],[8.5,264.4,null],[4.4,257.3,'north-fork-east-return'],
       [5.6,251.5,null],[5.3,244.2,null],[1.8,237,null],[-3.3,231,null],[-5.6,223,null],[-8,216.7,'north-shore-return'],
       [-10.2,212.5,null],[-10,207.6,null],[-8.2,201.6,null],[-4.2,195.1,null],[.3,188.8,null],[3.6,181.5,null],[6,175,null],[9,169.1,null],
@@ -213,10 +214,12 @@ try{
           else if(label==='tarn-probe')await tarnContact();
           else if(label){
             await keys(new Set());
-            const yaw=label==='north-windthrow'?-1.65:label==='north-watch-post'?1.59:0;
-            if(yaw)await aimExplore(yaw);
-            await pixels(label);stamp(label,await read());
-            if(yaw)await aimExplore(0);
+            if(!routeShots||routeShots.has(label)){
+              const yaw=label==='north-windthrow'?-1.65:label==='north-watch-post'?1.59:label==='north-ridge-lookout'?-.75:0;
+              if(yaw)await aimExplore(yaw);
+              await pixels(label);stamp(label,await read());
+              if(yaw)await aimExplore(0);
+            }else stamp(label,s);
           }
           if(++routeIndex===route.length)break;
           continue;
