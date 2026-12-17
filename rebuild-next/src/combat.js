@@ -1,3 +1,4 @@
+import {TARN_SIGNAL_BELL} from './environment/tarn-signal.js';
 import {createRidgeSentinel,hitRidgeSentinel,stepRidgeSentinel,combatTarget} from './ridge-sentinel.js';
 import { DISTRICT_BOUNDS, DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './environment/north-district.js';
 import { MARKET_WELL } from './environment/village-market.js';
@@ -27,7 +28,30 @@ export function createGame(mode='title'){
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
-    gateOpen:false,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
+    gateOpen:false,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
+}
+// Only a previously lit signal replaces the ordinary restart. A new
+// approach still starts at the orchard with none of its world state carried.
+export function restartGame(previous){
+  if(previous.mode!=='death'||!previous.tarnSignalLit)return createGame('approach');
+  const next=createGame('explore'),bell=TARN_SIGNAL_BELL,p=next.player;
+  next.t=previous.t;next.gateOpen=true;next.wonAt=previous.wonAt;
+  next.boss={...previous.boss,hp:0,phase:'dead',age:Math.max(4,previous.boss.age)};
+  next.kilnEmberUsed=previous.kilnEmberUsed;
+  next.tarnSignalLit=true;next.tarnSignalLitAt=previous.tarnSignalLitAt;
+  if(previous.ridgeSentinel.hp===0)next.ridgeSentinel={...previous.ridgeSentinel};
+  p.x=bell.returnX;p.z=bell.returnZ;p.face=bell.returnYaw;
+  p.maxStamina=previous.player.maxStamina;p.stamina=p.maxStamina;
+  return next;
+}
+function strikeTarnSignal(s,air){
+  const p=s.player,b=TARN_SIGNAL_BELL;
+  if(s.mode!=='explore'||!s.gateOpen||s.tarnSignalLit||air||p.airTime>=0)return;
+  const dx=b.hitX-p.x,dz=b.hitZ-p.z;
+  if(Math.hypot(dx,dz)>b.range||Math.abs(angleDiff(angle(dx,dz),p.face))>.94
+    ||p.z<222.90||p.z>224.48||p.x<-25.33||p.x>-23.20)return;
+  s.tarnSignalLit=true;s.tarnSignalLitAt=s.t;s.attackLanded=true;
+  emit(s,'tarn-signal',{x:b.x,z:b.z});
 }
 const emit=(s,id,data={})=>s.events.push({id,...data});
 const DISTRICT_FOOTINGS=DISTRICT_HOUSES.map(([x,z,w,d,,,turn])=>({
@@ -318,7 +342,10 @@ export function tick(s,input,dt=STEP){
       p.attack+=dt/attackDuration(p);
       if(airCut?p.attack>.35&&p.attack<.50:p.attack>.30&&p.attack<.52){
         if(s.mode==='fight')attackBoss(s,airCut);
-        else if(!s.attackLanded)hitRidgeSentinel(s,terrainHeight,airCut);
+        else if(!s.attackLanded){
+          hitRidgeSentinel(s,terrainHeight,airCut);
+          if(!s.attackLanded)strikeTarnSignal(s,airCut);
+        }
       }
       if(p.attack>=1)p.attack=-1;
     }

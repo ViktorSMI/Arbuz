@@ -696,3 +696,39 @@ test('sentry damage, disengagement, local death and confirmed no second wake',()
   advance({dz:-1},240);advance({dz:1},240);assert.equal(e.hp,0);
   assert.equal(p.maxStamina,108);assert.equal(events.filter(x=>x==='sentinel-relic').length,1);
 });
+
+test('tarn signal takes a real grounded facing strike, then rings exactly once',()=>{
+  const run=(x,z,face,kind='ground')=>{
+    const s=createGame('explore'),p=s.player;s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+    p.x=x;p.z=z;p.face=face;
+    if(kind==='air'){p.airTime=.08;p.airY=3.88;p.airV=.8;}
+    let rings=0;
+    for(let i=0;i<200;i++){
+      tick(s,{attackHeld:true,attack:i===0});
+      rings+=s.events.filter(e=>e.id==='tarn-signal').length;
+    }
+    return {s,rings};
+  };
+  assert.equal(run(-8,216.7,0).rings,0);
+  assert.equal(run(-23.80,223.38,Math.PI).rings,0);
+  const {s,rings}=run(-23.80,223.38,0);
+  assert.equal(rings,1);
+  assert.ok(s.tarnSignalLit&&s.gateOpen&&s.mode==='explore');
+  assert.equal(s.player.hp,100);
+});
+
+test('only a lit signal restores the landing, with combat clean and world rewards intact',async()=>{
+  const {restartGame}=await import('./src/combat.js');
+  const {TARN_SIGNAL_BELL:b}=await import('./src/environment/tarn-signal.js');
+  const s=createGame('death');
+  assert.equal(restartGame(s).mode,'approach');
+  s.t=203;s.tarnSignalLit=true;s.tarnSignalLitAt=89;s.kilnEmberUsed=true;
+  s.ridgeSentinel.hp=0;s.ridgeSentinel.phase='dead';s.ridgeSentinel.claimed=true;s.player.maxStamina=108;
+  const r=restartGame(s);
+  assert.equal(r.mode,'explore');assert.ok(r.gateOpen&&r.tarnSignalLit&&r.kilnEmberUsed);
+  assert.deepEqual([r.player.x,r.player.z,r.player.face],[b.returnX,b.returnZ,b.returnYaw]);
+  assert.deepEqual([r.boss.hp,r.player.hp,r.player.stamina,r.player.attack,r.player.roll],[0,100,108,-1,-1]);
+  assert.equal(r.tarnSignalLitAt,89);assert.ok(r.ridgeSentinel.claimed);
+  const reset=restartGame({...s,ridgeSentinel:{...s.ridgeSentinel,hp:23,claimed:false}});
+  assert.equal(reset.ridgeSentinel.hp,46);assert.equal(reset.ridgeSentinel.phase,'dormant');
+});

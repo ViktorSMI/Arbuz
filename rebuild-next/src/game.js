@@ -12,7 +12,7 @@ import {createDodgeKey} from './dodge-key.js';
 import {DISTRICT_HOUSES} from './environment/north-district.js';
 import { createTarnContacts } from './tarn-contact.js';
 import { createGuardian } from './guardian.js';
-import { createGame,tick,bossPose,STEP } from './combat.js';
+import { createGame,restartGame,tick,bossPose,STEP } from './combat.js';
 import { makeSound } from './audio.js';
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 const heroAudio=makeSound();
@@ -200,7 +200,13 @@ for(const el of document.querySelectorAll('[data-key]')){
   for(const t of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(t,()=>release(code));
 }
 function start(event){
-  heroAudio.ready();tarnContacts.reset();state=createGame('approach');held.clear();pressed.clear();dodgeKey.clear();targetLock=false;cameraYaw=camInputYaw=camInputPitch=0;gateAnim=0;flash=0;bump=0;nextFoot=0;evades=0;
+  heroAudio.ready();tarnContacts.reset();state=restartGame(state);held.clear();pressed.clear();dodgeKey.clear();targetLock=false;
+  cameraYaw=camInputYaw=state.player.face;camInputPitch=0;gateAnim=state.gateOpen?1:0;flash=0;bump=0;nextFoot=0;evades=0;
+  if(state.mode==='explore'){
+    const p=state.player,y=terrainHeight(p.x,p.z),a=p.face;
+    camAt.set(p.x-Math.sin(a)*5.75-Math.cos(a)*.69,y+3.04,p.z-Math.cos(a)*5.75+Math.sin(a)*.69);
+    camAim.set(p.x+Math.sin(a)*2.2,y+1.03,p.z+Math.cos(a)*2.2);
+  }
   $('veil').hidden=true;$('veil').classList.remove('center');$('hud').hidden=false;document.body.classList.add('play');
   pointer.start(Boolean(event)&&matchMedia('(pointer:fine)').matches);
 }
@@ -233,6 +239,7 @@ function effect(ev){
   if(id==='hero-hit'){particles.burst(ev.x,terrainHeight(ev.x,ev.z)+(ev.encounter?.75:1.28),ev.z,[1,.51,.20],15,3.0);bump=.10;}
   if(id==='sentinel-cleared')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.58,ev.z,[.82,.41,.18],24,2.2);
   if(id==='sentinel-relic')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.55,ev.z,[1,.68,.34],16,1.2);
+  if(id==='tarn-signal')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+1.36,ev.z,[1,.67,.35],18,1.36);
   if(id==='roll')particles.burst(p.x,terrainHeight(p.x,p.z)+.14,p.z,[.53,.67,.48],11,1.9);
   if(id==='ember-rest')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.20,ev.z,[1,.61,.28],14,1.25);
   if(id==='hurt'){flash=.86;bump=.28;particles.burst(p.x,terrainHeight(p.x,p.z)+.83,p.z,[1,.14,.07],18,3.3);}
@@ -308,6 +315,7 @@ function updateView(dt){
   cameraYaw=camInputYaw;
   heroAudio.environment(p.x,p.z,cameraYaw,mode==='explore');
   kilnEmber.update(time,state.kilnEmberUsed);
+  world.district.tarnSignal.update(state.t,state.tarnSignalLit,state.tarnSignalLitAt);
   const sentry=state.ridgeSentinel;
   ridgeSentinel.root.visible=mode!=='title'&&Math.hypot(p.x-sentry.x,p.z-sentry.z)<36;
   if(ridgeSentinel.root.visible)ridgeSentinel.update(sentry,terrainHeight(sentry.x,sentry.z));
@@ -371,6 +379,6 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-terrainHeight(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-terrainHeight(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
 }});
 requestAnimationFrame(loop);

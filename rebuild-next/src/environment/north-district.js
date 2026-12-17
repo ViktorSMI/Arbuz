@@ -1,3 +1,4 @@
+import {createTarnSignal} from './tarn-signal.js';
 import {WIND_SADDLE_TRAIL,WIND_SADDLE_LOOKOUT,gradeWindSaddle,windSaddleCover,createWindSaddle} from './wind-saddle.js';
 import {createMeridianWaystation} from './meridian-waystation.js';
 import {MERIDIAN_WAYSTATION_TRAIL,meridianWaystationCover} from './meridian-waystation-layout.js';
@@ -172,6 +173,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createSlateTarn(T,tarn,{height,grain});
   const landing=new T.Group();landing.name='Slate tarn: north-bank landing';tarn.add(landing);
   createTarnLanding(T,landing,{height,grain});
+  const tarnSignal=createTarnSignal(T,tarn,{height,grain});
   const cairn=new T.Group();cairn.name='Fourth sector: north slate cut';root.add(cairn);
   createCairnCut(T,cairn,{height,grain});
   const farFork=new T.Group();farFork.name='Fifth sector: windfall and watch post';root.add(farFork);
@@ -507,6 +509,6 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     basinSector.visible=z>=282;
     market.visible=x<8&&z>=72&&z<=164;
   }
-  return {group:root,update,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};
+  return {group:root,update,tarnSignal,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};
 }
 
