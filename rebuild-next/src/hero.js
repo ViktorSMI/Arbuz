@@ -490,7 +490,7 @@ export function createHero(T) {
   }
   let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
-  function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
     state.stride=(state.stride+dt*(5.4+5.4*state.weight)*state.weight)%TAU;
@@ -555,6 +555,7 @@ export function createHero(T) {
     const [,load,strike,turn,upperX,upperY,upperZ,elbowX,bladeX,bladeY,bladeZ]=poseCut(Math.max(0,a));
     const draw=carry>0?0:load,sweep=carry>0?0:strike;
     const cutWeight=carry>0?carry:1;
+    const airWind=airCut&&a>=0?rise(a/.18)*(1-rise((a-.18)/.17)):0;
     const attackBlend=a<0?0:rise(a/.125)*(1-rise((a-.71)/.29))*cutWeight;
     const airborne=jump>=0&&!dead;
     const tuckKnees=airborne?rise(jump/.095)*(.30+.70*rise((verticalSpeed+4.2)/7)):0;
@@ -631,7 +632,7 @@ export function createHero(T) {
       const rest=(1-rise((travel.speed-.025)/.55))*rise(rollTravelFade);
       groundPose(ground,weight,rest);
     }
-    arms[1].rotation.x+=upperX*cutWeight;
+    arms[1].rotation.x+=upperX*cutWeight-.32*airWind;
     arms[1].rotation.y+=upperY*cutWeight;
     arms[1].rotation.z+=upperZ*cutWeight;
     arms[1].userData.elbow.rotation.x+=elbowX*cutWeight;
@@ -644,7 +645,7 @@ export function createHero(T) {
       handInverse.copy(body.quaternion).multiply(rib.quaternion).multiply(arms[1].quaternion)
         .multiply(arms[1].userData.elbow.quaternion).multiply(hand.quaternion).invert();
       currentBlade.copy(bladeAxis).applyQuaternion(sword.quaternion);
-      aimedBlade.set(bladeX,bladeY,bladeZ).normalize();
+      aimedBlade.set(bladeX,bladeY+.81*airWind,bladeZ).normalize();
       if(carry>0&&entryYaw!==0)aimedBlade.applyAxisAngle(yawAxis,entryYaw);
       aimedBlade.applyQuaternion(handInverse);
       swordAim.setFromUnitVectors(currentBlade,aimedBlade).multiply(sword.quaternion);

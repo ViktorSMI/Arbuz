@@ -16,11 +16,11 @@ export const PATTERNS=[
 const WALLS={minX:-11,maxX:11,minZ:-2.2};
 export function createGame(mode='title'){
   return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,face:0,vx:0,vz:0,
-    attack:-1,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,
+    attack:-1,attackKind:'ground',airAttackUsed:false,airAttackHeld:false,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,
     airTime:-1,airY:0,airV:0,airSpeed:0,landTime:-1,
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
-    pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
+    pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
     gateOpen:false,events:[],fightAt:0,wonAt:0};
 }
 const emit=(s,id,data={})=>s.events.push({id,...data});
@@ -128,13 +128,21 @@ function choosePattern(b){
   if(b.cycle===0)return 0;
   return b.hp<=b.maxHp*.54 ? [2,0,1,2,1][(b.cycle-1)%5] : [1,0,1,0][(b.cycle-1)%4];
 }
-function attackBoss(s){
+function attackBoss(s,air=false){
   if(s.attackLanded)return;
   const p=s.player,b=s.boss;if(s.mode!=='fight'||b.hp<=0)return;
   const dx=b.x-p.x,dz=b.z-p.z,d=Math.hypot(dx,dz);
-  if(d>2.78 || Math.abs(angleDiff(angle(dx,dz),p.face))>1.24)return;
+  if(d>(air?2.36:2.78)||Math.abs(angleDiff(angle(dx,dz),p.face))>(air?1.00:1.24))return;
+  if(air){
+    if(p.airTime<0)return; // no delayed ground hit when the knight lands
+    const floor=terrainHeight(b.x,b.z);
+    // The cutting span of the blade crosses the guardian's body in Y,
+    // in addition to the range/angle check in the horizontal plane.
+    if(p.airY+.55>floor+2.22||p.airY+1.08<floor+.48)return;
+    s.airHits++;
+  }
   s.attackLanded=true;
-  const dmg=(b.phase==='stagger'?38:23)+(p.combo===2?7:0);
+  const dmg=air?(b.phase==='stagger'?42:32):(b.phase==='stagger'?38:23)+(p.combo===2?7:0);
   b.hp=Math.max(0,b.hp-dmg);b.hit=1;b.flinch=.10;
   emit(s,'hero-hit',{damage:dmg,boss:true,x:b.x,z:b.z});
   if(!b.hp){phase(s,'dead');s.mode='won';s.gateOpen=true;s.wonAt=s.t;emit(s,'victory');}
@@ -199,11 +207,13 @@ export function tick(s,input,dt=STEP){
   }
   if(p.landTime>=0){p.landTime+=dt;if(p.landTime>.16)p.landTime=-1;}
   if(input.jump&&p.airTime<0&&p.roll<0&&p.attack<0&&!input.guard&&p.hit<=0&&!input.roll){
-    p.airTime=0;p.landTime=-1;p.airY=terrainHeight(p.x,p.z);p.airV=5.8;
+    p.airTime=0;p.landTime=-1;p.airAttackUsed=false;p.airY=terrainHeight(p.x,p.z);p.airV=5.8;
     p.airSpeed=Math.max(5.55,Math.hypot(p.vx,p.vz));
     s.jumps++;emit(s,'jump');
   }
   const airborne=p.airTime>=0;
+  if(!input.attackHeld&&!input.attack)p.airAttackHeld=false;
+  const airRecovery=p.attackKind==='air'&&p.attack>=0&&p.attack<.74;
   p.sprinting=false;
   if(!input.sprint||s.mode!=='fight')p.sprintExhausted=false;
   const prev=p.block;
@@ -211,7 +221,7 @@ export function tick(s,input,dt=STEP){
   p.guardAge=p.block?(prev?p.guardAge+dt:0):1;
   if(p.block&&s.mode==='fight'&&Math.hypot(b.x-p.x,b.z-p.z)<7)p.face=angle(b.x-p.x,b.z-p.z);
   const back=Boolean(input.backstep)&&!dx&&!dz, dodgeCost=back?12:24;
-  if(input.roll&&!airborne&&p.roll<0&&p.stamina>=dodgeCost&&p.rollCD<=0){
+  if(input.roll&&!airborne&&!airRecovery&&p.roll<0&&p.stamina>=dodgeCost&&p.rollCD<=0){
     if(!dx&&!dz){const dir=back?-1:1;dx=dir*Math.sin(p.face);dz=dir*Math.cos(p.face);}
     p.roll=0;p.rollKind=back?'backstep':'dodge';p.rollAngle=0;p.rollGround=0;p.rollCD=back?.37:.57;p.stamina-=dodgeCost;
     p.rollDirX=dx;p.rollDirZ=dz;p.attack=-1;if(!back)p.face=angle(dx,dz);p.block=false;
@@ -226,16 +236,21 @@ export function tick(s,input,dt=STEP){
     p.rollAngle+=d/shapeRadius;p.rollGround+=d;p.vx=p.rollDirX*d/dt;p.vz=p.rollDirZ*d/dt;p.distance+=d;
     if(p.roll>=1)p.roll=-1;
   } else {
-    if(!airborne&&(input.attack||input.attackHeld)&&p.attack<0&&!p.block&&p.stamina>=12){
+    if(airborne&&input.attack&&!p.airAttackUsed&&p.attack<0&&p.hit<=0&&p.stamina>=18&&p.airTime>=.035){
+      if(lock)p.face=angle(b.x-p.x,b.z-p.z);
+      p.attack=0;p.attackKind='air';p.airAttackUsed=true;p.airAttackHeld=true;
+      p.lastAttackStart=s.t;p.stamina-=18;s.attacks++;s.airAttacks++;s.attackLanded=false;emit(s,'swing',{air:true});
+    }
+    if(!airborne&&(input.attack||input.attackHeld&&!p.airAttackHeld)&&p.attack<0&&!p.block&&p.stamina>=12){
       if(s.mode==='fight'&&Math.hypot(b.x-p.x,b.z-p.z)<3.7)p.face=angle(b.x-p.x,b.z-p.z);
       p.combo=s.t<p.comboEnd?(p.combo+1)%3:0;p.comboEnd=s.t+1.02;
-      p.attack=0;p.lastAttackStart=s.t;p.stamina-=12;s.attacks++;s.attackLanded=false;emit(s,'swing',{combo:p.combo});
+      p.attack=0;p.attackKind='ground';p.lastAttackStart=s.t;p.stamina-=12;s.attacks++;s.attackLanded=false;emit(s,'swing',{combo:p.combo});
     }
     p.sprinting=Boolean(!airborne&&input.sprint&&(dx||dz)&&p.attack<0&&!p.block&&!p.sprintExhausted&&p.stamina>1.0);
     const speed=airborne?p.airSpeed:p.attack>=0?1.3:p.block?1.57:p.sprinting?7.55:5.55;
     if(p.sprinting&&s.mode==='fight'){p.stamina=Math.max(0,p.stamina-dt*15);if(p.stamina<=1)p.sprintExhausted=true;}
     let fx=dx*speed,fz=dz*speed;
-    if(p.attack>=.27&&p.attack<.46){fx+=Math.sin(p.face)*2.4;fz+=Math.cos(p.face)*2.4;}
+    if(p.attackKind!=='air'&&p.attack>=.27&&p.attack<.46){fx+=Math.sin(p.face)*2.4;fz+=Math.cos(p.face)*2.4;}
     const steer=Math.min(1,dt*(airborne?6.0:13));
     p.vx+=(fx-p.vx)*steer;p.vz+=(fz-p.vz)*steer;
     p.distance+=movePlayer(s,p.vx*dt,p.vz*dt);
@@ -248,8 +263,9 @@ export function tick(s,input,dt=STEP){
       }else p.airY=next;
     }
     if(p.attack>=0){
-      p.attack+=dt/(p.combo===2?.54:.46);
-      if(p.attack>.30&&p.attack<.52)attackBoss(s);
+      const airCut=p.attackKind==='air';
+      p.attack+=dt/(airCut?.37:p.combo===2?.54:.46);
+      if(airCut?p.attack>.35&&p.attack<.50:p.attack>.30&&p.attack<.52)attackBoss(s,airCut);
       if(p.attack>=1)p.attack=-1;
     }
   }

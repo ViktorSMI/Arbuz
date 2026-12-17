@@ -305,3 +305,48 @@ test('the forest kiln mouth is walkable but its back and side masonry are solid'
   for(let i=0;i<120;i++)tick(g,{dx:1},STEP);
   assert.ok(p.x>5.65);
 });
+
+test('a deliberate jump slash hits once only where height and angle overlap',()=>{
+  function attempt({bossZ=26.05,raise=0,timing=18,held=false}={}){
+    const s=createGame('fight'),p=s.player,b=s.boss;
+    Object.assign(p,{x:0,z:24,face:0});
+    Object.assign(b,{x:0,z:bossZ,phase:'stagger',age:0});
+    let contacts=0;
+    for(let i=0;i<112;i++){
+      tick(s,{jump:i===0,attack:i===timing||i===timing+7,attackHeld:held&&i>=timing},STEP);
+      if(i===1)p.airY+=raise;
+      contacts+=s.events.filter(o=>o.id==='hero-hit').length;
+    }
+    return {s,contacts};
+  }
+  const success=attempt();assert.equal(success.s.airAttacks,1);assert.equal(success.s.airHits,1);
+  assert.equal(success.contacts,1);assert.equal(success.s.boss.hp,132);
+  for(const cfg of [{bossZ:21.95},{bossZ:27.46},{raise:2.4},{timing:66}]){
+    const {s,contacts}=attempt(cfg);
+    assert.equal(s.airAttacks,1,JSON.stringify(cfg));
+    assert.equal(s.airHits,0,JSON.stringify(cfg));
+    assert.equal(contacts,0,JSON.stringify(cfg));
+    assert.equal(s.boss.hp,174);
+  }
+  const held=attempt({held:true});
+  assert.equal(held.s.airAttacks,1);
+  assert.equal(held.s.attacks,1);
+  assert.equal(held.contacts,1);
+});
+
+test('a jump slash has landing recovery and cannot queue an air roll',()=>{
+  const s=createGame('explore'),p=s.player;s.gateOpen=true;s.boss.phase='dead';
+  Object.assign(p,{x:4.5,z:258});
+  for(let i=0;i<75;i++){
+    tick(s,{jump:i===0,attack:i===54,roll:i===57},STEP);
+    assert.equal(s.rolls,0);
+  }
+  assert.equal(s.airAttacks,1);
+  assert.ok(p.airTime<0);
+  assert.ok(p.attack>0&&p.attack<.74);
+  tick(s,{roll:true},STEP);
+  assert.equal(s.rolls,0);
+  for(let i=0;i<48;i++)tick(s,{},STEP);
+  tick(s,{roll:true},STEP);
+  assert.equal(s.rolls,1);
+});
