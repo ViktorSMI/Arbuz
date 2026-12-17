@@ -1,3 +1,4 @@
+import {createWindGusts} from './wind-gusts.js';
 import {installGroundSurface} from './ground-surface.js';
 import {createWaystationCache} from './waystation-cache.js';
 import {createForkBreach} from './fork-breach.js';
@@ -194,6 +195,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const waystationCache=createWaystationCache(T,basinSector,{height,grain});
   const windSaddle=new T.Group();windSaddle.name='Eighth sector: wind saddle pass';root.add(windSaddle);
   createWindSaddle(T,windSaddle,{height,grain});
+  const windGusts=createWindGusts(T,windSaddle,{height,grain});
   const market=new T.Group();market.name='Village: Well Market Square';root.add(market);
   createVillageMarket(T,market,{height,grain});
   const yards=new T.Group();yards.name='Village: connected working yards';root.add(yards);
@@ -517,6 +519,6 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     basinSector.visible=z>=282;
     market.visible=x<8&&z>=72&&z<=164;
   }
-  return {group:root,update,tarnSignal,forkBreach,waystationCache,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};
+  return {group:root,update,tarnSignal,forkBreach,waystationCache,windGusts,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};
 }
 

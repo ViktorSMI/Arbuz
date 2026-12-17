@@ -1,7 +1,7 @@
 import {creekAcoustics,createCreekSound} from './creek-audio.js';
 const V=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function makeSound(){
-  let ac,bus,noise,air,creek,begun=false;
+  let ac,bus,noise,air,creek,saddle,begun=false;
   function ready(){
     if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
       ac=new C();bus=ac.createGain();bus.gain.value=.32;bus.connect(ac.destination);
@@ -55,11 +55,30 @@ export function makeSound(){
     else if(id==='sentinel-relic'){tone(392,392,.15,.28,'sine');tone(587.33,587.33,.10,.49,'sine',.09);}
     else if(id==='step')hiss(390+Math.random()*150,130,.22,.11);
   }
-  function environment(x,z,yaw,exploring){
+  function environment(x,z,yaw,exploring,pressure=0){
     if(!ac)return;
     const target=creekAcoustics(x,z,yaw,exploring);
     if(!creek&&target.level>0)creek=createCreekSound(ac,bus);
     creek?.update(target,!exploring);
+    const next=exploring?V(pressure,0,1):0;
+    if(!saddle&&next>.01){
+      const source=ac.createBufferSource();source.buffer=noise;source.loop=true;
+      const low=ac.createBiquadFilter();low.type='bandpass';low.frequency.value=410;low.Q.value=.46;
+      const gain=ac.createGain();gain.gain.value=0;
+      const pan=ac.createStereoPanner?.();
+      source.connect(low);low.connect(gain);
+      if(pan){gain.connect(pan);pan.connect(bus);}else gain.connect(bus);
+      source.start();saddle={gain,pan,level:0,bearing:0};
+    }
+    if(saddle){
+      const level=.26*next,bearing=.63*Math.cos(yaw);
+      if(Math.abs(level-saddle.level)>.009||!level&&saddle.level){
+        saddle.gain.gain.setTargetAtTime(level,ac.currentTime,.16);saddle.level=level;
+      }
+      if(saddle.pan&&Math.abs(bearing-saddle.bearing)>.035){
+        saddle.pan.pan.setTargetAtTime(bearing,ac.currentTime,.18);saddle.bearing=bearing;
+      }
+    }
   }
   return {ready,event,environment};
 }

@@ -848,3 +848,24 @@ test('crypt walls, earned gate and separate one-time loot stay consistent across
   s.mode='death';const retry=restartGame(s);
   assert.equal(retry.mode,'explore');assert.equal(retry.crypt.inside,false);assert.equal(retry.crypt.claimed,true);
 });
+
+test('only the exposed saddle wind moves a standing knight; lee and guard resist, rolls stay intact',async()=>{
+  const {saddleWind}=await import('./src/saddle-wind.js');
+  const {WIND_LEE}=await import('./src/environment/wind-gusts.js');
+  let peak=0,best=0;
+  for(let j=0;j<1800;j++){const t=j/120,w=saddleWind(t,3.1,406.8);if(w>best){best=w;peak=t;}}
+  assert.ok(best>.57,{best,peak});
+  const stand=(x,z,guard=false,roll=false)=>{
+    const s=createGame('explore');s.gateOpen=true;s.t=Math.max(peak-.20,0);
+    const p=s.player;p.x=x;p.z=z;p.face=0;
+    for(let n=0;n<65;n++)tick(s,{guard,roll:roll&&n===0,dz:roll?1:0});
+    return {x:p.x,z:p.z};
+  };
+  const open=stand(3.1,406.8),guard=stand(3.1,406.8,true),lee=stand(WIND_LEE.x,WIND_LEE.z),quiet=stand(3.1,383);
+  assert.ok(3.1-open.x>.24,open);
+  assert.ok(3.1-guard.x<.15,guard);
+  assert.ok(WIND_LEE.x-lee.x<.09,lee);
+  assert.equal(quiet.x,3.1);
+  const free=stand(3.1,406.8,false,true);
+  assert.ok(Math.abs(free.x-3.1)<.18&&free.z>410.8,free);
+});

@@ -1,3 +1,4 @@
+import {saddleWind} from './saddle-wind.js';
 import {CRYPT_PORTAL_FOOT,createCrypt,cryptHeight,cryptGateOpen,cryptSlide,useCrypt,cryptTarget,hitCrypt,stepCrypt} from './crypt.js';
 import {WAYSTATION_CACHE} from './environment/waystation-cache.js';
 import {guardBlockCost} from './guard-cost.js';
@@ -367,6 +368,9 @@ export function tick(s,input,dt=STEP){
       const t=clamp((p.attack-.04)/.58,0,1),carry=1-t*t*(3-2*t);
       fx=p.runX*p.runSpeed*carry+fx*(1-carry);fz=p.runZ*p.runSpeed*carry+fz*(1-carry);
     }else if(p.attackKind!=='air'&&p.attack>=.27&&p.attack<.46){fx+=Math.sin(p.face)*2.4;fz+=Math.cos(p.face)*2.4;}
+    // Readable east-to-west crosswind on the exposed pass. Bracing
+    // resists most of it; a roll keeps its existing solved motion.
+    if(s.mode==='explore'&&s.gateOpen)fx-=saddleWind(s.t,p.x,p.z)*(p.block?.18:airborne?.82:1.24);
     const steer=Math.min(1,dt*(airborne?6.0:13));
     p.vx+=(fx-p.vx)*steer;p.vz+=(fz-p.vz)*steer;
     const fromX=p.x,fromZ=p.z,traveled=movePlayer(s,p.vx*dt,p.vz*dt);
