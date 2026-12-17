@@ -1,3 +1,4 @@
+import {addProduceStall} from './produce-stall.js';
 import {createMarketWaylamp} from './market-waylamp.js';
 // The small square occupies the island between two walkable village lanes.
 // Bounding circle of the authored stonework, including the staggered coping.
@@ -61,6 +62,7 @@ export function createVillageMarket(T,group,{height,grain}){
   for(const S of MARKET_STALLS){
     const B=height(S.x,S.z),c=Math.cos(S.yaw),s=Math.sin(S.yaw);
     const part=(key,a,b,dy,sx,sy,sz,tint,roll=0,g=box,mat=defaultMat)=>add(key,S.x+c*a+s*b,B+dy,S.z-s*a+c*b,sx,sy,sz,tint,S.yaw,roll,g,mat);
+    if(S===MARKET_STALLS[0]){addProduceStall(T,part,S);continue;}
     for(const a of [-1,1])for(const b of [-1,1])part('Market: timber',a*(S.w*.45),b*(S.d*.42),1.05,.117,2.20,.133,timber);
     part('Market: faded linen',0,0,1.97,S.w*1.08,.88,S.d,S.tint,0,roof,cloth);
     for(let j=0;j<7;j++)part('Market: faded linen',(j-3)*S.w*.145,-S.d*.523,1.95,.269,.29,.037,j%2?S.tint:0x8b816a,.044*Math.sin(j),box,cloth);

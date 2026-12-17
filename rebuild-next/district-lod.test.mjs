@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {MARKET_WELL} from './src/environment/village-market.js';
+import {MARKET_WELL,MARKET_STALLS} from './src/environment/village-market.js';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
@@ -892,5 +892,42 @@ test('laid garden rubble occupies the old boundary, seats into terrain and leave
         assert.equal(ray.intersectObjects(pieces,false).length,0,{x,z,yaw});
       }
     }
+  }
+});
+
+test('produce stall has a real hanging valance and remains entirely on the old market island',()=>{
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  w.update(1/60,8,{x:-33.1,z:110.3});scene.updateMatrixWorld(true);
+  const parts=[];
+  d.group.traverse(o=>{if(o.isInstancedMesh&&o.name.startsWith('Produce stall:'))parts.push(o);});
+  assert.equal(parts.length,6);
+  const produce=parts.find(o=>o.name==='Produce stall: apples and roots');
+  assert.equal(produce.count,17);
+  const fabric=parts.find(o=>o.name==='Produce stall: tailored linen');
+  const hanging=parts.find(o=>o.name==='Produce stall: folded valance');
+  assert.notEqual(fabric.geometry,hanging.geometry);
+  assert.equal(fabric.material,hanging.material);
+  assert.ok(fabric.material.map.isDataTexture);
+  assert.equal(d.group.getObjectByName('Market: faded linen').count,8);
+  let triangles=0,instances=0,min=Infinity;
+  const S=MARKET_STALLS[0],C=Math.cos(S.yaw),Q=Math.sin(S.yaw),m=new T.Matrix4(),p=new T.Vector3();
+  for(const o of parts){
+    const a=o.geometry.attributes.position;instances+=o.count;triangles+=(o.geometry.index?.count??a.count)*o.count/3;
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,m);
+      for(let j=0;j<a.count;j++){
+        p.fromBufferAttribute(a,j).applyMatrix4(m);
+        const X=p.x-S.x,Z=p.z-S.z;
+        assert.ok(Math.abs(X*C-Z*Q)<S.w*.571&&Math.abs(X*Q+Z*C)<S.d*.536,{X,Z});
+        min=Math.min(min,districtRoadDistance(p.x,p.z));
+      }
+    }
+  }
+  assert.equal(instances,67);assert.ok(triangles<=2700,triangles);assert.ok(min>2.40,min);
+  for(const [x,z,yaw] of [[-34.4,111.8,.70],[-35.6,116.3,.2],[-27.4,121.4,2.33],[-24.1,116.4,3.27],[-23.7,111,-.06]]){
+    const y=terrainHeight(x,z),cx=x-Math.sin(yaw)*5.75-Math.cos(yaw)*.69,cz=z-Math.cos(yaw)*5.75+Math.sin(yaw)*.69;
+    const eye=new T.Vector3(cx,Math.max(y+3.04,terrainHeight(cx,cz)+1.3),cz);
+    const aim=new T.Vector3(x,y+1.03,z).sub(eye),dist=aim.length();
+    assert.equal(new T.Raycaster(eye,aim.normalize(),.12,dist).intersectObjects(parts,false).length,0,{x,z,yaw});
   }
 });
