@@ -451,14 +451,32 @@ export function createHero(T) {
       }
     }
   }
+  let rollTravelFade=1;
   function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
     state.stride=(state.stride+dt*(5.4+5.4*state.weight)*state.weight)%TAU;
     const walkingDistrict=typeof ground==='function'&&!dead&&dodge<0&&attack<0&&hit<0;
     advanceTravel(walkingDistrict,dt);
-    const weight=walkingDistrict?Math.min(1,travel.speed/5.3):state.weight;
-    const stride=walkingDistrict?travel.phase*TAU:state.stride, cycle=Math.sin(stride), v=Math.cos(stride);
+    // A free roll has residual motion, but travel's foot locks were reset
+    // every frame of the tuck. Hand the stride over from the unfolding pose
+    // instead of snapping to a freshly initialized walk cycle. A roll that
+    // has stopped at a wall does not start a walking transition.
+    if(walkingDistrict&&cloakCycle.lastDodge>=0&&travel.speed>.42){
+      rollTravelFade=0;
+      travel.phase=state.stride/TAU;
+    }else rollTravelFade=walkingDistrict?Math.min(1,rollTravelFade+dt/.14):1;
+    let weight=walkingDistrict?Math.min(1,travel.speed/5.3):state.weight;
+    let stride=walkingDistrict?travel.phase*TAU:state.stride;
+    if(rollTravelFade<1){
+      const handoff=rise(rollTravelFade),from=state.stride/TAU;
+      const difference=(travel.phase-from+1.5)%1-.5;
+      weight=lerp(state.weight,weight,handoff);
+      stride=((from+difference*handoff+1)%1)*TAU;
+      travel.duty=lerp(.57,travel.duty,handoff);
+      travel.blend*=handoff;
+    }
+    const cycle=Math.sin(stride),v=Math.cos(stride);
     const tuckUp=dodge>=0 && dodge<1 && !dead;
     const observed=Math.max(0,distance-cloakCycle.lastDistance);
     const newRoll=cloakCycle.lastDodge<0 || dodge<cloakCycle.lastDodge;

@@ -4,6 +4,7 @@ import * as T from 'three';
 import {createGame,tick,STEP} from './src/combat.js';
 import {createHero} from './src/hero.js';
 import {terrainHeight} from './src/world.js';
+import {DISTRICT_HOUSES,LODGE_FOOTING_SCALE} from './src/environment/north-district.js';
 
 function fixture(){
   const hero=createHero(T),soles=[];
@@ -78,4 +79,48 @@ test('displacement drives the pace: a blocked traveler settles even if the movem
   const after=soles.map(o=>o.matrixWorld.elements.map((value,i)=>i===12||i===14?value:0));
   assert(before.every((basis,j)=>basis.every((v,k)=>Math.abs(v-after[j][k])<.0025)),JSON.stringify({before,after}));
   assert(soles.every(o=>!o.userData.travelSupport));
+});
+
+function sampleUnfold(start,input,ground){
+  const {hero,soles}=fixture(),s=createGame('explore'),p=s.player,point=new T.Vector3();
+  s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+  [p.x,p.z]=start;
+  let old=null,pre=null,first=null,bottom=Infinity,recovery=0,span=0,sawRoll=false;
+  for(let frame=0;frame<58;frame++){
+    for(let sub=0;sub<2;sub++)tick(s,frame===0&&sub===0?{...input,roll:true}:{},STEP);
+    hero.root.position.set(p.x,ground(p.x,p.z),p.z);hero.root.rotation.y=p.face;
+    hero.update({time:frame/60,dt:1/60,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),ground,dodge:p.roll,rollAngle:p.rollAngle,distance:p.distance});
+    hero.root.updateMatrixWorld(true);
+    const now=soles.map(mesh=>point.fromBufferAttribute(mesh.geometry.attributes.position,0).applyMatrix4(mesh.matrixWorld).sub(hero.root.position).clone());
+    if(p.roll>=0){sawRoll=true;pre=now;span=Math.hypot(p.x-start[0],p.z-start[1]);}
+    else if(sawRoll&&recovery<9){
+      if(!first)first=now.map((v,i)=>v.distanceTo(pre[i]));
+      if(old&&recovery>0){
+        // The initial fix must not simply defer a new large jump by a frame.
+        assert(Math.max(...now.map((v,i)=>v.distanceTo(old[i])))<.28);
+      }
+      for(const mesh of soles){
+        const pos=mesh.geometry.attributes.position;
+        for(let k=0;k<pos.count;k++)if(pos.getY(k)<=-.346){
+          point.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrixWorld);
+          bottom=Math.min(bottom,point.y-ground(point.x,point.z));
+        }
+      }
+      recovery++;
+    }
+    old=now;
+  }
+  assert.equal(recovery,9);
+  return {first,bottom,span};
+}
+
+test('free roll recovery blends local boot poses into travel without changing the blocked control',()=>{
+  const free=sampleUnfold([0,48],{dz:1},()=>0);
+  // Align the same input against the normal of the first rotated lodge.
+  const [x,z,,depth,,,yaw]=DISTRICT_HOUSES[0],dx=Math.sin(yaw),dz=Math.cos(yaw);
+  const offset=-(depth*LODGE_FOOTING_SCALE[1]*.5+.58);
+  const blocked=sampleUnfold([x+offset*dx,z+offset*dz],{dx,dz},()=>0);
+  assert(free.span>4&&blocked.span<.8,JSON.stringify({free,blocked}));
+  assert(Math.max(...free.first)<.10&&free.bottom>-.015,JSON.stringify(free));
+  assert(Math.max(...blocked.first)<.09&&blocked.bottom>-.015,JSON.stringify(blocked));
 });
