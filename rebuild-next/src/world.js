@@ -1,6 +1,7 @@
 import {createNorthDistrict,northDistrictHeight,orchardFeederCenter,ORCHARD_SEAM_Z} from './environment/north-district.js';
 import {createArenaWater} from './environment/arena-water.js';
 import {installOrchardLighting} from './environment/orchard-lighting.js';
+import {createOrchardEdgeGround} from './environment/orchard-edge-ground.js';
 /* Procedural, offline orchard and ruined conservatory. */
 export function terrainHeight(x,z) {
   const radial=Math.hypot(x,z-25), blend=smooth(9.7,15.5,radial);
@@ -259,6 +260,7 @@ export function createWorld({THREE:T,scene,renderer}) {
   groundTex.wrapS=groundTex.wrapT=T.RepeatWrapping;groundTex.repeat.set(26,29);
   groundTex.magFilter=T.LinearFilter;groundTex.minFilter=T.LinearMipmapLinearFilter;groundTex.generateMipmaps=true;groundTex.needsUpdate=true;
   const ground=new T.Mesh(terrainG,mat({vertexColors:true,map:groundTex,bumpMap:groundTex,bumpScale:.032,roughness:.97}));ground.receiveShadow=true;group.add(ground);
+  group.add(createOrchardEdgeGround(T,terrainHeight,ground.material));
   // Dark shallow rain patches hug the height field exactly; no physics objects.
   const pp=[],pc=[];
   for(const [x,z,rx,rz,n] of [[-2.5,2,.61,1.37,11],[2.68,3.91,.77,1.56,13],[-2.15,7.9,.45,1.34,12],[2.32,10,.36,1.0,10],[-2.4,17.7,.86,1.08,12],[5.1,27.3,1.33,.46,11],[-4.8,30.9,1.59,.70,15]]){

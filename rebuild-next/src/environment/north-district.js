@@ -1,3 +1,4 @@
+import {createTerrainTiles} from './district-terrain-tiles.js';
 /* North district: the first bounded stretch, not the eventual 50-km map.
    One deterministic height field supplies the rendered ground, road strips,
    prop bases and player/camera height via the exported world terrainHeight. */
@@ -14,18 +15,15 @@ const ROUTES=[
 ];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const n=clamp((x-a)/(b-a));return n*n*(3-2*n);};
-function nearest(x,z,a,b){
-  const dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz));
-  const u=a[0]+dx*t,v=a[1]+dz*t;
-  return {d:Math.hypot(x-u,z-v),x:u,z:v};
-}
 function roadNear(x,z){
-  let r={d:Infinity,x:0,z:0};
+  let best=Infinity,xNear=0,zNear=0;
   for(const path of ROUTES)for(let j=1;j<path.length;j++){
-    const n=nearest(x,z,path[j-1],path[j]);
-    if(n.d<r.d)r=n;
+    const a=path[j-1],b=path[j],dx=b[0]-a[0],dz=b[1]-a[1];
+    const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz));
+    const u=a[0]+dx*t,v=a[1]+dz*t,d=Math.hypot(x-u,z-v);
+    if(d<best){best=d;xNear=u;zNear=v;}
   }
-  return r;
+  return {d:best,x:xNear,z:zNear};
 }
 export const districtRoadDistance=(x,z)=>roadNear(x,z).d;
 export const orchardFeederCenter=z=>-.13*Math.sin((z-35)*.55);
@@ -45,23 +43,18 @@ export function northDistrictHeight(x,z){
 export function createNorthDistrict({THREE:T,scene,height,grain}){
   const root=new T.Group();root.name='First north district';scene.add(root);
   const statics=new T.Group();root.add(statics);
-  const geom=new T.BufferGeometry(),positions=[],colors=[],coords=[],indices=[];
   const wide=171,deep=101,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
-  for(let j=0;j<=deep;j++)for(let i=0;i<=wide;i++){
-    const x=left+i*STEP_X,z=top+j*dz, y=height(x,z),d=districtRoadDistance(x,z);
-    const w=1-smooth(1.40,2.82,d),e=smooth(1.8,13.3,y),cut=.40+.25*Math.sin(x*.954+z*.632)+.21*Math.sin(z*1.69-x*.82);
-    c.copy(soil).lerp(ridge,e*.84).lerp(pebble,cut*.28).lerp(sand,w*.86);
-    c.multiplyScalar(.81+.22*cut+(1-smooth(1.1,3.8,d))*.05);
-    positions.push(x,y-.015,z);colors.push(c.r,c.g,c.b);coords.push(x*.26,z*.26);
-    if(i<wide&&j<deep){const a=j*(wide+1)+i,b=a+wide+1;indices.push(a,b,a+1,a+1,b,b+1);}
-  }
-  geom.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  geom.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  geom.setAttribute('uv',new T.Float32BufferAttribute(coords,2));
-  geom.setIndex(indices);geom.computeVertexNormals();
-  const terrain=new T.Mesh(geom,new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}));terrain.receiveShadow=true;statics.add(terrain);
-
+  const terrain=createTerrainTiles(T,statics,{
+    left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,height,
+    material:new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),
+    shade(x,z,y,color){
+      const d=districtRoadDistance(x,z),w=1-smooth(1.40,2.82,d),e=smooth(1.8,13.3,y);
+      const cut=.40+.25*Math.sin(x*.954+z*.632)+.21*Math.sin(z*1.69-x*.82);
+      color.copy(soil).lerp(ridge,e*.84).lerp(pebble,cut*.28).lerp(sand,w*.86);
+      color.multiplyScalar(.81+.22*cut+(1-smooth(1.1,3.8,d))*.05);
+    }
+  });
   // Road ribbons follow the exact same height function and fade into the
   // coarse terrain color. At the junction faded edges can overlap harmlessly.
   const rp=[],rc=[],ruv=[],ri=[];
@@ -195,6 +188,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   // This milestone is a *fixed* district. Rendering batches are toggled at
   // coarse regional thresholds; no streamed kilometer-level world exists yet.
   function update(player){
+    terrain.update(player);
     if(!player)return;
     const {x,z}=player;
     root.visible=z>=31.3;
@@ -202,6 +196,6 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     zones.lodge.visible=z>41&&x<24;
     zones.ridge.visible=z>43&&x>-45;
   }
-  return {group:root,update};
+  return {group:root,update,lodStats:terrain.stats,terrain};
 }
 

@@ -1,0 +1,131 @@
+/* Fixed district chunks, not a 50-km streaming implementation.
+   Fine/full-grid tile rims are shared even with the sparse-center LOD, so both
+   sides have exactly the same vertices and direct edges (no skirts). */
+export function createTerrainTiles(T, group, config) {
+  const {
+    left,top,dx,dz,xSegments,zSegments,height,shade,material,
+    columns=9,rows=6,tilesXStep=19,tilesZStep=17
+  }=config;
+  const nearRadius=1,maxDetail=(nearRadius*2+1)**2,tiles=[],lookup=new Map();
+  const color=new T.Color();
+  const mk=()=>({positions:[],colors:[],normals:[],uvs:[],indices:[]});
+  function vertex(out,i,j){
+    const x=left+i*dx,z=top+j*dz,y=height(x,z);
+    const e=.07,dxH=(height(x+e,z)-height(x-e,z))/(2*e),dzH=(height(x,z+e)-height(x,z-e))/(2*e);
+    const n=1/Math.hypot(dxH,1,dzH);
+    shade(x,z,y,color);
+    out.positions.push(x,y-.015,z);out.normals.push(-dxH*n,n,-dzH*n);
+    out.colors.push(color.r,color.g,color.b);out.uvs.push(x*.26,z*.26);
+    return out.positions.length/3-1;
+  }
+  function vertexAt(out,t,i,j){
+    return vertex(out,t.x+i,t.z+j);
+  }
+  function geom(T,out){
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(out.positions,3));
+    g.setAttribute('normal',new T.Float32BufferAttribute(out.normals,3));
+    g.setAttribute('color',new T.Float32BufferAttribute(out.colors,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(out.uvs,2));
+    return g;
+  }
+  function high(t){
+    const out=mk(),nx=t.w,nz=t.h;
+    for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++)vertexAt(out,t,i,j);
+    for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
+      const a=j*(nx+1)+i,b=a+nx+1;out.indices.push(a,b,a+1,a+1,b,b+1);
+    }
+    const g=geom(T,out);g.setIndex(out.indices);g.name='Fine terrain '+t.key;
+    return g;
+  }
+  const coarseArrays=mk();
+  function low(t){
+    const points=new Map(), out=coarseArrays, indexStart=out.indices.length;
+    const at=(i,j)=>{
+      const key=i+':'+j;
+      if(!points.has(key))points.set(key,vertexAt(out,t,i,j));
+      return points.get(key);
+    };
+    const step=4;
+    for(let j=0;j<t.h;j+=step)for(let i=0;i<t.w;i+=step){
+      const i1=Math.min(i+step,t.w),j1=Math.min(j+step,t.h),edge=[];
+      // Same start and end corner on both cells, and *every* outer rim point.
+      for(let v=j;v<j1;v+=i===0?1:j1-j)edge.push(at(i,v));
+      for(let u=i;u<i1;u+=j1===t.h?1:i1-i)edge.push(at(u,j1));
+      for(let v=j1;v>j;v-=i1===t.w?1:j1-j)edge.push(at(i1,v));
+      for(let u=i1;u>i;u-=j===0?1:i1-i)edge.push(at(u,j));
+      // Using an actual sampled midpoint also improves coarse hills/ridge profile.
+      const c=at((i+i1)*.5,(j+j1)*.5);
+      for(let k=0;k<edge.length;k++)out.indices.push(c,edge[k],edge[(k+1)%edge.length]);
+    }
+    t.coarse=out.indices.slice(indexStart);
+  }
+  for(let ix=0;ix<columns;ix++)for(let iz=0;iz<rows;iz++){
+    const x=ix*tilesXStep,z=iz*tilesZStep,key=ix+':'+iz;
+    const t={ix,iz,key,x,z,w:Math.min(tilesXStep,xSegments-x),h:Math.min(tilesZStep,zSegments-z)};
+    if(t.w<=0||t.h<=0)continue;
+    tiles.push(t);lookup.set(key,t);low(t);
+  }
+  const coarseGeometry=geom(T,coarseArrays);
+  const activeIndices=new T.BufferAttribute(new Uint32Array(coarseArrays.indices.length),1);
+  activeIndices.setUsage(T.DynamicDrawUsage);coarseGeometry.setIndex(activeIndices);
+  const coarseMesh=new T.Mesh(coarseGeometry,material);
+  coarseMesh.name='District: one combined far terrain mesh';coarseMesh.receiveShadow=true;group.add(coarseMesh);
+  const blank=new T.BufferGeometry(),pool=[];
+  for(let i=0;i<maxDetail;i++){
+    const mesh=new T.Mesh(blank,material);
+    mesh.name='District: reusable detailed tile '+i;mesh.receiveShadow=true;mesh.visible=false;group.add(mesh);
+    pool.push({mesh,tile:null});
+  }
+  let active=new Set(),lastKey=null,built=0,disposed=0,capacity=0;
+  function setCoarse(){
+    let first=0;
+    for(const t of tiles)if(!active.has(t.key)){
+      activeIndices.array.set(t.coarse,first);
+      first+=t.coarse.length;
+    }
+    coarseGeometry.setDrawRange(0,first);
+    activeIndices.needsUpdate=true;
+    capacity=first/3;
+  }
+  setCoarse();
+  function update(player){
+    let key='off',ix=-10,iz=-10;
+    if(player&&player.z>=top-9){
+      ix=Math.max(0,Math.min(columns-1,Math.floor((player.x-left)/(tilesXStep*dx))));
+      iz=Math.max(0,Math.min(rows-1,Math.floor((player.z-top)/(tilesZStep*dz))));
+      key=ix+':'+iz;
+    }
+    if(lastKey===key)return;
+    lastKey=key;
+    const next=new Set();
+    for(let x=ix-nearRadius;x<=ix+nearRadius;x++)for(let z=iz-nearRadius;z<=iz+nearRadius;z++){
+      const k=x+':'+z;if(lookup.has(k))next.add(k);
+    }
+    for(const slot of pool)if(slot.tile&&!next.has(slot.tile.key)){
+      slot.mesh.geometry.dispose();disposed++;slot.mesh.geometry=blank;
+      slot.mesh.visible=false;slot.tile=null;
+    }
+    for(const k of next){
+      if(active.has(k))continue;
+      const slot=pool.find(a=>!a.tile),tile=lookup.get(k);
+      if(!slot||!tile)continue;
+      slot.mesh.geometry=high(tile);built++;
+      slot.mesh.visible=true;slot.tile=tile;
+    }
+    active=next;setCoarse();
+  }
+  function stats(){
+    const activeMeshes=pool.filter(slot=>slot.tile);
+    return {
+      totalTiles:tiles.length,maxDetail,createdMeshObjects:pool.length+1,
+      activeDetail:activeMeshes.length,farMeshObjects:1,
+      builtDetailGeometries:built,disposedDetailGeometries:disposed,
+      residentDetailGeometries:built-disposed,
+      dynamic:activeMeshes.reduce((sum,s)=>sum+s.mesh.geometry.index.count/3,0),far:capacity,
+      activeKeys:[...active]
+    };
+  }
+  return {update,stats,coarseMesh,detailMeshes:pool.map(s=>s.mesh)};
+}
+
