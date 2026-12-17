@@ -3,6 +3,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { createWorld,terrainHeight } from './world.js';
 import { createHero } from './hero.js';
 import { createExploreCamera } from './explore-camera.js';
+import { createTarnContacts } from './tarn-contact.js';
 import { createGuardian } from './guardian.js';
 import { createGame,tick,bossPose,STEP } from './combat.js';
 import { makeSound } from './audio.js';
@@ -144,6 +145,7 @@ function makeParticles(){
   return {burst,update};
 }
 const particles=makeParticles();
+const tarnContacts=createTarnContacts(T,scene,terrainHeight);
 const bladeArc=new T.Mesh(new T.RingGeometry(1.04,1.74,42,1,-Math.PI*.76,Math.PI*.8),new T.MeshBasicMaterial({color:0xffdb9b,transparent:true,depthWrite:false,opacity:.28,side:T.DoubleSide,blending:T.AdditiveBlending}));
 const slash=new T.Group();bladeArc.rotation.set(-Math.PI*.43,.1,.5);slash.add(bladeArc);scene.add(slash);
 const danger=new T.Group(),rim=new T.MeshBasicMaterial({color:0xdf8d47,transparent:true,opacity:.45,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending});
@@ -182,7 +184,7 @@ for(const el of document.querySelectorAll('[data-key]')){
   for(const t of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(t,()=>release(code));
 }
 function start(){
-  heroAudio.ready();state=createGame('approach');held.clear();pressed.clear();cameraYaw=camInputYaw=0;gateAnim=0;flash=0;bump=0;nextFoot=0;evades=0;
+  heroAudio.ready();tarnContacts.reset();state=createGame('approach');held.clear();pressed.clear();cameraYaw=camInputYaw=0;gateAnim=0;flash=0;bump=0;nextFoot=0;evades=0;
   $('veil').hidden=true;$('veil').classList.remove('center');$('hud').hidden=false;document.body.classList.add('play');
 }
 $('play').addEventListener('click',start);
@@ -263,13 +265,18 @@ function loop(now){
   const elapsed=clamp((now-last)*.001,.001,.175),dt=Math.min(elapsed,.065);last=now;time+=dt;carry=Math.min(.18,carry+elapsed);
   flash=Math.max(0,flash-dt*2.8);bump=Math.max(0,bump-dt*.8);
   if(state.mode!=='title'&&state.mode!=='death'&&state.mode!=='ending'){
-    let i=0;while(carry>=STEP&&i++<22){tick(state,gameInput(),STEP);for(const ev of state.events)effect(ev);carry-=STEP;}
+    let i=0;while(carry>=STEP&&i++<22){
+      tick(state,gameInput(),STEP);
+      if(state.mode==='explore')tarnContacts.sample(state.player.x,state.player.z,state.player.roll>=0);
+      for(const ev of state.events)effect(ev);
+      carry-=STEP;
+    }
   } else {carry=0;pressed.clear();}
   if(state.player.roll<0&&state.player.distance>nextFoot){
     nextFoot=state.player.distance+.66;
     if(Math.hypot(state.player.vx,state.player.vz)>.65)heroAudio.event('step');
   }
-  updateView(dt);updateHud();particles.update(dt);renderer.render(scene,camera);frame++;
+  updateView(dt);updateHud();particles.update(dt);tarnContacts.update(dt);renderer.render(scene,camera);frame++;
   requestAnimationFrame(loop);
 }
 function resize(){
@@ -283,6 +290,6 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},attacks:state.attacks,rolls:state.rolls,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,renderMode:'direct',view:{yaw:cameraYaw},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},attacks:state.attacks,rolls:state.rolls,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw},gateOpen:state.gateOpen};
 }});
 requestAnimationFrame(loop);

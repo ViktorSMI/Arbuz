@@ -60,6 +60,42 @@ async function lodgeSolid(){
   await pixels('lodge-wall');
   stamp('lodge-blocks-walk-and-roll',{...(await read()),walked,rolled});
 }
+async function tarnContact(){
+  await keys(new Set());
+  const prior=await read(),width=page.viewportSize().width,height=page.viewportSize().height;
+  assert.equal(prior.water.emitted,0,'Dry road or creek deck left a tarn wake');
+  const drag=async(a,b)=>{
+    await page.mouse.move(a,height*.56);
+    await page.mouse.down();
+    await page.mouse.move(b,height*.56,{steps:6});
+    await page.mouse.up();
+  };
+  const start=width*.25;
+  await drag(start,start+262);
+  await wait(()=>Math.abs(window.__arbuz().view.yaw+1.572)<.01);
+  await keys(new Set(['w']));
+  const report=await page.evaluate(async ()=>{
+    for(let i=0;i<210;i++){
+      await new Promise(r=>requestAnimationFrame(r));
+      const s=window.__arbuz();
+      if(s.water.active>=1&&s.player.x<-19.94)
+        return {s,png:document.querySelector('canvas').toDataURL('image/png')};
+    }
+    throw new Error('No visible wake during the shoreline walk');
+  });
+  await keys(new Set());
+  assert(report.s.water.emitted>0 && report.s.water.active>0);
+  const png=Buffer.from(report.png.split(',')[1],'base64');
+  assert(png.length>10000);
+  if(captures)await writeFile(resolve(captures,'tarn-contact.png'),png);
+  stamp('tarn-water-contact',report.s);
+  await wait(()=>window.__arbuz().water.active===0);
+  const still=await read();
+  await page.waitForTimeout(400);
+  assert.equal((await read()).water.emitted,still.water.emitted,'Standing in water continued to emit');
+  await drag(start+262,start);
+  await wait(()=>Math.abs(window.__arbuz().view.yaw)<.01);
+}
 async function pixels(label){
   const png=await page.locator('canvas').screenshot({timeout:90000});
   if(captures)await writeFile(resolve(captures,label+'.png'),png);
@@ -98,7 +134,7 @@ try{
       [27.1,122.1,null],[24,126,null],[23,132.2,null],[21.4,138.8,null],[18.8,145.6,null],[17,152.8,'creek-crossing'],
       [15.1,158.4,null],[11.7,165.2,null],[9,169.1,'wooded-saddle'],
       [6,175,null],[3.6,181.5,null],[.3,188.8,null],[-4.2,195.1,'tarn-descent'],
-      [-8.2,201.6,null],[-10,207.6,'aqueduct-approach'],[-10.2,212.5,'aqueduct-crossing'],[-8,216.7,'tarn-overlook'],
+      [-8.2,201.6,null],[-10,207.6,'aqueduct-approach'],[-10.2,212.5,'aqueduct-crossing'],[-8,216.7,'tarn-overlook'],[-16,219,null],[-18.5,219,'tarn-probe'],[-15.5,219,null],[-8,216.7,null],
       [-10.2,212.5,null],[-10,207.6,null],[-8.2,201.6,null],[-4.2,195.1,null],[.3,188.8,null],[3.6,181.5,null],[6,175,null],[9,169.1,null],
       [11.7,165.2,null],[15.1,158.4,null],[17,152.8,null],[18.8,145.6,null],[21.4,138.8,null],[23,132.2,null],[24,126,null],[27.1,122.1,null],[30.6,120.8,null],
       [34.1,121.8,null],[37.8,122,null],[40.6,121,null],[42.25,119.3,null],[42.7,117,null],[42,115,null],[31.4,99.2,null],[25,90,null],[16.5,79.4,null],[10,73,null],[0,60,null],[0,48,null],[0,33,'returned']
@@ -109,15 +145,16 @@ try{
       if(s.mode==='explore'){
         assert(sawFight&&sawWon&&s.gateOpen&&b.hp===0&&s.rolls>=2&&s.attacks>0&&s.evades>0);
         const [x,z,label]=route[routeIndex];
-        if(Math.hypot(x-p.x,z-p.z)<(label==='lodge-probe'?.65:1.20)){
+        if(Math.hypot(x-p.x,z-p.z)<(label==='tarn-probe'?.55:label==='lodge-probe'?.65:1.20)){
           if(label==='lodge-probe')await lodgeSolid();
+          else if(label==='tarn-probe')await tarnContact();
           else if(label){await keys(new Set());await pixels(label);stamp(label,s);}
           if(++routeIndex===route.length)break;
           continue;
         }
         const dx=x-p.x,dz=z-p.z,largest=Math.max(Math.abs(dx),Math.abs(dz));
-        if(Math.abs(dx)>Math.max(label==='lodge-probe'?.19:.28,largest*.48))k.add(dx>0?'a':'d');
-        if(Math.abs(dz)>Math.max(label==='lodge-probe'?.19:.28,largest*.48))k.add(dz>0?'w':'s');
+        if(Math.abs(dx)>Math.max(label==='lodge-probe'||label==='tarn-probe'?.19:.28,largest*.48))k.add(dx>0?'a':'d');
+        if(Math.abs(dz)>Math.max(label==='lodge-probe'||label==='tarn-probe'?.19:.28,largest*.48))k.add(dz>0?'w':'s');
       }
       assert.notEqual(s.mode,'death',JSON.stringify(s));
       if(s.mode==='approach'){k.add('w');if(!roll1){roll1=true;roll=true;}}
