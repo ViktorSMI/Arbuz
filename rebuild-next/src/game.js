@@ -234,7 +234,7 @@ function updateView(dt){
   if(mode==='title')hero.root.position.set(-2.06,terrainHeight(-2.06,.24),.24);else hero.root.position.set(p.x,y,p.z);guardian.root.position.set(b.x,by,b.z);guardian.root.rotation.y=b.face;
   hero.root.visible=true;guardian.root.visible=b.phase!=='dead'||b.age<3.8;
   heroShadow.position.copy(hero.root.position);heroShadow.position.y+=.026;bossShadow.position.set(b.x,by+.028,b.z);bossShadow.visible=guardian.root.visible;
-  hero.update({time:mode==='title'?time:state.t,distance:p.distance,dt,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),attack:p.attack,dodge:p.roll,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
+  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:mode==='explore'?terrainHeight:undefined,dt,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),attack:p.attack,dodge:p.roll,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
   guardian.update({...bossPose(b),time:state.t,dt,move:b.phase==='idle'&&Math.hypot(b.x-p.x,b.z-p.z)>2.1?.57:0,hit:b.hit});
   slash.visible=p.attack>.28&&p.attack<.68;slash.position.set(p.x,y+.88,p.z);slash.rotation.y=p.face-(p.attack-.45)*2.2;
   bladeArc.material.opacity=slash.visible?.31*Math.sin(Math.PI*clamp((p.attack-.28)/.40,0,1)):0;

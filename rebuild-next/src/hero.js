@@ -291,7 +291,79 @@ export function createHero(T) {
     for(let j=1;j<attackPose.length;j++)attackPose[j]=lerp(l[j],r[j],f);
     return attackPose;
   }
-  function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,rollAngle=0,distance=NaN,hit=-1,dead=false}={}) {
+  const legIntent=[{},{}], ankleWorld=new T.Vector3(), solePoint=new T.Vector3();
+  const bound=(x,abs)=>Math.max(-abs,Math.min(abs,x));
+  const legA=.314,legB=.425;
+  // The sole is a loft. Sample the low heel/toe rings and their perimeter,
+  // not the ankle pivot: a pitched boot can be below ground at just one end.
+  const soleContact=soles.map(({geometry:g})=>{
+    const a=g.attributes.position,indices=[];
+    for(let i=0;i<a.count;i+=2)if(a.getY(i)<=-.346)indices.push(i);
+    return indices;
+  });
+  function solveTerrainLeg(i,intent){
+    const {z,y,pitch,bank}=intent, sign=i?1:-1;
+    const reach=Math.min(.737,Math.hypot(y,z));
+    const knee=Math.acos(Math.max(-1,Math.min(1,(reach*reach-legA*legA-legB*legB)/(2*legA*legB))));
+    const thigh=Math.atan2(-z,-y)-Math.atan2(legB*Math.sin(knee),legA+legB*Math.cos(knee));
+    feet[i].rotation.set(thigh,sign*.04,sign*.025);
+    shins[i].rotation.x=knee;
+    boots[i].rotation.set(-(thigh+knee)+pitch-body.rotation.x,0,bank-body.rotation.z-sign*.025);
+  }
+  function groundPose(ground,weight){
+    const yaw=root.rotation.y, sx=Math.sin(yaw),cx=Math.cos(yaw),x=root.position.x,z=root.position.z;
+    const df=(ground(x+.32*sx,z+.32*cx)-ground(x-.32*sx,z-.32*cx))/.64;
+    const dc=(ground(x+.26*cx,z-.26*sx)-ground(x-.26*cx,z+.26*sx))/.52;
+    const strength=rise((Math.hypot(df,dc)-.016)/.125);
+    if(!strength)return;
+    // Lean slightly into the slope, with a lowered pelvis that leaves reach
+    // for the downhill foot instead of locking the knee straight at touchdown.
+    const initialDrop=strength*(.044+.077*weight);
+    body.position.y-=initialDrop;
+    body.rotation.x+=bound(df*.29,.13)*strength;
+    body.rotation.z-=bound(dc*.22,.09)*strength;
+    body.updateWorldMatrix(true,true);
+    for(let i=0;i<2;i++){
+      const intent=legIntent[i];
+      ankleWorld.setFromMatrixPosition(boots[i].matrixWorld);
+      const X=ankleWorld.x,Z=ankleWorld.z;
+      const toe=ground(X+sx*.145,Z+cx*.145),heel=ground(X-sx*.115,Z-cx*.115);
+      const outer=ground(X+cx*.073,Z-sx*.073),inner=ground(X-cx*.073,Z+sx*.073);
+      const polish=intent.planted?1:.46;
+      intent.pitch=-Math.atan(bound((toe-heel)/.26,.60))*polish*strength+intent.swingPitch*(1-strength);
+      intent.bank=Math.atan(bound((outer-inner)/.146,.52))*polish*strength;
+      intent.y+=initialDrop;
+    }
+    for(let pass=0;pass<3;pass++){
+      for(let i=0;i<2;i++)solveTerrainLeg(i,legIntent[i]);
+      if(pass===2)break;
+      body.updateWorldMatrix(true,true);
+      let extraDrop=0;
+      for(let i=0;i<2;i++){
+        const intent=legIntent[i],mesh=soles[i],v=mesh.geometry.attributes.position;
+        let gap=Infinity;
+        for(const j of soleContact[i]){
+          solePoint.fromBufferAttribute(v,j).applyMatrix4(mesh.matrixWorld);
+          gap=Math.min(gap,solePoint.y-ground(solePoint.x,solePoint.z));
+        }
+        const clearance=.012+(intent.planted?0:intent.lift*.74);
+        const delta=bound((clearance-gap)*strength,.16);
+        // Swing only corrects impending clipping. Keep the original lift
+        // when it's already safely above the slope.
+        if(intent.planted||delta>0)intent.y+=delta;
+        if(intent.planted && pass===0 && delta<0){
+          const maxReach=Math.sqrt(Math.max(.01,.734**2-intent.z**2));
+          extraDrop=Math.max(extraDrop,-intent.y-maxReach);
+        }
+      }
+      extraDrop=Math.min(.12,extraDrop);
+      if(extraDrop>0){
+        body.position.y-=extraDrop;
+        legIntent[0].y+=extraDrop;legIntent[1].y+=extraDrop;
+      }
+    }
+  }
+  function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
     const weight=state.weight;state.stride=(state.stride+dt*(5.4+5.4*weight)*weight)%TAU;
@@ -349,6 +421,9 @@ export function createHero(T) {
       shins[i].rotation.x=knee;
       boots[i].rotation.x=-(thigh+knee)+(planted?0:.19*Math.sin(walkT*TAU)*weight);
       feet[i].position.y=.867;
+      const intent=legIntent[i];
+      intent.z=stepZ;intent.y=targetY;intent.lift=lift;intent.planted=planted;
+      intent.swingPitch=planted?0:.19*Math.sin(walkT*TAU)*weight;
       arms[i].rotation.set(-p*.34*weight-.46*blend,sign*.10,sign*(.18+.03*weight));
       arms[i].userData.elbow.rotation.set(-.28-Math.max(0,p)*.43*weight-.92*blend,-sign*.03,sign*.04);
     }
@@ -365,6 +440,7 @@ export function createHero(T) {
       }
       body.position.y+=(1-blend)*Math.max(-.026,Math.min(.045,.004-(bottom-root.matrixWorld.elements[13])));
     }
+    if(typeof ground==='function'&&!dead&&!tuckUp&&a<0&&hit<0)groundPose(ground,weight);
     arms[1].rotation.x+=upperX;
     arms[1].rotation.y+=upperY;
     arms[1].rotation.z+=upperZ;
