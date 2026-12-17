@@ -6,6 +6,8 @@ import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
 import {createRidgeMicrotexture} from './src/environment/ridge-ground-material.js';
 import {createTerrainContactShadow} from './src/terrain-contact-shadow.js';
+import {TARN_LANDING_TRAIL,TARN_LANDING_INTERIOR,TARN_SHELTER_SOLIDS,gradeTarnLanding,tarnLandingCover} from './src/environment/tarn-landing-layout.js';
+import {SLATE_TARN} from './src/environment/slate-tarn.js';
 import {CHARCOAL_SPUR,CHARCOAL_KILN_WALLS,charcoalCover,gradeCharcoalSpur} from './src/environment/charcoal-kiln-layout.js';
 import {VILLAGE_SHORTCUT,VILLAGE_YARDS,VILLAGE_WORKBENCH,gradeShortcut,shortcutDistance,yardCover} from './src/environment/village-yard-layout.js';
 import {createRidgeScree} from './src/environment/ridge-scree.js';
@@ -1041,5 +1043,80 @@ test('the wooded saddle trail meets a grounded, open-throat charcoal kiln inside
     }
   }
   assert.ok(grade<.21&&bodyRays>=300,{grade,bodyRays});
+  assert.ok(d.lodStats().activeDetail<=9);
+});
+
+test('the slate tarn footpath and shelter mouth stay on the dry bank',async()=>{
+  const {TARN_LANDING_TRAIL,TARN_LANDING_INTERIOR,gradeTarnLanding}=await import('./src/environment/tarn-landing-layout.js');
+  const {SLATE_TARN}=await import('./src/environment/slate-tarn.js');
+  assert.deepEqual(TARN_LANDING_TRAIL[0],TARN_EXTENSION.at(-1));
+  for(const path of [TARN_LANDING_TRAIL,TARN_LANDING_INTERIOR]){
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i-1],dx=path[i][0]-x,dz=path[i][1]-z,len=Math.hypot(dx,dz);
+      const n=Math.ceil(len/.09);
+      for(const w of [-.55,0,.55]){
+        let prev=null;
+        for(let j=0;j<=n;j++){
+          const X=x+dx*j/n-dz/len*w,Z=z+dz*j/n+dx/len*w,h=terrainHeight(X,Z);
+          assert.ok(h>SLATE_TARN.level+.28,{X,Z,h});
+          if(prev!==null)assert.ok(Math.abs(h-prev)/(len/n)<.37,{X,Z,h,prev});
+          prev=h;
+        }
+      }
+    }
+  }
+  for(const h of [.98,1.8,SLATE_TARN.level])assert.equal(gradeTarnLanding(-24.5,223.1,h,10),h);
+  for(const x of [-8.3,-8,-7.7])assert.equal(gradeTarnLanding(x,216.7,4.88,.95),4.88);
+});
+
+test('the dry tarn landing skirts the old shore rocks and has a walkable shelter entrance',()=>{
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  w.update(1/60,4,{x:-23.65,z:223.2});scene.updateMatrixWorld(true);
+  const landing=d.group.getObjectByName('Slate tarn: north-bank landing');
+  assert.ok(landing&&landing.parent.visible);
+  assert.ok(tarnLandingCover(-23.65,223.2)>.95);
+  assert.equal(gradeTarnLanding(-24.6,222.8,SLATE_TARN.level,9),SLATE_TARN.level);
+  assert.equal(gradeTarnLanding(-8,216.7,9,0),9);
+  assert.ok(landing.children.length<=9);
+  const roof=landing.getObjectByName('Tarn shelter: overlapping shake roof');
+  const wood=landing.getObjectByName('Tarn shelter: split weathered timbers');
+  assert.ok(roof?.isInstancedMesh&&wood?.isInstancedMesh);
+  assert.ok(landing.getObjectByName('Tarn shelter: slack mended net')?.count>=140);
+  const M=new T.Matrix4(),v=new T.Vector3(),start=new T.Vector3();
+  const clearance=(x,z)=>Math.min(...TARN_SHELTER_SOLIDS.map(R=>Math.hypot(
+    Math.max(0,Math.abs(x-R.x)-R.width*.5),Math.max(0,Math.abs(z-R.z)-R.depth*.5))));
+  let triangles=0,foot=0;
+  for(const o of landing.children){
+    const a=o.geometry.attributes.position,n=o.isInstancedMesh?o.count:1;
+    triangles+=n*(o.geometry.index?.count??a.count)/3;
+    if(o===roof||o===wood)for(let i=0;i<n;i++){
+      o.getMatrixAt(i,M);
+      for(let j=0;j<a.count;j++){
+        v.fromBufferAttribute(a,j).applyMatrix4(M);
+        const y=v.y-terrainHeight(v.x,v.z);
+        if(o===roof)assert.ok(y>2.34,{x:v.x,z:v.z,y});
+        else if(y<1.85&&y>.21){
+          foot++;assert.ok(clearance(v.x,v.z)<.018,{x:v.x,z:v.z});
+        }
+      }
+    }
+  }
+  assert.ok(triangles<8000&&foot>=120,{triangles,foot});
+  const nearby=[...landing.children,d.group.getObjectByName('Slate tarn: shore outcrops'),d.group.getObjectByName('Slate tarn: water under the banks')];
+  let g=0,n=0;
+  for(const path of [TARN_LANDING_TRAIL,TARN_LANDING_INTERIOR]){
+    for(let i=1;i<path.length;i++){
+      const [ax,az]=path[i-1],[bx,bz]=path[i],dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),parts=Math.ceil(L*22);
+      for(let k=0;k<parts;k++)for(const side of [-.58,0,.58]){
+        const x=ax+dx*k/parts+dz/L*side,z=az+dz*k/parts-dx/L*side,y=terrainHeight(x,z);
+        const slope=Math.abs(y-terrainHeight(x+dx/parts,z+dz/parts))*parts/L;
+        g=Math.max(g,slope);assert.ok(y>SLATE_TARN.level+.40,{x,z,y});
+        if(k%2!==0)continue;
+        const ray=new T.Raycaster(start.set(x,y+2.17,z),v.set(0,-1,0),0,2.03);
+        assert.equal(ray.intersectObjects(nearby,false).length,0,{x,z,side});n++;
+      }
+    }
+  }
+  assert.ok(g<.275&&n>=620,{g,n});
   assert.ok(d.lodStats().activeDetail<=9);
 });

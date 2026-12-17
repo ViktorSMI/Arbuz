@@ -350,3 +350,30 @@ test('a jump slash has landing recovery and cannot queue an air roll',()=>{
   tick(s,{roll:true},STEP);
   assert.equal(s.rolls,1);
 });
+
+test('the tarn shelter is accessible through the posts but its windbreak stops walking and rolling',async()=>{
+  const {TARN_SHELTER_SOLIDS:[rear,west,east]}=await import('./src/environment/tarn-landing-layout.js');
+  const fixture=(x,z)=>{
+    const g=createGame('explore');g.gateOpen=true;g.boss.phase='dead';
+    Object.assign(g.player,{x,z,face:0});
+    return g;
+  };
+  const z=223.1,g=fixture((west.x+east.x)*.5,z),p=g.player,stop=rear.z-rear.depth*.5-.56;
+  for(let i=0;i<100;i++)tick(g,{dz:1},STEP);
+  assert.ok(p.z>east.z&&Math.abs(p.z-stop)<.003,p.z);
+  for(let i=0;i<60;i++){
+    tick(g,{dz:1,roll:i===0},STEP);
+    assert.ok(p.z<=stop+.0001,p.z);
+  }
+  assert.equal(g.rolls,1);
+  for(let i=0;i<55;i++)tick(g,{dz:-1},STEP);
+  assert.ok(p.z<z);
+  for(const q of [west,east]){
+    const hold=fixture(q.x,z);
+    for(let i=0;i<60;i++)tick(hold,{dz:1},STEP);
+    assert.ok(Math.abs(hold.player.z-(q.z-q.depth*.5-.56))<.003,hold.player.z);
+  }
+  const outside=fixture(-27.1,z);
+  for(let i=0;i<90;i++)tick(outside,{dz:1},STEP);
+  assert.ok(outside.player.z>rear.z+.7);
+});

@@ -1,3 +1,5 @@
+import {createTarnLanding} from './tarn-landing.js';
+import {gradeTarnLanding,tarnLandingCover} from './tarn-landing-layout.js';
 import {createCharcoalKiln} from './charcoal-kiln.js';
 import {charcoalCover,gradeCharcoalSpur} from './charcoal-kiln-layout.js';
 import {installVillageGround} from './village-ground-material.js';
@@ -137,11 +139,11 @@ export function northDistrictHeight(x,z){
     centerY+=(originalProfile(x,z)-centerY)*smooth(106,109,z);
   }
   const newSurface=gradeCharcoalSpur(x,z,gradeShortcut(x,z,ground*(1-cut)+centerY*cut,near.d),near.d);
-  if(tarnBank<=0)return newSurface;
+  if(tarnBank<=0)return gradeTarnLanding(x,z,newSurface,near.d);
   const old=beforeCairnRoads.near(x,z),oldCut=1-smooth(1.4,8.0,old.d);
   const oldY=old.extension?northGrade(old.z):profile(old.x,old.z);
   const oldSurface=ground*(1-oldCut)+oldY*oldCut;
-  return tarnBank>=1?oldSurface:newSurface+(oldSurface-newSurface)*tarnBank;
+  return gradeTarnLanding(x,z,tarnBank>=1?oldSurface:newSurface+(oldSurface-newSurface)*tarnBank,near.d);
 }
 export function createNorthDistrict({THREE:T,scene,height,grain}){
   const root=new T.Group();root.name='First north district';scene.add(root);
@@ -153,6 +155,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createCharcoalKiln(T,kiln,{height,grain,roadDistance});
   const tarn=new T.Group();tarn.name='Third sector: slate tarn and aqueduct';root.add(tarn);
   createSlateTarn(T,tarn,{height,grain});
+  const landing=new T.Group();landing.name='Slate tarn: north-bank landing';tarn.add(landing);
+  createTarnLanding(T,landing,{height,grain});
   const cairn=new T.Group();cairn.name='Fourth sector: north slate cut';root.add(cairn);
   createCairnCut(T,cairn,{height,grain});
   const farFork=new T.Group();farFork.name='Fifth sector: windfall and watch post';root.add(farFork);
@@ -164,6 +168,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createVillageMarket(T,market,{height,grain});
   const yards=new T.Group();yards.name='Village: connected working yards';root.add(yards);
   createVillageYards(T,yards,{height,grain,roadDistance});
+  const bankGravel=new T.Color(0x8c816d), bankDamp=new T.Color(0x676d60);
   const kilnEarth=new T.Color(0x8b7a63),kilnSilt=new T.Color(0x60574b);
   const yardTint=new T.Color(0x8f836b),yardWarm=new T.Color(0x77674e);
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
@@ -183,6 +188,11 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     if(workingTrace>0){
       const soilUse=.51+.27*Math.sin(x*1.31+z*2.17)+.21*Math.cos(x*2.47-z*1.46);
       color.lerp(kilnEarth,workingTrace*(.55+.32*soilUse)).lerp(kilnSilt,workingTrace*(1-soilUse)*.26);
+    }
+    const hauled=tarnLandingCover(x,z)*smooth(2.18,2.56,y);
+    if(hauled>0){
+      const density=.56+.23*Math.sin(x*2.17+z*1.3)+.19*Math.cos(z*3.19-x*3.02);
+      color.lerp(bankGravel,hauled*(.64+.29*density)).lerp(bankDamp,(1-density)*hauled*.24);
     }
     const meadow=smooth(127,145,z)*(1-w*.90);
     color.lerp(soil,meadow*.47);
