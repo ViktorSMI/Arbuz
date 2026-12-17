@@ -3,6 +3,7 @@ import { MARKET_WELL } from './environment/village-market.js';
 import {VILLAGE_WORKBENCH} from './environment/village-yard-layout.js';
 import {CHARCOAL_KILN_WALLS} from './environment/charcoal-kiln-layout.js';
 import {TARN_SHELTER_SOLIDS} from './environment/tarn-landing-layout.js';
+import {MERIDIAN_WAYSTATION_WALLS} from './environment/meridian-waystation-layout.js';
 import {terrainHeight} from './world.js';
 export const STEP=1/120;
 const DODGE_BUFFER=.16;
@@ -32,7 +33,7 @@ const DISTRICT_FOOTINGS=DISTRICT_HOUSES.map(([x,z,w,d,,,turn])=>({
 }));
 const {x:workX,z:workZ,width:workW,depth:workD,yaw:workYaw}=VILLAGE_WORKBENCH;
 DISTRICT_FOOTINGS.push({x:workX,z:workZ,hx:workW*.5,hz:workD*.5,sin:Math.sin(workYaw),cos:Math.cos(workYaw)});
-for(const {x,z,width,depth,yaw} of [...CHARCOAL_KILN_WALLS,...TARN_SHELTER_SOLIDS])
+for(const {x,z,width,depth,yaw} of [...CHARCOAL_KILN_WALLS,...TARN_SHELTER_SOLIDS,...MERIDIAN_WAYSTATION_WALLS])
   DISTRICT_FOOTINGS.push({x,z,hx:width*.5,hz:depth*.5,sin:Math.sin(yaw),cos:Math.cos(yaw)});
 const DISTRICT_SKIN=.00005;
 // One envelope includes the broad rolling shell and never expands through

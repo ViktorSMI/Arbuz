@@ -549,3 +549,27 @@ test('the north exit crosses the old cap and reaches the new boundary without a 
   assert.ok(p.z<308&&p.z>290,p.z);
   assert.equal(s.mode,'explore');
 });
+
+test('the meridian waystation stops walking and rolling at its surviving walls and leaves the north gate open',async()=>{
+  const {MERIDIAN_WAYSTATION_WALLS:[west,east,nw,ne]}=await import('./src/environment/meridian-waystation-layout.js');
+  const place=(x,z)=>{const s=dodgeSequence();Object.assign(s.player,{x,z});return s;};
+  const xWest=west.x+west.width*.5+.56,xEast=east.x-east.width*.5-.56;
+  for(const [dir,bound] of [[-1,xWest],[1,xEast]]){
+    const s=place(22.35,343.25);
+    for(let k=0;k<115;k++)tick(s,{dx:dir},STEP);
+    assert.ok(Math.abs(s.player.x-bound)<.002,JSON.stringify(s.player));
+    for(let k=0;k<58;k++)tick(s,{dx:dir,roll:k===0},STEP);
+    assert.ok(Math.abs(s.player.x-bound)<.002);
+    assert.equal(s.player.rollGround,0);
+  }
+  for(const wall of [nw,ne]){
+    const s=place(wall.x,344.08);
+    for(let k=0;k<85;k++)tick(s,{dz:1},STEP);
+    assert.ok(Math.abs(s.player.z-(wall.z-wall.depth*.5-.56))<.002);
+  }
+  const open=place(22.62,343.2);
+  for(let k=0;k<100;k++)tick(open,{dz:1},STEP);
+  assert.ok(open.player.z>347);
+  for(let k=0;k<158;k++)tick(open,{dz:-1},STEP);
+  assert.ok(open.player.z<341);
+});
