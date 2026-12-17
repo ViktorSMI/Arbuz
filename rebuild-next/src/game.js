@@ -174,7 +174,7 @@ let targetLock=false;
 const pointerHeld=new Set(),pointerPressed=new Set();
 const down=code=>held.has(code)||pointerHeld.has(code);
 const edge=code=>pressed.has(code)||pointerPressed.has(code);
-const commands=['Space','KeyF','KeyQ','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','KeyJ','KeyK','KeyR'];
+const commands=['Space','KeyF','KeyQ','KeyE','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','KeyJ','KeyK','KeyR'];
 function press(code){if(!down(code))pressed.add(code);held.add(code);}
 function release(code){held.delete(code);}
 addEventListener('keydown',e=>{
@@ -230,7 +230,7 @@ function gameInput(){
   const w=+(held.has('KeyW')||held.has('ArrowUp'))-+(held.has('KeyS')||held.has('ArrowDown'));
   const a=+(held.has('KeyD')||held.has('ArrowRight'))-+(held.has('KeyA')||held.has('ArrowLeft'));
   const c=Math.cos(camInputYaw),s=Math.sin(camInputYaw);
-  const i={dx:w*s-a*c,dz:w*c+a*s,attack:edge('KeyJ'),attackHeld:down('KeyJ'),roll:dodge.tap||pressed.has('ShiftLeft')||pressed.has('ShiftRight'),backstep:dodge.tap,jump:pressed.has('KeyF'),sprint:dodge.dash,lockTarget:targetLock,guard:down('KeyK')};
+  const i={dx:w*s-a*c,dz:w*c+a*s,attack:edge('KeyJ'),attackHeld:down('KeyJ'),roll:dodge.tap||pressed.has('ShiftLeft')||pressed.has('ShiftRight'),backstep:dodge.tap,interact:edge('KeyE'),jump:pressed.has('KeyF'),sprint:dodge.dash,lockTarget:targetLock,guard:down('KeyK')};
   pressed.clear();pointerPressed.clear();return i;
 }
 function effect(ev){
@@ -241,6 +241,7 @@ function effect(ev){
   if(id==='sentinel-relic')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.55,ev.z,[1,.68,.34],16,1.2);
   if(id==='tarn-signal')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+1.36,ev.z,[1,.67,.35],18,1.36);
   if(id==='fork-breach')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.72,ev.z,[.57,.40,.23],34,3.2);
+  if(id==='cache-bracer')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.73,ev.z,[.93,.68,.32],16,1.28);
   if(id==='roll')particles.burst(p.x,terrainHeight(p.x,p.z)+.14,p.z,[.53,.67,.48],11,1.9);
   if(id==='ember-rest')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.20,ev.z,[1,.61,.28],14,1.25);
   if(id==='hurt'){flash=.86;bump=.28;particles.burst(p.x,terrainHeight(p.x,p.z)+.83,p.z,[1,.14,.07],18,3.3);}
@@ -318,6 +319,7 @@ function updateView(dt){
   kilnEmber.update(time,state.kilnEmberUsed);
   world.district.tarnSignal.update(state.t,state.tarnSignalLit,state.tarnSignalLitAt);
   world.district.forkBreach.update(state.t,state.forkBreachBroken,state.forkBreachAt);
+  world.district.waystationCache.update(state.t,state.waystationCacheOpened,state.waystationCacheOpenedAt,state.waystationCacheClaimed);
   const sentry=state.ridgeSentinel;
   ridgeSentinel.root.visible=mode!=='title'&&Math.hypot(p.x-sentry.x,p.z-sentry.z)<36;
   if(ridgeSentinel.root.visible)ridgeSentinel.update(sentry,terrainHeight(sentry.x,sentry.z));
@@ -381,6 +383,6 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-terrainHeight(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},forkBreachBroken:state.forkBreachBroken,tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-terrainHeight(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},waystationCacheOpened:state.waystationCacheOpened,waystationCacheClaimed:state.waystationCacheClaimed,forkBreachBroken:state.forkBreachBroken,tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
 }});
 requestAnimationFrame(loop);

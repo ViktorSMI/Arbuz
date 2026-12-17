@@ -770,3 +770,43 @@ test('north cut stone wings block both approaches and a broken fork is retained 
   const s=createGame('death');s.gateOpen=true;s.tarnSignalLit=true;s.forkBreachBroken=true;s.forkBreachAt=90;
   const r=restartGame(s);assert.equal(r.forkBreachBroken,true);assert.equal(r.forkBreachAt,90);
 });
+
+test('waystation hatch is a deliberate two-step discovery; the bracer survives the signal return',async()=>{
+  const {restartGame}=await import('./src/combat.js');
+  const {WAYSTATION_CACHE:c}=await import('./src/environment/waystation-cache.js');
+  const s=createGame('explore'),p=s.player;
+  s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+  Object.assign(p,{x:c.useX,z:c.useZ,face:-Math.PI*.5});
+  tick(s,{interact:true});assert.equal(s.waystationCacheOpened,false);
+  p.face=Math.PI*.5;p.z+=1.3;
+  tick(s,{interact:true});assert.equal(s.waystationCacheOpened,false);
+  p.z=c.useZ;
+  tick(s,{interact:true});assert.equal(s.waystationCacheOpened,true);assert.equal(s.waystationCacheClaimed,false);
+  assert.deepEqual(s.events.map(e=>e.id),['cache-open']);
+  tick(s,{interact:true});assert.equal(s.waystationCacheClaimed,false);
+  for(let k=0;k<90;k++)tick(s,{});
+  assert.equal(s.waystationCacheClaimed,false);
+  tick(s,{interact:true});assert.equal(s.waystationCacheClaimed,true);
+  assert.deepEqual(s.events.map(e=>e.id),['cache-bracer']);
+  tick(s,{interact:true});assert.equal(s.events.length,0);
+  assert.equal(p.maxStamina,100);
+  s.mode='death';s.tarnSignalLit=true;s.forkBreachBroken=true;
+  const r=restartGame(s);assert.ok(r.waystationCacheOpened&&r.waystationCacheClaimed&&r.forkBreachBroken);
+});
+
+test('the wayfarer bracer makes an ordinary guard cheaper without changing parry',()=>{
+  const take=(claimed,parry)=>{
+    const s=createGame('fight'),p=s.player,b=s.boss;
+    s.waystationCacheClaimed=claimed;
+    Object.assign(p,{x:0,z:23.9,face:0,block:true,stamina:75,guardAge:parry?.04:.5});
+    Object.assign(b,{x:0,z:25.5,phase:'strike',age:.076,face:Math.PI,windAim:Math.PI,pattern:0});
+    tick(s,{guard:true});
+    assert.equal(p.hp,100);
+    assert.equal(parry?s.parries:s.blockedHits,1);
+    return 75-p.stamina;
+  };
+  assert.equal(take(false,false),25);
+  assert.equal(take(true,false),18);
+  assert.equal(take(false,true),12);
+  assert.equal(take(true,true),12);
+});

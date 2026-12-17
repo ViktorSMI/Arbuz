@@ -1,3 +1,4 @@
+import {guardBlockCost} from './guard-cost.js';
 export const RIDGE_SENTINEL=Object.freeze({x:35.75,z:124.25,wake:1.30,reset:6.4});
 const angle=(x,z)=>Math.atan2(x,z);
 const turn=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -57,7 +58,8 @@ export function stepRidgeSentinel(s,h,dt){
       if(p.rollKind!=='backstep'&&p.roll>=.055&&p.roll<.73){s.events.push({id:'evade'});return;}
       if(p.block&&Math.abs(turn(face+Math.PI,p.face))<1.45){
         if(p.guardAge<=.19&&p.stamina>=12){p.stamina-=12;s.parries++;change(e,'stagger');s.events.push({id:'parry'});return;}
-        if(p.stamina>=25){p.stamina-=25;s.blockedHits++;s.events.push({id:'block'});return;}
+        const cost=guardBlockCost(s);
+        if(p.stamina>=cost){p.stamina-=cost;s.blockedHits++;s.events.push({id:'block'});return;}
         p.stamina=0;
       }
       p.hp=Math.max(0,p.hp-18);p.hit=1;s.damageTaken+=18;s.events.push({id:'hurt',x:p.x,z:p.z});

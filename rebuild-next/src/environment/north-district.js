@@ -1,3 +1,4 @@
+import {createWaystationCache} from './waystation-cache.js';
 import {createForkBreach} from './fork-breach.js';
 import {createTarnSignal} from './tarn-signal.js';
 import {WIND_SADDLE_TRAIL,WIND_SADDLE_LOOKOUT,gradeWindSaddle,windSaddleCover,createWindSaddle} from './wind-saddle.js';
@@ -187,6 +188,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createMeridianOverlook(T,basinSector,{height,grain});
   const waystation=new T.Group();waystation.name='Meridian basin: roofless waystation court';basinSector.add(waystation);
   createMeridianWaystation(T,waystation,{height,grain});
+  const waystationCache=createWaystationCache(T,basinSector,{height,grain});
   const windSaddle=new T.Group();windSaddle.name='Eighth sector: wind saddle pass';root.add(windSaddle);
   createWindSaddle(T,windSaddle,{height,grain});
   const market=new T.Group();market.name='Village: Well Market Square';root.add(market);
@@ -511,6 +513,6 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     basinSector.visible=z>=282;
     market.visible=x<8&&z>=72&&z<=164;
   }
-  return {group:root,update,tarnSignal,forkBreach,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};
+  return {group:root,update,tarnSignal,forkBreach,waystationCache,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};
 }
 

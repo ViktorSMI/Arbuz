@@ -1,3 +1,5 @@
+import {WAYSTATION_CACHE} from './environment/waystation-cache.js';
+import {guardBlockCost} from './guard-cost.js';
 import {FORK_BARRIER,FORK_STONE_WINGS,rollBreaksFork} from './environment/fork-breach.js';
 import {TARN_SIGNAL_BELL} from './environment/tarn-signal.js';
 import {createRidgeSentinel,hitRidgeSentinel,stepRidgeSentinel,combatTarget} from './ridge-sentinel.js';
@@ -29,7 +31,7 @@ export function createGame(mode='title'){
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
-    gateOpen:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
+    gateOpen:false,waystationCacheOpened:false,waystationCacheOpenedAt:0,waystationCacheClaimed:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
 }
 // Only a previously lit signal replaces the ordinary restart. A new
 // approach still starts at the orchard with none of its world state carried.
@@ -39,6 +41,8 @@ export function restartGame(previous){
   next.t=previous.t;next.gateOpen=true;next.wonAt=previous.wonAt;
   next.boss={...previous.boss,hp:0,phase:'dead',age:Math.max(4,previous.boss.age)};
   next.kilnEmberUsed=previous.kilnEmberUsed;
+  next.waystationCacheOpened=previous.waystationCacheOpened;next.waystationCacheOpenedAt=previous.waystationCacheOpenedAt;
+  next.waystationCacheClaimed=previous.waystationCacheClaimed;
   next.forkBreachBroken=previous.forkBreachBroken;next.forkBreachAt=previous.forkBreachAt;
   next.tarnSignalLit=true;next.tarnSignalLitAt=previous.tarnSignalLitAt;
   if(previous.ridgeSentinel.hp===0)next.ridgeSentinel={...previous.ridgeSentinel};
@@ -54,6 +58,20 @@ function strikeTarnSignal(s,air){
     ||p.z<222.90||p.z>224.48||p.x<-25.33||p.x>-23.20)return;
   s.tarnSignalLit=true;s.tarnSignalLitAt=s.t;s.attackLanded=true;
   emit(s,'tarn-signal',{x:b.x,z:b.z});
+}
+function useWaystationCache(s){
+  if(s.mode!=='explore'||!s.gateOpen||s.waystationCacheClaimed)return;
+  const p=s.player,c=WAYSTATION_CACHE;
+  if(p.airTime>=0||p.roll>=0||p.attack>=0||p.hit>0||p.block
+    ||Math.hypot(p.x-c.useX,p.z-c.useZ)>c.range
+    ||p.x>c.x||Math.abs(angleDiff(angle(c.x-p.x,c.z-p.z),p.face))>.84)return;
+  if(!s.waystationCacheOpened){
+    s.waystationCacheOpened=true;s.waystationCacheOpenedAt=s.t;
+    emit(s,'cache-open',{x:c.x,z:c.z});
+  }else if(s.t-s.waystationCacheOpenedAt>=.65){
+    s.waystationCacheClaimed=true;
+    emit(s,'cache-bracer',{x:c.x,z:c.z});
+  }
 }
 const emit=(s,id,data={})=>s.events.push({id,...data});
 const DISTRICT_FOOTINGS=DISTRICT_HOUSES.map(([x,z,w,d,,,turn])=>({
@@ -203,7 +221,8 @@ function strikePlayer(s,pattern){
     if(p.guardAge<=.19&&p.stamina>=12){
       p.stamina-=12;s.parries++;phase(s,'stagger');emit(s,'parry',{x:b.x,z:b.z});return;
     }
-    if(p.stamina>=25){p.stamina-=25;s.blockedHits++;emit(s,'block',{x:p.x,z:p.z});return;}
+    const cost=guardBlockCost(s);
+    if(p.stamina>=cost){p.stamina-=cost;s.blockedHits++;emit(s,'block',{x:p.x,z:p.z});return;}
     p.stamina=0;
   }
   p.hp=Math.max(0,p.hp-pattern.damage);p.hit=1;s.damageTaken+=pattern.damage;emit(s,'hurt',{x:p.x,z:p.z});
@@ -361,6 +380,7 @@ export function tick(s,input,dt=STEP){
       if(p.attack>=1)p.attack=-1;
     }
   }
+  if(input.interact)useWaystationCache(s);
   if(s.mode==='explore'&&s.gateOpen&&!s.kilnEmberUsed){
     const e=KILN_EMBER,near=Math.hypot(p.x-e.x,p.z-e.z)<=e.radius;
     if(near&&p.hp<100&&p.airTime<0&&p.roll<0&&p.attack<0){
