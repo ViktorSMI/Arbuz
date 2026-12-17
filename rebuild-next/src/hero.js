@@ -241,6 +241,32 @@ export function createHero(T) {
   tuck.visible=false;
   clothPose(0,0,0);
   const state={stride:0,weight:0};
+  // The attack is a connected weight shift, not two additive sine poses.
+  // Columns: time, load, drive, torso yaw, sword-arm pitch/yaw/roll,
+  // elbow pitch, blade direction relative to the player's facing.
+  // .30–.52 is a visible path through the target lane, NOT a hit guarantee.
+  const cuts=[
+    [0,    0,   0,    0,     0,    0,    0,    0,    0,    0,    1],
+    [.105,.43,  0,  .30,   .19,  .12,  .29, -.37,  .76,  .58, -.28],
+    [.225,  1,  0,  .63,   .28,  .10,  .62, -.67,  .84,  .53, -.39],
+    [.285,.74,.12,  .41,  -.16,  .10,  .65, -.51,  .92,  .30,  .28],
+    [.335,.13,.75, -.10,  -.76,  .09,  .51, -.12,  .62,  .14,  .77],
+    [.425,  0,  1, -.48, -1.17,  .03,  .20,  .16, -.19, -.11,  .98],
+    [.54,   0,.77, -.68,  -.99, -.16, -.12, -.08, -.70, -.28,  .61],
+    [.67,   0,.55, -.61,  -.79, -.19, -.22, -.28, -.86, -.35,  .32],
+    [.79,   0,.26, -.28,  -.40, -.10, -.10, -.20, -.56, -.23,  .55],
+    [1,     0,   0,   0,     0,    0,    0,    0,    0,    0,    1]
+  ];
+  const attackPose=new Float32Array(cuts[0].length);
+  const bladeAxis=new T.Vector3(0,1,0), aimedBlade=new T.Vector3(), currentBlade=new T.Vector3();
+  const handInverse=new T.Quaternion(), swordAim=new T.Quaternion();
+  function poseCut(a){
+    let i=1;
+    while(i<cuts.length-1 && a>cuts[i][0])i++;
+    const l=cuts[i-1],r=cuts[i],f=rise((a-l[0])/(r[0]-l[0]));
+    for(let j=1;j<attackPose.length;j++)attackPose[j]=lerp(l[j],r[j],f);
+    return attackPose;
+  }
   function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,rollAngle=0,hit=-1,dead=false}={}) {
     move=cap(move);
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
@@ -258,22 +284,23 @@ export function createHero(T) {
       tuck.position.y=support+.027;tuck.rotation.x=r;
     }
     const a=attack>=0?cap(attack):-1;
-    const draw=a<0?0:a<.38?rise(a/.38)*(1-rise((a-.26)/.12)):0;
-    const sweep=a<0?0:rise((a-.29)/.27)*(1-rise((a-.67)/.33));
+    const [,draw,sweep,turn,upperX,upperY,upperZ,elbowX,bladeX,bladeY,bladeZ]=poseCut(Math.max(0,a));
+    const attackBlend=a<0?0:rise(a/.125)*(1-rise((a-.71)/.29));
     const recoil=hit<0?0:Math.sin(Math.PI*cap(hit))*Math.exp(-1.9*cap(hit));
-    body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.18*blend;
-    body.rotation.set(.068*weight+.19*blend-.13*recoil,0,dead?1.46:0);
+    body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.18*blend-.074*draw-.098*sweep;
+    body.rotation.set(.068*weight+.19*blend-.13*recoil-.035*draw+.10*sweep,0,dead?1.46:.052*draw-.045*sweep);
     if(dead)body.position.y=.34;
-    rib.rotation.set(.06*weight+.13*draw-.18*sweep-.15*recoil,-.45*draw+.57*sweep+.078*weight*cycle,.044*v*weight-.067*sweep);
-    helm.rotation.set(-.048*Math.sin(time*2.1)+.11*draw-.052*sweep,.073*cycle*weight+.09*draw,-.038*v*weight);
+    rib.rotation.set(.06*weight-.10*draw+.13*sweep-.15*recoil,turn+.078*weight*cycle*(1-.75*attackBlend),.044*v*weight+.095*draw-.11*sweep);
+    helm.rotation.set(-.048*Math.sin(time*2.1)+.055*draw+.064*sweep,.073*cycle*weight-turn*.58,-.038*v*weight);
     for(let i=0;i<2;i++){
       const sign=i?1:-1,p=sign*cycle;
       // A planted phase moves the contact straight back; the swing
       // accelerates forward above it. Solve the two links to that target.
       const phase=(stride/TAU+i*.5)%1, planted=phase<.57;
       const walkT=planted?phase/.57:(phase-.57)/.43;
-      const stepZ=weight*(planted?lerp(.25,-.25,walkT):lerp(-.25,.25,rise(walkT)))+sign*.045*sweep;
-      const lift=planted?0:.17*Math.sin(walkT*Math.PI)*weight;
+      const stepZ=weight*(planted?lerp(.25,-.25,walkT):lerp(-.25,.25,rise(walkT)))*(1-.9*attackBlend)
+        -sign*(.06*draw+.135*sweep);
+      const lift=planted?0:.17*Math.sin(walkT*Math.PI)*weight*(1-.9*attackBlend);
       const a1=.314,a2=.425, targetY=-.735-body.position.y+lift+.137*blend;
       const scaled=Math.min(.737,Math.hypot(targetY,stepZ));
       const knee=Math.acos(Math.max(-1,Math.min(1,(scaled*scaled-a1*a1-a2*a2)/(2*a1*a2))));
@@ -298,13 +325,23 @@ export function createHero(T) {
       }
       body.position.y+=Math.max(-.026,Math.min(.045,.004-(bottom-root.matrixWorld.elements[13])));
     }
-    arms[1].rotation.x+=-.78*draw-.87*sweep;
-    arms[1].rotation.y+=-.75*draw+1.55*sweep;
-    arms[1].rotation.z+=.52*draw-.64*sweep;
-    arms[1].userData.elbow.rotation.x+=-.72*draw+.29*sweep;
-    arms[0].rotation.x+=-.29*draw+.19*sweep;
-    arms[0].rotation.z-=.18*sweep;
-    sword.rotation.set(-.18-.33*weight+.88*draw+1.09*sweep,.58-.89*sweep,-.80+1.18*draw+1.46*sweep);
+    arms[1].rotation.x+=upperX;
+    arms[1].rotation.y+=upperY;
+    arms[1].rotation.z+=upperZ;
+    arms[1].userData.elbow.rotation.x+=elbowX;
+    arms[0].rotation.x+=-.27*draw+.30*sweep;
+    arms[0].rotation.z+=.12*draw-.15*sweep;
+    sword.rotation.set(-.18-.33*weight,.58,-.80);
+    if(attackBlend>0){
+      // Aim the blade in player space so no compounded shoulder/wrist Euler
+      // angle can pull the knife backward through the strike's contact lane.
+      handInverse.copy(body.quaternion).multiply(rib.quaternion).multiply(arms[1].quaternion)
+        .multiply(arms[1].userData.elbow.quaternion).multiply(hand.quaternion).invert();
+      currentBlade.copy(bladeAxis).applyQuaternion(sword.quaternion);
+      aimedBlade.set(bladeX,bladeY,bladeZ).normalize().applyQuaternion(handInverse);
+      swordAim.setFromUnitVectors(currentBlade,aimedBlade).multiply(sword.quaternion);
+      sword.quaternion.slerp(swordAim,attackBlend);
+    }
     if(!shell)clothPose(time,weight,sweep);
   }
   update();
