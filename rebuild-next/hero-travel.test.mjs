@@ -124,3 +124,48 @@ test('free roll recovery blends local boot poses into travel without changing th
   assert(Math.max(...free.first)<.10&&free.bottom>-.015,JSON.stringify(free));
   assert(Math.max(...blocked.first)<.09&&blocked.bottom>-.015,JSON.stringify(blocked));
 });
+
+test('the coiled rind rests on the terrain footprint without changing roll angle or travel',()=>{
+  const point=new T.Vector3();
+  // Use the actual uneven renders under gameplay displacement, including a
+  // cross-bank roll and the edge of the playable road, not just a flat plane.
+  const cases=[
+    {start:[0,48],input:{dz:1},ground:()=>0,flat:true},
+    {start:[25.8,88.9],input:{dx:1,dz:1},ground:terrainHeight},
+    {start:[5.3,244.2],input:{dx:1},ground:terrainHeight},
+    {start:[-16,219],input:{dx:-1},ground:terrainHeight},
+    {start:[-20.25,219],input:{dx:1},ground:terrainHeight}
+  ];
+  for(const hz of [30,60])for(const {start,input,ground,flat} of cases){
+    const player=createGame('explore'),p=player.player;
+    player.gateOpen=true;player.boss.hp=0;player.boss.phase='dead';
+    [p.x,p.z]=start;
+    const corrected=createHero(T),reference=createHero(T),rind=corrected.root.getObjectByName('Rolling rind');
+    const ref=reference.root.getObjectByName('Rolling rind'),hull=rind.children[0],verts=hull.geometry.attributes.position;
+    let coiled=0;
+    for(let i=0;i<hz;i++){
+      for(let j=0;j<120/hz;j++)tick(player,i===0&&j===0?{...input,roll:true}:{},STEP);
+      const options={time:i/hz,dt:1/hz,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),dodge:p.roll,rollAngle:p.rollAngle,distance:p.distance};
+      for(const hero of [corrected,reference]){
+        hero.root.position.set(p.x,ground(p.x,p.z),p.z);hero.root.rotation.y=p.face;
+        hero.update(hero===corrected?{...options,ground}:options);
+        hero.root.updateMatrixWorld(true);
+      }
+      assert.equal(rind.visible,ref.visible);
+      if(!rind.visible)continue;
+      assert.equal(rind.rotation.x,ref.rotation.x);
+      assert.equal(rind.scale.x,ref.scale.x);
+      if(rind.scale.x<.97)continue;
+      coiled++;
+      let min=Infinity;
+      for(let k=0;k<verts.count;k++){
+        point.fromBufferAttribute(verts,k).applyMatrix4(hull.matrixWorld);
+        min=Math.min(min,point.y-ground(point.x,point.z));
+      }
+      assert(min>=.004&&min<=.024,JSON.stringify({hz,start,frame:i,min}));
+      if(flat)assert(Math.abs(rind.position.y-ref.position.y)<1e-9);
+    }
+    assert(coiled>=5,{start,hz,coiled});
+    assert(player.rolls===1&&Math.hypot(p.x-start[0],p.z-start[1])>4);
+  }
+});

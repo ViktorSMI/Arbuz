@@ -581,6 +581,23 @@ export function createHero(T) {
       tuck.scale.setScalar(coil);
       tuck.position.set(curlAnchor.x*toHead,lerp(contactY,Math.max(contactY,curlAnchor.y),toHead),curlAnchor.z*toHead);
       tuck.rotation.x=r;
+      // The distance-to-angle table uses a flat plane. Keep that roll and
+      // solve only vertical render support over the real terrain footprint.
+      // Fade out as the shell moves back into the unfolding knight.
+      const supportWeight=rise((coil-.58)/.36);
+      if(typeof ground==='function'&&supportWeight>0){
+        const {x,y,z}=root.position, yaw=root.rotation.y;
+        const cs=Math.cos(r),sn=Math.sin(r),cy=Math.cos(yaw),sy=Math.sin(yaw);
+        let clearance=Infinity;
+        for(let i=0;i<vertices.count;i++){
+          const a=vertices.getX(i)*coil+tuck.position.x,b=vertices.getY(i),c=vertices.getZ(i);
+          const d=(sn*b+cs*c)*coil+tuck.position.z;
+          const yy=(cs*b-sn*c)*coil+tuck.position.y+y;
+          clearance=Math.min(clearance,yy-ground(x+cy*a+sy*d,z-sy*a+cy*d));
+        }
+        const shift=Math.max(-.16,Math.min(.48,.013-clearance));
+        tuck.position.y+=shift*supportWeight*rise((Math.abs(shift)-.004)/.005);
+      }
     }
     if(body.visible)clothPose(time,weight,sweep);
   }
