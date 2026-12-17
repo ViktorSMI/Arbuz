@@ -78,21 +78,117 @@ export function createWindSaddle(T,group,{height,grain}){
         slate[i%slate.length],u,.19*Math.sin(i*2.56),.14*Math.cos(u));
     }
   }
-  // Two low and intentionally asymmetric seams mark the real pass.
-  // The old track stays open: no lintel, fence, or fake closing gate.
-  for(const [cx,cz,dx,dz,n,high] of [[-1.24,405.6,.224,.55,9,.61],[6.75,403.8,.10,.61,11,.97]]){
-    for(let i=0;i<n;i++){
-      const x=cx+dx*i+.15*Math.sin(i*2.28),z=cz+dz*i+.19*Math.cos(i*1.17),r=i/(n-1);
-      const w=(.75+.55*rand())*(.88+.14*Math.sin(i*.91)),h=(.48+.37*Math.sin(r*Math.PI))*high;
-      if(road(x,z)<1.52+w*.65)continue;
-      add('Wind saddle: broken dip of layered stone',rock,stone,x,z,h*.10,w,h,.58+.31*rand(),
-        slate[(i+3)%slate.length],.66+.20*Math.sin(i*1.45),-.21+.08*Math.sin(i),.14);
-      if(i%3!==2){
-        add('Wind saddle: broken dip of layered stone',rock,stone,x-.11,z+.099,h*.34,w*.54,h*.52,.43,
-          slate[(i+4)%slate.length],.61,-.25,.09);
+  // The outcrop is one connected bed on the sheltered shoulder, with
+  // split plates parallel to its dip and disconnected low west offcuts.
+  // Bottom rings follow the true ground, so packets cannot float.
+  const outPosition=[],outUV=[],outColor=[],bandColor=new T.Color();
+  const fissure=[
+    [-.50,-.22],[-.33,-.47],[.175,-.53],[.46,-.23],
+    [.52,.287],[.21,.51],[-.35,.43],[-.54,.11],
+  ];
+  function packet(x,z,w,d,az,h,key,base,shade){
+    const C=Math.cos(az),S=Math.sin(az),land=height(x,z),points=[];
+    const N=fissure.length;
+    for(let ring=0;ring<4;ring++){
+      const k=[1,.96,.88,.74][ring],up=[-.25,.035,.70,1][ring],shift=[-.006,0,.065,.14][ring];
+      for(let i=0;i<N;i++){
+        const [u,v]=fissure[i],j=1+.12*Math.sin(i*4.473+key*2.31+ring*.5);
+        const a=(u*k*j+shift)*w,b=(v*k*j+shift*.30)*d;
+        const X=x+C*a+S*b,Z=z-S*a+C*b,H=height(X,Z);
+        const hBed=land+base+h*up+.17*a-.089*b+.062*Math.sin(i*3.23+key);
+        // Carry fracture faces below both mesh LODs, without making the
+        // upper beds track/smear every small terrain undulation.
+        const y=ring===0?Math.min(hBed,H-.21):ring===1?Math.max(hBed,H-.07):hBed;
+        points.push([X,y,Z]);
       }
     }
+    function face(indices,tint,brightness){
+      bandColor.setHex(tint).multiplyScalar(brightness);
+      for(const i of indices){
+        const [X,y,Z]=points[i];outPosition.push(X,y,Z);
+        outUV.push(.72*X+.21*y,.70*Z+.58*y);
+        outColor.push(bandColor.r,bandColor.g,bandColor.b);
+      }
+    }
+    const t=[0x575d57,0x787e76,shade],edge=[.66,.88,1];
+    for(let ring=0;ring<3;ring++)for(let i=0;i<N;i++){
+      const j=(i+1)%N,a=ring*N+i,b=ring*N+j,c=(ring+1)*N+i,d=(ring+1)*N+j;
+      const fleck=edge[ring]*(.86+.14*Math.sin(i*2.725+key*.63));
+      face([a,c,b],t[ring],fleck);
+      face([b,c,d],t[ring],fleck*.98);
+    }
+    for(let i=1;i<N-1;i++)face([3*N,3*N+i+1,3*N+i],shade,1.03+.09*Math.sin(i*2.6+key));
   }
+  // One exposed bed, traced in section from buried road-side toe up
+  // through its fractured bedding planes into the living shoulder.
+  // At each station the planes taper, flare, or lose a piece, rather than
+  // laying separate equally spaced objects over the terrain.
+  const section=[
+    [0,-.22],[.08,.032],[.25,.17],[.35,.162],[.34,.235],
+    [.48,.40],[.57,.373],[.58,.447],[.67,.56],[.75,.549],
+    [.73,.624],[1.01,.78],[1.38,.885],[1.65,.846],[1.92,.756],
+    [2.22,.584],[2.48,.398],[2.69,.079],[2.81,-.26],
+  ];
+  const bands=[0x737b75,0x818982,0x878b81,0x69716b,0x8f9589,
+    0x9ca194,0x6f776d,0xa4a69a,0x8d988c,0x777e74,0x9a9d8e,
+    0xa9ad9f,0x9ba193,0x949c8d,0x959b8d,0x9a9b8e,0x858d81,0x788074];
+  const jitter=(i,j)=>Math.sin(1.776+i*13.317+j*8.792)*.57+Math.sin(4.72+i*8.37-j*3.91)*.43;
+  const edge=[];
+  const stations=38;
+  for(let i=0;i<=stations;i++){
+    const t=i/stations,bz=402.75+7.78*t+.063*jitter(i,1);
+    const pin=Math.sin(Math.PI*t)**.57;
+    const bite=.13*Math.exp(-(((t-.37)/.09)**2))+.11*Math.exp(-(((t-.74)/.072)**2));
+    const rim=6.35+.55*t+.23*Math.sin(t*11.7)+.10*jitter(i,2)+bite;
+    const thickness=(.34+.60*pin)*(1-.18*Math.sin(t*15.5)-bite);
+    const length=(.44+.73*pin)*(.94+.12*Math.sin(t*7.13));
+    const db=height(rim,bz);
+    for(let j=0;j<section.length;j++){
+      const [u,v]=section[j],crest=1-smooth(1.65,2.8,u),bury=j===0||j===section.length-1;
+      const X=rim+u*length+.13*pin*jitter(i,j+5)*crest;
+      const Z=bz+.16*u+.048*pin*jitter(i+8,j);
+      const dr=height(X,Z),cv=dr+(db-dr)*(.25+.13*crest);
+      const Y=bury?Math.min(cv+v,dr-.16):cv+v*thickness+.052*jitter(i,j+9)*pin;
+      edge.push([X,Y,Z]);
+    }
+  }
+  const N=section.length;
+  function plane(points,band,shade){
+    bandColor.setHex(band);
+    points.forEach(([X,Y,Z],i)=>{
+      const mineral=shade+.045*Math.sin(7.1*X+9.9*Y-2.39*Z)+.032*Math.cos(12.83*Z-5.12*X);
+      outPosition.push(X,Y,Z);outUV.push(.87*X+.49*Y,.89*Z-.23*Y);
+      outColor.push(bandColor.r*mineral,bandColor.g*mineral,bandColor.b*mineral);
+    });
+  }
+  for(let i=0;i<stations;i++)for(let j=0;j<N-1;j++){
+    const a=edge[i*N+j],b=edge[(i+1)*N+j],c=edge[i*N+j+1],d=edge[(i+1)*N+j+1];
+    const shade=.96+.102*jitter(i>>1,j),v=bands[j];
+    if((i+j)%2){plane([a,b,c],v,shade);plane([b,d,c],v,shade*.978);}
+    else {plane([a,b,d],v,shade);plane([a,d,c],v,shade*.980);}
+  }
+  // The west shoulder only has fallen chips, lower and with distinctly
+  // different footprints. Avoid a second parallel row.
+  for(const a of [
+    [-.43,405.32,1.28,1.87,-.21,.25,8,.035,0x9b9d91],
+    [-.74,406.17,.89,1.35,-.43,.212,9,.021,0xa4a695],
+    [.23,408.11,.69,.97,-.55,.140,10,.001,0x969b92],
+    [-.31,409.73,.45,.73,.59,.146,11,.015,0x8e9387],
+    [6.10,404.68,.60,1.23,-.09,.13,12,.029,0x999d91],
+    [6.28,407.31,.71,.96,-.43,.153,13,.02,0xa2a296],
+  ])packet(...a);
+  const strata=new T.BufferGeometry();
+  strata.setAttribute('position',new T.Float32BufferAttribute(outPosition,3));
+  strata.setAttribute('uv',new T.Float32BufferAttribute(outUV,2));
+  strata.setAttribute('color',new T.Float32BufferAttribute(outColor,3));strata.computeVertexNormals();
+  const outcrop=new T.Mesh(strata,new T.MeshStandardMaterial({
+    map:grain,bumpMap:grain,bumpScale:.059,roughness:.98,vertexColors:true,
+  }));
+  outcrop.name='Wind saddle: broken dip of layered stone';outcrop.receiveShadow=true;group.add(outcrop);
+
+  // Preserve the already reviewed sedge distribution; the once shared
+  // stream is now independent from the authored stone sections above.
+  seed=-254884745;
   for(let i=0;i<7;i++){
     const theta=i*2.399963,dx=Math.cos(theta),dz=Math.sin(theta),j=a.length/3;
     const H=.46+.39*Math.sin(i*1.21)**2,W=.027+.027*Math.cos(i*2.03)**2;
