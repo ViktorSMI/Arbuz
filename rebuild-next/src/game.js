@@ -3,7 +3,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { createWorld,terrainHeight } from './world.js';
 import { createHero } from './hero.js';
 import { createTerrainContactShadow } from './terrain-contact-shadow.js';
-import { createExploreCamera } from './explore-camera.js';
+import { createExploreCamera,fightLockRise } from './explore-camera.js';
 import {createLodgeCameraGuard} from './lodge-camera.js';
 import {bindPlayPointer} from './play-pointer.js';
 import {createDodgeKey} from './dodge-key.js';
@@ -254,10 +254,11 @@ function updateView(dt){
   }else{
     const fighting=mode==='fight',a=camInputYaw;
     const side=fighting?.93:.69,zBack=fighting?6.10:5.75,eyeHeight=fighting?3.40:3.04;
+    const lift=fightLockRise(Math.hypot(b.x-p.x,b.z-p.z),tracking);
     const pitch=camInputPitch,pc=Math.cos(pitch),ps=Math.sin(pitch),pivot=1.18,eyeUp=eyeHeight-pivot;
     const back=pitch===0?zBack:zBack*pc+eyeUp*ps;
     const up=pitch===0?eyeHeight:pivot+eyeUp*pc-zBack*ps;
-    want.set(p.x-Math.sin(a)*back-Math.cos(a)*side,y+up+rise*.29,p.z-Math.cos(a)*back+Math.sin(a)*side);
+    want.set(p.x-Math.sin(a)*back-Math.cos(a)*side,y+up+rise*.29+lift,p.z-Math.cos(a)*back+Math.sin(a)*side);
     const floor=terrainHeight(want.x,want.z)+1.3;want.y=Math.max(want.y,floor);
     const ahead=pitch===0?2.2:2.2*pc-(1.03-pivot)*ps;
     const gaze=pitch===0?1.03:pivot+(1.03-pivot)*pc+2.2*ps;

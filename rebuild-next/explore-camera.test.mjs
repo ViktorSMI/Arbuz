@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {createExploreCamera} from './src/explore-camera.js';
+import {createExploreCamera,fightLockRise} from './src/explore-camera.js';
 import {createLodgeCameraGuard} from './src/lodge-camera.js';
 import {DISTRICT_HOUSES} from './src/environment/north-district.js';
 import {terrainHeight} from './src/world.js';
@@ -163,4 +163,16 @@ test('touch drag and uncaptured desktop look do not queue a sword swing',async()
   canvas.fire('pointerdown',{clientX:10,clientY:10,pointerType:'touch'});
   canvas.fire('pointerup',{pointerType:'touch'});
   assert.deepEqual(attacks,['KeyJ']);
+});
+
+test('melee lock rises smoothly without reframing an unlocked or distant fight',()=>{
+  assert.equal(fightLockRise(1.22,true),1.25);
+  assert.equal(fightLockRise(2.35,true),1.25);
+  assert.equal(fightLockRise(4.4,true),0);
+  let prev=1.25;
+  for(let d=1.3;d<=8;d+=.02){
+    const y=fightLockRise(d,true);
+    assert.ok(y>=0&&y<=prev&&prev-y<.019,y);
+    assert.equal(fightLockRise(d,false),0);prev=y;
+  }
 });

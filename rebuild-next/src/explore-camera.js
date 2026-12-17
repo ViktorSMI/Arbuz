@@ -77,3 +77,11 @@ export function createExploreCamera(T,roots,fightSeal){
     return out.copy(base);
   }};
 }
+
+// At lock-on melee distance the knight can hide the guardian's cue.
+// Lift only the eye; keep the horizontal arm, aim, FOV and input axes.
+export function fightLockRise(distance,tracking){
+  if(!tracking||distance>=4.4)return 0;
+  const t=Math.max(0,(distance-2.35)/(4.4-2.35));
+  return 1.25*(1-t*t*(3-2*t));
+}
