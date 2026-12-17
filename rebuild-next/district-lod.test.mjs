@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
-import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
+import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
 const trace=[];
@@ -203,12 +203,13 @@ test('reversing across the creek detail boundary does not rebuild the same tiles
 const OLD_CLIMB=[[0,60],[3.8,65.3],[10,73],[16.5,79.4],[25,90],[31.4,99.2],[42,115]];
 const ROAD_FIXTURE=[
   [[0,35],[-.12,42],[.15,49],[0,60]],
-  [[0,60],[-4.2,65.2],[-10,70],[-16.8,76.5],[-24,86],[-29.8,93.5],[-32,107]],
+  [...VILLAGE_PATH,...MARKET_APPROACH],
   [...OLD_CLIMB,...PASS_EXTENSION,...SADDLE_EXTENSION,...TARN_EXTENSION],
+  MARKET_RETURN,
 ];
 const roadTags={
   isExtension:(i,j)=>i===2&&j>=OLD_CLIMB.length+PASS_EXTENSION.length,
-  isLegacy:(i,j)=>i!==2||j<OLD_CLIMB.length
+  isLegacy:(i,j)=>i===0||(i===1&&j<VILLAGE_PATH.length)||(i===2&&j<OLD_CLIMB.length)
 };
 function bruteRoad(routes,x,z,legacy=false,limit=Infinity,tags=roadTags){
   let best=Infinity,xNear=0,zNear=0,extension=false;
@@ -316,4 +317,58 @@ test('the old saddle opens to a grounded, traversable slate arch with bounded de
   assert.ok(terrainHeight(-23.7,213.6)<Y-.65);
   for(const [x,z] of [[-32.6,213.6],[-14.8,213.6],[-23.7,201.4],[-23.7,225.8]])
     assert.ok(terrainHeight(x,z)>Y,{x,z,Y});
+});
+
+test('the well market forms a loop with both lanes graded and clear of existing lodges and new props',()=>{
+  const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
+  const loop=[...VILLAGE_PATH.slice(4),...MARKET_APPROACH,...MARKET_RETURN.slice(1)];
+  assert.deepEqual(loop[0],loop.at(-1));
+  const group=scene.getObjectByName('Village: Well Market Square');
+  const blockers=group.children.filter(o=>o.isInstancedMesh&&!/apron/i.test(o.name));
+  assert.ok(blockers.length>=5);
+  w.update(1/60,10,{x:-35,z:116});scene.updateMatrixWorld(true);
+  assert.equal(group.visible,true);
+  let routeLength=0,steepest=0,stripGrade=0,minHouseClearance=Infinity;
+  for(let i=1;i<loop.length;i++){
+    const [ax,az]=loop[i-1],[bx,bz]=loop[i],dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),n=Math.ceil(L*8);
+    routeLength+=L;
+    let last=terrainHeight(ax,az),sampleCount=0;
+    const offsets=[-.90,-.55,.55,.90], previous=offsets.map(s=>terrainHeight(ax+dz/L*s,az-dx/L*s));
+    for(let j=1;j<=n;j++){
+      const x=ax+dx*j/n,z=az+dz*j/n,y=terrainHeight(x,z);
+      assert.ok(districtRoadDistance(x,z)<.001,{x,z});
+      assert.ok(x>DISTRICT_BOUNDS.minX+2&&z<DISTRICT_BOUNDS.maxZ-2);
+      steepest=Math.max(steepest,Math.abs(y-last)/(L/n));last=y;
+      if(z>107)offsets.forEach((s,k)=>{
+        const h=terrainHeight(x+dz/L*s,z-dx/L*s);
+        stripGrade=Math.max(stripGrade,Math.abs(h-previous[k])/(L/n));previous[k]=h;
+      });
+      else offsets.forEach((s,k)=>{previous[k]=terrainHeight(x+dz/L*s,z-dx/L*s);});
+      for(const [hx,hz,w,d,,,yaw] of DISTRICT_HOUSES){
+        const xx=(x-hx)*Math.cos(yaw)-(z-hz)*Math.sin(yaw);
+        const zz=(x-hx)*Math.sin(yaw)+(z-hz)*Math.cos(yaw);
+        minHouseClearance=Math.min(minHouseClearance,Math.hypot(Math.max(0,Math.abs(xx)-w*1.05/2),Math.max(0,Math.abs(zz)-d*1.03/2)));
+      }
+      if(z<108||sampleCount++%4!==0)continue;
+      // Paired downward traces include near edges of the walking strip.
+      // The intentionally shallow paving is not treated as a blocker.
+      for(const lateral of [-.82,0,.82]){
+        const ray=new T.Raycaster(new T.Vector3(x+dz/L*lateral,y+3.15,z-dx/L*lateral),new T.Vector3(0,-1,0),0,3.13);
+        assert.equal(ray.intersectObjects(blockers,false).length,0,{x,z,lateral});
+      }
+    }
+  }
+  assert.ok(routeLength>91&&routeLength<95,routeLength);
+  assert.ok(steepest<.12,steepest);
+  assert.ok(stripGrade<.31,stripGrade);
+  assert.ok(minHouseClearance>1.2,minHouseClearance);
+  for(const [x,z] of loop){
+    w.update(1/60,10,{x,z});
+    assert.ok(d.lodStats().activeDetail<=9);
+    assert.equal(d.lodStats().createdMeshObjects,10);
+  }
+  w.update(1/60,10,{x:0,z:33});
+  assert.equal(group.visible,false);
+  assert.equal(d.lodStats().residentDetailGeometries,0);
+  assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
 });

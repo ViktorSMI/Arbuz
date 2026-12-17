@@ -1,13 +1,14 @@
 import {createTerrainTiles} from './district-terrain-tiles.js';
 import {createRoadIndex} from './road-index.js';
 import {createCreek} from './wooded-saddle.js';
+import {createVillageMarket,MARKET_WELL} from './village-market.js';
 import {createSlateTarn,tarnGround,SLATE_TARN} from './slate-tarn.js';
 /* North district: the first bounded stretch, not the eventual 50-km map.
    One deterministic height field supplies the rendered ground, road strips,
    prop bases and player/camera height via the exported world terrainHeight. */
 export const DISTRICT_BOUNDS=Object.freeze({minX:-54,maxX:54,minZ:35.85,maxZ:222});
 export const DISTRICT_LANDMARKS=Object.freeze({
-  junction:Object.freeze({x:0,z:60}),village:Object.freeze({x:-24,z:86}),pass:Object.freeze({x:25,z:90}),overlook:Object.freeze({x:30.6,z:120.8}),
+  junction:Object.freeze({x:0,z:60}),village:Object.freeze({x:-24,z:86}),market:MARKET_WELL,pass:Object.freeze({x:25,z:90}),overlook:Object.freeze({x:30.6,z:120.8}),
   creek:Object.freeze({x:17,z:152.8}),saddle:Object.freeze({x:9,z:169.1}),
   slateArch:Object.freeze({x:-10.10,z:210.40}),tarnOverlook:Object.freeze({x:-8,z:216.7})
 });
@@ -25,17 +26,21 @@ export const PASS_EXTENSION=Object.freeze([[42.7,117],[42.25,119.3],[40.6,121],[
 export const SADDLE_EXTENSION=Object.freeze([[27.1,122.1],[24,126],[23,132.2],[21.4,138.8],[18.8,145.6],[17,152.8],[15.1,158.4],[11.7,165.2],[9,169.1]].map(p=>Object.freeze(p)));
 export const TARN_EXTENSION=Object.freeze([[6,175],[3.6,181.5],[.3,188.8],[-4.2,195.1],[-8.2,201.6],[-10,207.6],[-10.2,212.5],[-8,216.7]].map(p=>Object.freeze(p)));
 const OLD_HIGHLAND=[...OLD_PASS,...PASS_EXTENSION];
+export const VILLAGE_PATH=Object.freeze([[0,60],[-4.2,65.2],[-10,70],[-16.8,76.5],[-24,86],[-29.8,93.5],[-32,107]].map(p=>Object.freeze(p)));
+export const MARKET_APPROACH=Object.freeze([[-34.4,111.8],[-35.6,116.3],[-34.8,121.1],[-31.4,123.3],[-27.4,121.4]].map(p=>Object.freeze(p)));
+export const MARKET_RETURN=Object.freeze([MARKET_APPROACH.at(-1),...([[-24.1,116.4],[-23.7,111],[-22.05,103.5],[-16.4,98.6],[-15.8,91.4],[-17.8,86.4],[-21,84]].map(p=>Object.freeze(p))),VILLAGE_PATH[4]]);
 const ROUTES=[
   [[0,35],[-.12,42],[.15,49],[0,60]],
-  [[0,60],[-4.2,65.2],[-10,70],[-16.8,76.5],[-24,86],[-29.8,93.5],[-32,107]],
-  [...OLD_HIGHLAND,...SADDLE_EXTENSION,...TARN_EXTENSION]
+  [...VILLAGE_PATH,...MARKET_APPROACH],
+  [...OLD_HIGHLAND,...SADDLE_EXTENSION,...TARN_EXTENSION],
+  MARKET_RETURN
 ];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const smooth=(a,b,x)=>{const n=clamp((x-a)/(b-a));return n*n*(3-2*n);};
 const roads=createRoadIndex(ROUTES,{
   radius:8,
   isExtension:(i,j)=>i===2&&j>=OLD_HIGHLAND.length,
-  isLegacy:(i,j)=>i!==2||j<OLD_PASS.length
+  isLegacy:(i,j)=>i===0||(i===1&&j<VILLAGE_PATH.length)||(i===2&&j<OLD_PASS.length)
 });
 const roadNear=roads.near;
 // Only the exported compatibility query promises true distance off road.
@@ -46,7 +51,7 @@ const basin=(x,z)=>Math.sin(x*.107+z*.09)*.75+Math.cos(x*.21-z*.16)*.40+Math.sin
 const highSlope=(x,z)=>smooth(1,42,x)*smooth(63,111,z)*20.5;
 const originalProfile=(x,z)=>.035*(z-43)+.55*Math.sin(z*.11)*smooth(42,53,z)+highSlope(x,z)*.62;
 const crestHeight=originalProfile(42,115);
-const profile=(x,z)=>z<=115?originalProfile(x,z)
+const profile=(x,z)=>z<=115||x<0?originalProfile(x,z)
   :crestHeight+.12*smooth(115,117.2,z)-.122*(42-x)-.94*smooth(117,122,z);
 const lookoutZ=PASS_EXTENSION.at(-1)[1],lookoutY=profile(...PASS_EXTENSION.at(-1));
 function slopeRamp(a,b,z){
@@ -78,11 +83,20 @@ export function northDistrictHeight(x,z){
   const tarnField=4.4+1.5*Math.sin(x*.122+z*.104)+.55*Math.cos(z*.307-x*.149)+.014*(z-177);
   ground+=(tarnField-ground)*tarnReach;
   ground=tarnGround(x,z,ground);
+  const marketDist=Math.hypot(x-MARKET_WELL.x,z-MARKET_WELL.z);
+  const square=1-smooth(3.70,6.15,marketDist);
+  ground+=(profile(MARKET_WELL.x,MARKET_WELL.z)-ground)*square*.84;
   const stream=1-smooth(1.05,3.6,Math.abs(z-streamCourse(x)));
   const bankReach=smooth(-6,0,x)*(1-smooth(33,41,x))*stream;
   ground+=(streamHeight(x)-.36-ground)*bankReach;
   // The analytic travel surface follows the deck, not the channel below it.
-  const centerY=near.extension?northGrade(near.z):profile(near.x,near.z);
+  let centerY=near.extension?northGrade(near.z):profile(near.x,near.z);
+  // At the compact square bends, two equally near segments can project
+  // to different stations. Use the continuous west grade there, not the
+  // competing station, so turns have no step across the full lane.
+  if(!near.extension&&near.x<0&&x<-13&&z>106){
+    centerY+=(originalProfile(x,z)-centerY)*smooth(106,109,z);
+  }
   return ground*(1-cut)+centerY*cut;
 }
 export function createNorthDistrict({THREE:T,scene,height,grain}){
@@ -93,6 +107,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
   const tarn=new T.Group();tarn.name='Third sector: slate tarn and aqueduct';root.add(tarn);
   createSlateTarn(T,tarn,{height,grain});
+  const market=new T.Group();market.name='Village: Well Market Square';root.add(market);
+  createVillageMarket(T,market,{height,grain});
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
   const terrain=createTerrainTiles(T,statics,{
     left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:12,height,
@@ -120,7 +136,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     for(let i=0;i<n;i++){
       const [x,z]=samples[i],a=samples[Math.max(0,i-1)],b=samples[Math.min(n-1,i+1)];
       const d=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=(b[1]-a[1])/d,nz=-(b[0]-a[0])/d;
-      const width=arm===0?2.6:2.37;
+      const width=arm===0?2.6:arm===3?1.94:2.37;
       for(let k=0;k<7;k++){
         const lateral=(k-3)/3,edge=1-smooth(.51,1,Math.abs(lateral));
         const qx=x+nx*lateral*(width+.14*Math.sin(z*.58+arm*2)),qz=z+nz*lateral*width;
@@ -175,8 +191,9 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     }
   }
   const nearestSettlement=(x,z)=>Math.hypot(x+25,z-87);
-  const opening=(x,z)=>z>113&&(roadDistance(x,z)<4.7
-    || (z<134&&x>24&&x<44&&Math.abs(x-36)<(z-113)*.62));
+  const opening=(x,z)=>(z>113&&(roadDistance(x,z)<4.7
+    || (z<134&&x>24&&x<44&&Math.abs(x-36)<(z-113)*.62)))
+    || (x<-13&&z>85&&z<132&&(roadDistance(x,z)<4.6||Math.hypot(x-MARKET_WELL.x,z-MARKET_WELL.z)<8.2));
   for(let i=0;i<550;i++){
     const x=(plantRng()-.5)*126,z=49+plantRng()*92;
     if(z<50||roadNear(x,z,true).d<3.6||nearestSettlement(x,z)<12||Math.hypot(x-25,z-90)<10)continue;
@@ -319,6 +336,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     zones.ridge.visible=z>43&&x>-45;
     sector.visible=z>=103;
     tarn.visible=z>=155;
+    market.visible=x<8&&z>=72&&z<=164;
   }
   return {group:root,update,lodStats:terrain.stats,terrain};
 }

@@ -129,7 +129,9 @@ try{
     const route=[
       [0,48,null],[0,60,'junction'],[-10,70,null],[-16.8,76.5,null],[-24,86,'village-approach'],[-24,84.7,'lodge-probe'],[-24,86,null],
       [-29.8,93.5,null],[-32,107,'village-upper-road'],
-      [-29.8,93.5,null],[-24,86,null],[-16.8,76.5,null],[-10,70,null],[0,60,null],
+      [-34.4,111.8,null],[-35.6,116.3,'village-square'],[-34.8,121.1,null],[-31.4,123.3,'village-north-turn'],[-27.4,121.4,null],
+      [-24.1,116.4,null],[-23.7,111,null],[-22.05,103.5,null],[-16.4,98.6,'village-side-lane'],[-15.8,91.4,null],[-17.8,86.4,null],[-21,84,null],[-24,86,'village-loop-closed'],
+      [-16.8,76.5,null],[-10,70,null],[0,60,null],
       [10,73,null],[16.5,79.4,null],[25,90,'pass-approach'],[31.4,99.2,null],[42,115,'pass-upper-road'],[42.7,117,null],[42.25,119.3,null],[40.6,121,null],[37.8,122,null],[34.1,121.8,null],[30.6,120.8,'pass-lookout'],
       [27.1,122.1,null],[24,126,null],[23,132.2,null],[21.4,138.8,null],[18.8,145.6,null],[17,152.8,'creek-crossing'],
       [15.1,158.4,null],[11.7,165.2,null],[9,169.1,'wooded-saddle'],
