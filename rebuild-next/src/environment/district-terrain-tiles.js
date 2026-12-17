@@ -77,7 +77,17 @@ export function createTerrainTiles(T, group, config) {
     mesh.name='District: reusable detailed tile '+i;mesh.receiveShadow=true;mesh.visible=false;group.add(mesh);
     pool.push({mesh,tile:null});
   }
-  let active=new Set(),lastKey=null,built=0,disposed=0,capacity=0;
+  let active=new Set(),lastKey=null,built=0,disposed=0,capacity=0,selectedX=-1,selectedZ=-1;
+  // Fine meshes already cover neighbouring tiles. Retain the tile centre if
+  // the player is only just crossing an edge, especially when turning back.
+  const stableCell=(pos,start,span,count,selected)=>{
+    const raw=Math.max(0,Math.min(count-1,Math.floor((pos-start)/span)));
+    if(selected<0||selected===raw)return raw;
+    const pad=Math.min(.75,span*.08);
+    if(raw>selected&&pos<start+(selected+1)*span+pad)return selected;
+    if(raw<selected&&pos>=start+selected*span-pad)return selected;
+    return raw;
+  };
   function setCoarse(){
     let first=0;
     for(const t of tiles)if(!active.has(t.key)){
@@ -92,10 +102,10 @@ export function createTerrainTiles(T, group, config) {
   function update(player){
     let key='off',ix=-10,iz=-10;
     if(player&&player.z>=top-9){
-      ix=Math.max(0,Math.min(columns-1,Math.floor((player.x-left)/(tilesXStep*dx))));
-      iz=Math.max(0,Math.min(rows-1,Math.floor((player.z-top)/(tilesZStep*dz))));
+      ix=selectedX=stableCell(player.x,left,tilesXStep*dx,columns,selectedX);
+      iz=selectedZ=stableCell(player.z,top,tilesZStep*dz,rows,selectedZ);
       key=ix+':'+iz;
-    }
+    }else{selectedX=-1;selectedZ=-1;}
     if(lastKey===key)return;
     lastKey=key;
     const next=new Set();

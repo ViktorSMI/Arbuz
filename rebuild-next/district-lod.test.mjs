@@ -172,3 +172,29 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   assert.equal(d.lodStats().residentDetailGeometries,0);
   assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
 });
+
+test('reversing across the creek detail boundary does not rebuild the same tiles on every frame',()=>{
+  const world=createWorld({THREE:T,scene:new T.Scene()}),district=world.district;
+  const z=ORCHARD_SEAM_Z+6*17*.94,x=17.6,index=district.terrain.coarseMesh.geometry.index;
+  const update=p=>world.update(1/60,12,p);
+  update({x,z:z-.1});
+  const start=district.lodStats(),repacks=index.version;
+  for(let i=0;i<120;i++)update({x,z:z+(i%2?.03:-.03)});
+  const near=district.lodStats();
+  assert.equal(near.builtDetailGeometries,start.builtDetailGeometries);
+  assert.equal(near.disposedDetailGeometries,start.disposedDetailGeometries);
+  assert.equal(index.version,repacks);
+  assert.equal(near.activeDetail,9);
+  update({x,z:z+.95});
+  const north=district.lodStats();
+  assert.equal(north.builtDetailGeometries-near.builtDetailGeometries,3);
+  assert.equal(north.disposedDetailGeometries-near.disposedDetailGeometries,3);
+  assert.equal(index.version,repacks+1);
+  update({x,z:z-.95});
+  const south=district.lodStats();
+  assert.equal(south.builtDetailGeometries-north.builtDetailGeometries,3);
+  assert.equal(south.disposedDetailGeometries-north.disposedDetailGeometries,3);
+  assert.equal(index.version,repacks+2);
+  update({x:0,z:33});
+  assert.equal(district.lodStats().residentDetailGeometries,0);
+});
