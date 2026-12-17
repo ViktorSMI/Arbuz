@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createExploreCamera} from './src/explore-camera.js';
+import {createLodgeCameraGuard} from './src/lodge-camera.js';
+import {DISTRICT_HOUSES} from './src/environment/north-district.js';
+import {terrainHeight} from './src/world.js';
 
 test('near-eye pine treatment keeps stock camera and never mutates shared materials',()=>{
   const root=new T.Group(),stock=new T.MeshStandardMaterial(),geometry=new T.BoxGeometry();
@@ -77,4 +80,48 @@ test('only the rear arena seal opens a fight-only sight tube between camera and 
   assert.equal(shader.uniforms.arbuzPineClear.value,0);
   assert.equal(rail.material.transparent,false);
   assert.equal(rail.material.depthWrite,true);
+});
+
+test('retracts the chase camera before the village lodge wall and eases out on clear angles',()=>{
+  const guard=createLodgeCameraGuard(DISTRICT_HOUSES,terrainHeight),out=new T.Vector3();
+  function aim(x,z,yaw){
+    const height=terrainHeight(x,z),c=Math.cos(yaw),s=Math.sin(yaw),focus=new T.Vector3(x,height+1.35,z);
+    const eye=new T.Vector3(x-5.75*s-.69*c,height+3.04,z-5.75*c+.69*s);
+    eye.y=Math.max(eye.y,terrainHeight(eye.x,eye.z)+1.3);
+    return {focus,eye};
+  }
+  for(const [x,z,yaw] of [[-25.1,87.6,-2.62],[-25.7,90.2,-2.2],[-22.9,88.9,-2.7]]){
+    guard.reset();
+    const {focus,eye}=aim(x,z,yaw);
+    const ratio=guard.place(focus,eye,1/60,out);
+    assert.ok(ratio>.12&&ratio<.50,{x,z,ratio});
+    assert.ok(out.distanceTo(focus.clone().lerp(eye,ratio))<1e-10);
+    // The actual second house's wall is never the camera position.
+    const [lx,lz,w,d,,,t]=DISTRICT_HOUSES[1],dx=out.x-lx,dz=out.z-lz;
+    assert.ok(Math.abs(dx*Math.cos(t)-dz*Math.sin(t))>w*.5+.10||
+      Math.abs(dx*Math.sin(t)+dz*Math.cos(t))>d*.5+.10);
+    const clear=aim(x,z,Math.PI/2);
+    const eased=guard.place(focus,clear.eye,1/60,out);
+    assert.ok(eased>ratio&&eased<1);
+    for(let j=0;j<85;j++)guard.place(focus,clear.eye,1/60,out);
+    assert.deepEqual(out,clear.eye);
+  }
+  for(const f of [[-24,86,-1.68],[-35.6,116.3,1.2],[25,90,.3],[-25.670,89.948,1.014],[-23.452,87.73,.557]]){
+    guard.reset();
+    const {focus,eye}=aim(...f);
+    assert.equal(guard.place(focus,eye,1/60,out),1);
+    assert.deepEqual(out,eye);
+  }
+});
+
+test('sloping roof test blocks the ridge but not a camera arm passing above an eave',()=>{
+  const guard=createLodgeCameraGuard([[0,0,6,4,3,0,0]],()=>0);
+  const out=new T.Vector3(),eye=new T.Vector3(3.45,3.73,0);
+  let focus=new T.Vector3(3.45,3.73,-4);
+  assert.equal(guard.place(focus,eye,1/60,out),1);
+  assert.deepEqual(eye,out);
+  focus=new T.Vector3(0,3.73,-4);eye.x=0;
+  const room=guard.place(focus,eye,1/60,out);
+  assert.ok(room>0&&room<.50);
+  assert.ok(out.z< -2.2);
 });

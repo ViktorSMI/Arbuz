@@ -4,6 +4,8 @@ import { createWorld,terrainHeight } from './world.js';
 import { createHero } from './hero.js';
 import { createTerrainContactShadow } from './terrain-contact-shadow.js';
 import { createExploreCamera } from './explore-camera.js';
+import {createLodgeCameraGuard} from './lodge-camera.js';
+import {DISTRICT_HOUSES} from './environment/north-district.js';
 import { createTarnContacts } from './tarn-contact.js';
 import { createGuardian } from './guardian.js';
 import { createGame,tick,bossPose,STEP } from './combat.js';
@@ -215,6 +217,8 @@ function effect(ev){
 let camAt=new T.Vector3(-2.5,1.76,-2.9),camAim=new T.Vector3(.12,1.28,3.20);
 const want=new T.Vector3(),look=new T.Vector3(),camFocus=new T.Vector3(),displayCam=new T.Vector3();
 const exploreCamera=createExploreCamera(T,[world.group,world.district.group],southSeal);
+const lodgeGuard=createLodgeCameraGuard(DISTRICT_HOUSES,terrainHeight);
+const lodgeEye=new T.Vector3(),lodgeLook=new T.Vector3();
 function updateView(dt){
   const p=state.player,b=state.boss, y=terrainHeight(p.x,p.z),by=terrainHeight(b.x,b.z);
   const mode=state.mode;
@@ -236,8 +240,23 @@ function updateView(dt){
   if(bump>0){want.x+=Math.sin(time*84)*bump*.22;want.y+=Math.sin(time*67)*bump*.15;}
   camAt.lerp(want,1-Math.exp(-dt*(mode==='title'?2.7:8.7)));camAim.lerp(look,1-Math.exp(-dt*11));
   camFocus.set(p.x,y+1.35,p.z);
-  exploreCamera.place(mode,camFocus,camAt,dt,displayCam);
-  camera.position.copy(displayCam);camera.lookAt(camAim);sky.position.copy(displayCam);
+  let eye=camAt,aim=camAim,viewFov=48;
+  if(mode==='explore'){
+    const room=lodgeGuard.place(camFocus,camAt,dt,lodgeEye);
+    if(room<1){
+      eye=lodgeEye;
+      // Keep the knight framed rather than looking over its head as the
+      // chase arm folds behind a wall.
+      aim=lodgeLook.copy(camAim).lerp(camFocus,(1-room)*.86);
+      aim.y-=.30*(1-room);
+      // Recover some vertical framing, without exaggerating turns at a
+      // wall or changing the field of view on an open stretch.
+      viewFov=Math.min(68,48+36*Math.max(0,.86-room));
+    }
+  }else lodgeGuard.reset();
+  exploreCamera.place(mode,camFocus,eye,dt,displayCam);
+  if(camera.fov!==viewFov){camera.fov=viewFov;camera.updateProjectionMatrix();}
+  camera.position.copy(displayCam);camera.lookAt(aim);sky.position.copy(displayCam);
   cameraYaw=camInputYaw;
   portrait.visible=mode==='title';
   if(mode==='title')hero.root.position.set(-2.06,terrainHeight(-2.06,.24),.24);else hero.root.position.set(p.x,y,p.z);guardian.root.position.set(b.x,by,b.z);guardian.root.rotation.y=b.face;
