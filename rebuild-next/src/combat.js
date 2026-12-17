@@ -28,6 +28,7 @@ export const PATTERNS=[
   {id:'slam',wind:1.12,strike:.27,recover:1.06,damage:32,reach:3.65,arc:Math.PI,speed:4.0}
 ];
 const WALLS={minX:-11,maxX:11,minZ:-2.2};
+export const ORCHARD_RETURN=Object.freeze({returnX:-.12,returnZ:42,returnYaw:0});
 export function createGame(mode='title'){
   return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,maxStamina:100,face:0,vx:0,vz:0,
     attack:-1,attackKind:'ground',attackBufferUntil:-1,airAttackUsed:false,airAttackHeld:false,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,sprintTravel:0,sprintAxisX:0,sprintAxisZ:0,runX:0,runZ:0,runSpeed:0,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,rollBuffer:null,
@@ -37,21 +38,23 @@ export function createGame(mode='title'){
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
     gateOpen:false,crypt:createCrypt(),waystationCacheOpened:false,waystationCacheOpenedAt:0,waystationCacheClaimed:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
 }
-// Only a previously lit signal replaces the ordinary restart. A new
-// approach still starts at the orchard with none of its world state carried.
+// A real orchard victory opens the first safe return. The later, optional
+// bell moves that return closer to the north. Neither is a full new run.
 export function restartGame(previous){
-  if(previous.mode!=='death'||!previous.tarnSignalLit)return createGame('approach');
-  const next=createGame('explore'),bell=TARN_SIGNAL_BELL,p=next.player;
+  const beyond=previous.gateOpen&&previous.boss.hp===0;
+  if(previous.mode!=='death'||(!beyond&&!previous.tarnSignalLit))return createGame('approach');
+  const arrival=previous.tarnSignalLit?TARN_SIGNAL_BELL:ORCHARD_RETURN;
+  const next=createGame('explore'),p=next.player;
   next.t=previous.t;next.gateOpen=true;next.wonAt=previous.wonAt;
   next.boss={...previous.boss,hp:0,phase:'dead',age:Math.max(4,previous.boss.age)};
   next.kilnEmberUsed=previous.kilnEmberUsed;
   next.waystationCacheOpened=previous.waystationCacheOpened;next.waystationCacheOpenedAt=previous.waystationCacheOpenedAt;
   next.waystationCacheClaimed=previous.waystationCacheClaimed;
   next.forkBreachBroken=previous.forkBreachBroken;next.forkBreachAt=previous.forkBreachAt;
-  next.tarnSignalLit=true;next.tarnSignalLitAt=previous.tarnSignalLitAt;
+  next.tarnSignalLit=previous.tarnSignalLit;next.tarnSignalLitAt=previous.tarnSignalLitAt;
   if(previous.ridgeSentinel.hp===0)next.ridgeSentinel={...previous.ridgeSentinel};
   if(previous.crypt.cleared)next.crypt={...previous.crypt,inside:false,foe:{...previous.crypt.foe}};
-  p.x=bell.returnX;p.z=bell.returnZ;p.face=bell.returnYaw;
+  p.x=arrival.returnX;p.z=arrival.returnZ;p.face=arrival.returnYaw;
   p.maxStamina=previous.player.maxStamina;p.stamina=p.maxStamina;
   return next;
 }

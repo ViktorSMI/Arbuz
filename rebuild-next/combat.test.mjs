@@ -991,3 +991,64 @@ test('the quarry has two open throats and solid slate behind the worked face',as
     if(roll)assert.equal(g.rolls,1);
   }
 });
+
+test('a pre-bell death keeps the earned orchard gate but not an active dungeon fight',async()=>{
+  const {restartGame,ORCHARD_RETURN}=await import('./src/combat.js');
+  const {CRYPT_ENTRY}=await import('./src/crypt.js');
+  const initial=createGame('death');initial.player.hp=0;
+  const invalid=createGame('death');invalid.gateOpen=true;
+  for(const s of [initial,invalid]){
+    const k=restartGame(s);
+    assert.equal(k.mode,'approach');assert.equal(k.gateOpen,false);assert.equal(k.boss.hp,k.boss.maxHp);
+  }
+  const s=createGame('death');s.player.hp=0;s.gateOpen=true;s.boss.phase='dead';s.boss.hp=0;
+  s.t=70;s.wonAt=10;s.crypt.inside=true;s.crypt.visits=1;s.crypt.foe.hp=21;
+  s.player.roll=.35;s.player.attack=.41;s.player.block=true;s.player.stamina=7;
+  const r=restartGame(s),p=r.player;
+  assert.equal(r.t,70);assert.equal(r.wonAt,10);assert.equal(r.mode,'explore');
+  assert.equal(r.gateOpen,true);assert.equal(r.tarnSignalLit,false);assert.equal(r.boss.hp,0);assert.equal(r.boss.phase,'dead');
+  assert.deepEqual([p.x,p.z,p.face],[ORCHARD_RETURN.returnX,ORCHARD_RETURN.returnZ,ORCHARD_RETURN.returnYaw]);
+  assert.deepEqual([p.hp,p.stamina,p.attack,p.roll,p.block],[100,100,-1,-1,false]);
+  assert.ok(!r.crypt.inside&&!r.crypt.claimed&&!r.crypt.cleared);
+  assert.equal(r.crypt.foe.hp,r.crypt.foe.maxHp);
+  for(let j=0;j<180;j++)tick(r,{dz:1});
+  assert.ok(p.z>49&&r.mode==='explore');
+  for(let j=0;j<370;j++)tick(r,{dz:-1});
+  assert.ok(p.z<33.6&&r.mode==='explore'&&r.boss.hp===0);
+  Object.assign(p,{x:CRYPT_ENTRY.useX,z:CRYPT_ENTRY.useZ,face:-Math.PI*.5,vx:0,vz:0});
+  tick(r,{interact:true});
+  assert.equal(r.mode,'dungeon');assert.equal(r.crypt.foe.hp,78);
+});
+
+test('both post-victory return points preserve one-time rewards, with the lit bell taking precedence',async()=>{
+  const {restartGame,ORCHARD_RETURN}=await import('./src/combat.js');
+  const {TARN_SIGNAL_BELL}=await import('./src/environment/tarn-signal.js');
+  const {CRYPT_ENTRY,CRYPT_LOOT}=await import('./src/crypt.js');
+  const {WAYSTATION_CACHE}=await import('./src/environment/waystation-cache.js');
+  const {KILN_EMBER}=await import('./src/environment/kiln-ember.js');
+  for(const lit of [false,true]){
+    const s=createGame('death');s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';s.t=291;s.wonAt=18;
+    Object.assign(s,{tarnSignalLit:lit,tarnSignalLitAt:lit?108:0,kilnEmberUsed:true,waystationCacheOpened:true,waystationCacheOpenedAt:85,waystationCacheClaimed:true,forkBreachBroken:true,forkBreachAt:91});
+    s.player.maxStamina=108;Object.assign(s.ridgeSentinel,{hp:0,phase:'dead',age:4,claimed:true});
+    Object.assign(s.crypt,{inside:false,cleared:true,clearedAt:123,claimed:true});
+    Object.assign(s.crypt.foe,{hp:0,phase:'dead',age:4});
+    const r=restartGame(s),p=r.player;
+    const a=lit?TARN_SIGNAL_BELL:ORCHARD_RETURN;
+    assert.deepEqual([p.x,p.z,p.face],[a.returnX,a.returnZ,a.returnYaw]);
+    assert.equal(r.tarnSignalLit,lit);assert.equal(r.tarnSignalLitAt,s.tarnSignalLitAt);
+    assert.deepEqual(r.ridgeSentinel,s.ridgeSentinel);assert.deepEqual(r.crypt,s.crypt);
+    assert.ok(r.kilnEmberUsed&&r.waystationCacheClaimed&&r.forkBreachBroken);
+    assert.deepEqual([r.waystationCacheOpenedAt,r.forkBreachAt,p.maxStamina,p.stamina],[85,91,108,108]);
+    Object.assign(p,{x:WAYSTATION_CACHE.useX,z:WAYSTATION_CACHE.useZ,face:Math.PI*.5});
+    tick(r,{interact:true});assert.ok(!r.events.some(e=>e.id==='cache-bracer'));
+    Object.assign(p,{x:r.ridgeSentinel.x,z:r.ridgeSentinel.z});
+    tick(r,{});assert.ok(!r.events.some(e=>e.id==='sentinel-relic'));assert.equal(p.maxStamina,108);
+    Object.assign(p,{x:KILN_EMBER.x,z:KILN_EMBER.z,hp:50});
+    for(let i=0;i<60;i++)tick(r,{});
+    assert.equal(p.hp,50);
+    Object.assign(p,{x:CRYPT_ENTRY.useX,z:CRYPT_ENTRY.useZ,face:-Math.PI*.5});
+    tick(r,{interact:true});assert.equal(r.mode,'dungeon');
+    Object.assign(p,{x:CRYPT_LOOT.x,z:CRYPT_LOOT.z});
+    tick(r,{interact:true});assert.ok(!r.events.some(e=>e.id==='crypt-loot'));assert.equal(r.crypt.foe.hp,0);
+  }
+});
