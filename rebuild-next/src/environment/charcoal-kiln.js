@@ -78,11 +78,22 @@ export function createCharcoalKiln(T,group,{height,grain,roadDistance}){
   }
   // Few coarse baked fragments mark the apron and traffic edges. Their
   // positions do not become invisible blockers in the walking strip.
+  const chipVertex=new T.Vector3();
   for(const [X,Z,a,n] of [[6.8,164.58,-.77,8],[4.80,166.05,-1.03,10],[5.45,164.35,-1.21,6],[3.86,164.31,.30,5]]){
     for(let i=0;i<n;i++){
       const l=.20*(i-(n-1)*.5),x=X+Math.sin(a)*l+.07*Math.sin(i*6.4),z=Z+Math.cos(a)*l;
       if(charcoalSpurDistance(x,z)<.82||roadDistance(x,z)<1.3)continue;
       rock(x,height(x,z)-.006,z,.19+.32*rnd(),.070+.18*rnd(),.18+.22*rnd(),stock[i%stock.length],i,i*.93);
+      // Keep old toppled fragments seated across the newly graded bank;
+      // this only changes a loose chip's Y, not its plan or the walls.
+      const batch=batches.get('Charcoal kiln: chipped masonry '+i%3),pose=batch.a.at(-1)[0];
+      const V=batch.g.attributes.position;
+      let top=-Infinity;
+      for(let j=0;j<V.count;j++){
+        chipVertex.fromBufferAttribute(V,j).applyMatrix4(pose);
+        top=Math.max(top,chipVertex.y-height(chipVertex.x,chipVertex.z));
+      }
+      if(top>.144)pose.elements[13]-=top-.135;
     }
   }
 
@@ -102,6 +113,32 @@ export function createCharcoalKiln(T,group,{height,grain,roadDistance}){
   ground(4.10,166.30,1.31,.76,.020,[0x695a45,0x7e684d,0x655742],.73);
   ground(7.65,163.88,1.42,.96,.020,[0x635a4b,0x776453,0x635342],.61);
   ground(10.52,161.93,1.36,.68,.020,[0x685e4e,0x7c6e59,0x71614c],.66);
+  // Thin slate fragments expose a broken, asymmetric edge of the
+  // forward track. Same apron batch; no standing pieces or colliders.
+  let scatter=0x464c414b;
+  const sample=()=>((scatter=(Math.imul(scatter,1664525)+1013904223)|0)>>>0)/4294967296;
+  const fragment=[0xa49a89,0xa99d90,0x978b7b,0x8b8175,0xb5a999,0x9c9486];
+  function flake(x,z,w,d,turn,gray){
+    const start=pos.length/3,N=6,C=Math.cos(turn),S=Math.sin(turn);
+    c.setHex(gray);
+    for(let k=0;k<N;k++){
+      const a=(k+.20*sample())/N*Math.PI*2,t=.68+.31*sample(),u=Math.cos(a)*w*t,v=Math.sin(a)*d*t;
+      const X=x+C*u+S*v,Z=z-S*u+C*v;
+      pos.push(X,height(X,Z)+.019,Z);uv.push(X*.98,Z*.98);co.push(c.r,c.g,c.b,.69+.19*sample());
+    }
+    pos.push(x,height(x,z)+.026,z);uv.push(x*.98,z*.98);co.push(c.r*1.04,c.g*1.03,c.b*1.02,.91);
+    for(let k=0;k<N;k++)I.push(start+N,start+(k+1)%N,start+k);
+  }
+  for(const [cx,cz,rx,rz,N,turn] of [
+    [6.19,166.06,.63,.43,8,.28],[5.93,167.65,.36,.70,10,-.49],
+    [6.81,168.57,.53,.65,8,.57],[7.28,169.40,.56,.48,6,1.2],
+  ]){
+    for(let k=0;k<N;k++){
+      const a=sample()*Math.PI*2,r=Math.sqrt(sample()),x=cx+Math.cos(a)*r*rx,z=cz+Math.sin(a)*r*rz;
+      if(roadDistance(x,z)<1.33)continue;
+      flake(x,z,.064+sample()*.168,.068+sample()*.115,turn+.9*(sample()-.5),fragment[k%fragment.length]);
+    }
+  }
   const soot=new T.BufferGeometry();
   soot.setAttribute('position',new T.Float32BufferAttribute(pos,3));soot.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   soot.setAttribute('color',new T.Float32BufferAttribute(co,4));soot.setIndex(I);soot.computeVertexNormals();

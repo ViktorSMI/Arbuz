@@ -30,3 +30,37 @@ export function gradeCharcoalSpur(x,z,h,road){
   const y=5.31+.974*smooth(7.35,15.20,x)+.45*(1-smooth(3.18,7.6,x));
   return h+(y-h)*weight;
 }
+
+// Branches only after exiting the actual east mouth, bends outside the
+// old wheel/apron, and joins the northbound saddle road below the overlook.
+export const KILN_RETURN_TRAIL=Object.freeze([
+  [5.65,165.10],[6.15,165.80],[6.28,167.05],[6.40,168.67],
+  [7.18,169.80],[8.02,170.55],[8.27,170.54],
+].map(Object.freeze));
+export function kilnReturnDistance(x,z){
+  let near=Infinity;
+  for(let i=1;i<KILN_RETURN_TRAIL.length;i++){
+    const [a,b]=KILN_RETURN_TRAIL[i-1],[c,d]=KILN_RETURN_TRAIL[i],u=c-a,v=d-b;
+    const t=Math.max(0,Math.min(1,((x-a)*u+(z-b)*v)/(u*u+v*v)));
+    near=Math.min(near,(x-a-t*u)**2+(z-b-t*v)**2);
+  }
+  return Math.sqrt(near);
+}
+export function kilnReturnCover(x,z){
+  if(x<4.0||x>10.2||z<163.40||z>172.25)return 0;
+  const lead=smooth(.05,1.1,Math.hypot(x-5.65,z-165.10));
+  const join=smooth(.16,1.45,Math.hypot(x-8.27,z-170.54));
+  return lead*join*(1-smooth(.59,1.65,kilnReturnDistance(x,z)));
+}
+export function gradeKilnReturn(x,z,h,roadDistance){
+  if(x<=4.30||x>10.75||z<=165.10||z>=172.55||roadDistance<=.95)return h;
+  const trail=1-smooth(.78,2.05,kilnReturnDistance(x,z));
+  const oldRoad=smooth(.95,3.85,roadDistance);
+  // Leave the original approach untouched over its entire surveyed width.
+  const oldSpur=smooth(.735,1.95,charcoalSpurDistance(x,z));
+  const fade=smooth(165.10,165.47,z)*(1-smooth(171.2,172.55,z))*smooth(4.30,5.42,x);
+  // A world-position ramp, not a nearest-station height discontinuity
+  // where two adjacent section projections swap at a bend.
+  const y=5.54-.180*(z-165.10)-.090*(x-5.65)-.31*smooth(166.70,169.85,z);
+  return h+(y-h)*trail*oldRoad*oldSpur*fade;
+}

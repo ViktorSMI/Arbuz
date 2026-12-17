@@ -642,3 +642,18 @@ test('the optional kiln ember heals once, only on the grounded spur and not on t
   p.hp=44;for(let i=0;i<90;i++)tick(s,{},STEP);assert.equal(p.hp,44);
   assert.equal(createGame('approach').kilnEmberUsed,false);
 });
+
+test('kiln loop reaches the old saddle road and returns to the kiln mouth without crossing a wall',async()=>{
+  const {KILN_RETURN_TRAIL:R}=await import('./src/environment/charcoal-kiln-layout.js');
+  const s=createGame('explore'),p=s.player;s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';p.hp=77;
+  [p.x,p.z]=R[0];
+  for(const [x,z] of [...R.slice(1),...R.slice(0,-1).reverse()]){
+    for(let i=0;i<300&&Math.hypot(x-p.x,z-p.z)>.19;i++){
+      const dx=x-p.x,dz=z-p.z;
+      tick(s,{dx,dz},STEP);
+    }
+    assert.ok(Math.hypot(x-p.x,z-p.z)<=.19,JSON.stringify({x,z,px:p.x,pz:p.z}));
+    assert.equal(s.kilnEmberUsed,false);
+  }
+  assert.equal(p.hp,77);assert.ok(s.gateOpen&&s.mode==='explore');
+});
