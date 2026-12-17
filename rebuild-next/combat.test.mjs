@@ -657,3 +657,42 @@ test('kiln loop reaches the old saddle road and returns to the kiln mouth withou
   }
   assert.equal(p.hp,77);assert.ok(s.gateOpen&&s.mode==='explore');
 });
+
+test('east lookout sentry is opt-in and does not wake on the through road',async()=>{
+  const {PASS_EXTENSION}=await import('./src/environment/north-district.js');
+  const s=createGame('explore'),p=s.player;
+  s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';[p.x,p.z]=PASS_EXTENSION[0];
+  for(const [x,z] of PASS_EXTENSION.slice(1)){
+    for(let n=0;n<220&&Math.hypot(x-p.x,z-p.z)>.15;n++)tick(s,{dx:x-p.x,dz:z-p.z});
+    assert.ok(Math.hypot(x-p.x,z-p.z)<=.15);
+    assert.equal(s.ridgeSentinel.phase,'dormant');
+  }
+  assert.equal(p.hp,100);assert.equal(s.mode,'explore');
+});
+
+test('sentry damage, disengagement, local death and confirmed no second wake',()=>{
+  const s=createGame('explore'),p=s.player,e=s.ridgeSentinel;
+  s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+  p.x=e.x;p.z=e.z-1.1;p.face=0;
+  const events=[];function advance(i,n){for(let j=0;j<n;j++){tick(s,i);events.push(...s.events.map(e=>e.id));}}
+  advance({},108);
+  assert.equal(p.hp,82);assert.equal(s.mode,'explore');
+  advance({attackHeld:true},32);
+  assert.equal(e.hp,23);
+  advance({dz:-1},230);
+  assert.ok(p.z<e.z-e.reset);assert.equal(e.phase,'dormant');assert.equal(e.hp,46);
+  advance({dz:1},145);
+  // Fixture positions are only applied to isolate hit/reset from route navigation;
+  // through-road and browser tests deal with actual movement.
+  p.x=e.x;p.z=e.z-1.75;p.face=0;
+  advance({attackHeld:true},125);
+  assert.equal(e.hp,0);assert.equal(e.phase,'dead');
+  assert.equal(events.filter(x=>x==='sentinel-cleared').length,1);
+  assert.ok(!events.includes('victory')&&!events.includes('entered-district'));
+  assert.equal(s.mode,'explore');assert.equal(s.gateOpen,true);assert.equal(s.boss.hp,0);
+  assert.equal(p.maxStamina,100);assert.equal(e.claimed,false);
+  advance({dz:1},29);advance({},160);
+  assert.equal(p.maxStamina,108);assert.equal(e.claimed,true);
+  advance({dz:-1},240);advance({dz:1},240);assert.equal(e.hp,0);
+  assert.equal(p.maxStamina,108);assert.equal(events.filter(x=>x==='sentinel-relic').length,1);
+});

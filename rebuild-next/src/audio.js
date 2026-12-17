@@ -39,6 +39,8 @@ export function makeSound(){
     else if(id==='victory'){tone(110,55,.48,.9,'sine');hiss(840,102,.44,.66);[146.83,220,293.66].forEach((h,i)=>tone(h,h,.12,1.35,'sine',.38+i*.17));}
     else if(id==='ending'){[196,293.66,392,493.88].forEach((h,i)=>tone(h,h,.17,1.7,'sine',i*.22));}
     else if(id==='ember-rest'){tone(196,196,.14,.32,'sine');tone(294,294,.09,.44,'sine',.11);}
+    else if(id==='sentinel-wake'){hiss(185,630,.33,.58);tone(76,95,.19,.48);}
+    else if(id==='sentinel-relic'){tone(392,392,.15,.28,'sine');tone(587.33,587.33,.10,.49,'sine',.09);}
     else if(id==='step')hiss(390+Math.random()*150,130,.22,.11);
   }
   function environment(x,z,yaw,exploring){

@@ -1,3 +1,4 @@
+import {createRidgeSentinel,hitRidgeSentinel,stepRidgeSentinel,combatTarget} from './ridge-sentinel.js';
 import { DISTRICT_BOUNDS, DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './environment/north-district.js';
 import { MARKET_WELL } from './environment/village-market.js';
 import {VILLAGE_WORKBENCH} from './environment/village-yard-layout.js';
@@ -20,13 +21,13 @@ export const PATTERNS=[
 ];
 const WALLS={minX:-11,maxX:11,minZ:-2.2};
 export function createGame(mode='title'){
-  return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,face:0,vx:0,vz:0,
+  return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,maxStamina:100,face:0,vx:0,vz:0,
     attack:-1,attackKind:'ground',attackBufferUntil:-1,airAttackUsed:false,airAttackHeld:false,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,sprintTravel:0,sprintAxisX:0,sprintAxisZ:0,runX:0,runZ:0,runSpeed:0,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,rollBuffer:null,
     airTime:-1,airY:0,airV:0,airSpeed:0,landTime:-1,
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
-    gateOpen:false,kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
+    gateOpen:false,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
 }
 const emit=(s,id,data={})=>s.events.push({id,...data});
 const DISTRICT_FOOTINGS=DISTRICT_HOUSES.map(([x,z,w,d,,,turn])=>({
@@ -124,6 +125,11 @@ function movePlayer(s,dx,dz){
     const cx=x-b.x,cz=z-b.z,d=Math.hypot(cx,cz),limit=p.roll>=0?.93:1.22;
     if(d<limit&&d>.0001){x=b.x+cx/d*limit;z=b.z+cz/d*limit;}
   }
+  const e=s.ridgeSentinel;
+  if(s.mode==='explore'&&e.hp>0){
+    const ox=x-e.x,oz=z-e.z,d=Math.hypot(ox,oz);
+    if(d<.73&&d>1e-7){x=e.x+ox/d*.73;z=e.z+oz/d*.73;}
+  }
   if(over)[x,z]=slideAroundDistrictProps(p.x,p.z,x,z,DISTRICT_PLAYER_RADIUS);
   const distance=Math.hypot(p.x-x,p.z-z);p.x=x;p.z=z;
   return distance;
@@ -205,9 +211,9 @@ export function tick(s,input,dt=STEP){
   const p=s.player,b=s.boss;
   p.hit=Math.max(0,p.hit-dt*4.5);p.rollCD=Math.max(0,p.rollCD-dt);
   let [dx,dz]=norm(input.dx||0,input.dz||0);
-  const lock=input.lockTarget&&s.mode==='fight'&&b.hp>0;
+  const lock=input.lockTarget&&combatTarget(s);
   if(p.roll<0&&p.attack<0&&(lock||dx||dz)){
-    const aim=lock?angle(b.x-p.x,b.z-p.z):angle(dx,dz);
+    const aim=lock?angle(lock.x-p.x,lock.z-p.z):angle(dx,dz);
     p.face+=angleDiff(aim,p.face)*Math.min(1,dt*(lock?24:18));
   }
   if(p.landTime>=0){p.landTime+=dt;if(p.landTime>.16)p.landTime=-1;}
@@ -310,7 +316,10 @@ export function tick(s,input,dt=STEP){
     if(p.attack>=0){
       const airCut=p.attackKind==='air';
       p.attack+=dt/attackDuration(p);
-      if(airCut?p.attack>.35&&p.attack<.50:p.attack>.30&&p.attack<.52)attackBoss(s,airCut);
+      if(airCut?p.attack>.35&&p.attack<.50:p.attack>.30&&p.attack<.52){
+        if(s.mode==='fight')attackBoss(s,airCut);
+        else if(!s.attackLanded)hitRidgeSentinel(s,terrainHeight,airCut);
+      }
       if(p.attack>=1)p.attack=-1;
     }
   }
@@ -324,8 +333,9 @@ export function tick(s,input,dt=STEP){
       }
     }else s.kilnEmberTime=0;
   }
-  if(!p.block&&(!p.sprinting||s.mode!=='fight')&&p.roll<0&&p.attack<0&&s.t-p.lastAttackStart>.43)p.stamina=Math.min(100,p.stamina+27*dt);
+  if(!p.block&&(!p.sprinting||s.mode!=='fight')&&p.roll<0&&p.attack<0&&s.t-p.lastAttackStart>.43)p.stamina=Math.min(p.maxStamina,p.stamina+27*dt);
   if(s.mode==='approach'&&p.z>=18){s.mode='fight';s.fightAt=s.t;emit(s,'arena');}
+  stepRidgeSentinel(s,terrainHeight,dt);
   if(s.mode==='fight')bossStep(s,dt);
   else if(b.phase==='dead'){b.age+=dt;b.hit=Math.max(0,b.hit-dt*4.1);}
   if(s.mode==='death'){p.airTime=-1;p.airV=0;p.landTime=-1;p.rollBuffer=null;p.attackBufferUntil=-1;}

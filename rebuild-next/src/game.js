@@ -1,3 +1,4 @@
+import {createRidgeSentinelMesh,combatTarget} from './ridge-sentinel.js';
 import {createKilnEmber} from './environment/kiln-ember.js';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
@@ -61,7 +62,8 @@ const sky=new T.Mesh(new T.SphereGeometry(115,32,20),skyData);sky.frustumCulled=
 const world=createWorld({THREE:T,scene,renderer});
 const kilnEmber=createKilnEmber(T,world.district.group,terrainHeight);
 const hero=createHero(T),guardian=createGuardian(T);
-scene.add(hero.root,guardian.root);
+const ridgeSentinel=createRidgeSentinelMesh(T);
+scene.add(hero.root,guardian.root,ridgeSentinel.root);
 
 function contactShadow(width,deep,alpha){
   const c=document.createElement('canvas');c.width=c.height=64;
@@ -208,8 +210,7 @@ function outcome(title,label){
   $('veil').hidden=false;$('veil').classList.add('center');$('title').classList.add('small');$('title').textContent=title;$('play').textContent=label;document.body.classList.remove('play');
 }
 function lockable(){
-  const {player:p,boss:b}=state;
-  return state.mode==='fight'&&b.hp>0&&Math.hypot(b.x-p.x,b.z-p.z)<=18;
+  return Boolean(combatTarget(state));
 }
 function gameInput(){
   if(targetLock&&!lockable())targetLock=false;
@@ -229,7 +230,9 @@ function gameInput(){
 function effect(ev){
   const id=ev.id,p=state.player,b=state.boss;
   heroAudio.event(id);
-  if(id==='hero-hit'){particles.burst(b.x,terrainHeight(b.x,b.z)+1.28,b.z,[1,.51,.20],15,3.0);bump=.10;}
+  if(id==='hero-hit'){particles.burst(ev.x,terrainHeight(ev.x,ev.z)+(ev.encounter?.75:1.28),ev.z,[1,.51,.20],15,3.0);bump=.10;}
+  if(id==='sentinel-cleared')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.58,ev.z,[.82,.41,.18],24,2.2);
+  if(id==='sentinel-relic')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.55,ev.z,[1,.68,.34],16,1.2);
   if(id==='roll')particles.burst(p.x,terrainHeight(p.x,p.z)+.14,p.z,[.53,.67,.48],11,1.9);
   if(id==='ember-rest')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.20,ev.z,[1,.61,.28],14,1.25);
   if(id==='hurt'){flash=.86;bump=.28;particles.burst(p.x,terrainHeight(p.x,p.z)+.83,p.z,[1,.14,.07],18,3.3);}
@@ -250,10 +253,11 @@ const lodgeEye=new T.Vector3(),lodgeLook=new T.Vector3();
 function updateView(dt){
   const p=state.player,b=state.boss, y=terrainHeight(p.x,p.z),by=terrainHeight(b.x,b.z);
   const rise=p.airTime>=0?Math.max(0,p.airY-y):0;
-  const mode=state.mode,tracking=targetLock&&lockable();
-  lockDot.visible=tracking;lockDot.position.set(b.x,by+1.76,b.z);
-  if(tracking){
-    const turn=Math.atan2(b.x-p.x,b.z-p.z)-camInputYaw;
+  const mode=state.mode, lock=targetLock&&combatTarget(state), tracking=Boolean(lock);
+  lockDot.visible=tracking;
+  if(lock){
+    lockDot.position.set(lock.x,terrainHeight(lock.x,lock.z)+(lock===b?1.76:1.16),lock.z);
+    const turn=Math.atan2(lock.x-p.x,lock.z-p.z)-camInputYaw;
     camInputYaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*15));
   }
   if(mode==='title'){
@@ -262,7 +266,7 @@ function updateView(dt){
   }else{
     const fighting=mode==='fight',a=camInputYaw;
     const side=fighting?.93:.69,zBack=fighting?6.10:5.75,eyeHeight=fighting?3.40:3.04;
-    const lift=fightLockRise(Math.hypot(b.x-p.x,b.z-p.z),tracking);
+    const lift=fightLockRise(Math.hypot(b.x-p.x,b.z-p.z),tracking&&fighting);
     const pitch=camInputPitch,pc=Math.cos(pitch),ps=Math.sin(pitch),pivot=1.18,eyeUp=eyeHeight-pivot;
     const back=pitch===0?zBack:zBack*pc+eyeUp*ps;
     const up=pitch===0?eyeHeight:pivot+eyeUp*pc-zBack*ps;
@@ -274,6 +278,10 @@ function updateView(dt){
     if(fighting&&(tracking||Math.abs(a)<.75)){
       const d=Math.hypot(b.x-p.x,b.z-p.z);
       if(d<6){const bias=tracking?.33:.34*(1-clamp((d-2)*.14,0,1));look.x+=(b.x-look.x)*bias;look.y+=(by+1.01-look.y)*bias;look.z+=(b.z-look.z)*bias;}
+    }
+    if(lock&&lock!==b){
+      look.x+=(lock.x-look.x)*.26;look.z+=(lock.z-look.z)*.26;
+      look.y+=(terrainHeight(lock.x,lock.z)+.82-look.y)*.26;
     }
     hero.root.rotation.y=p.face;
   }
@@ -300,6 +308,9 @@ function updateView(dt){
   cameraYaw=camInputYaw;
   heroAudio.environment(p.x,p.z,cameraYaw,mode==='explore');
   kilnEmber.update(time,state.kilnEmberUsed);
+  const sentry=state.ridgeSentinel;
+  ridgeSentinel.root.visible=mode!=='title'&&Math.hypot(p.x-sentry.x,p.z-sentry.z)<36;
+  if(ridgeSentinel.root.visible)ridgeSentinel.update(sentry,terrainHeight(sentry.x,sentry.z));
   portrait.visible=mode==='title';
   if(mode==='title')hero.root.position.set(-2.06,terrainHeight(-2.06,.24),.24);else hero.root.position.set(p.x,y+rise,p.z);guardian.root.position.set(b.x,by,b.z);guardian.root.rotation.y=b.face;
   hero.root.visible=true;guardian.root.visible=b.phase!=='dead'||b.age<3.8;
@@ -328,7 +339,7 @@ function updateView(dt){
 }
 function updateHud(){
   const p=state.player,b=state.boss;
-  $('health').style.transform='scaleX('+(p.hp/100)+')';$('energy').style.transform='scaleX('+(p.stamina/100)+')';
+  $('health').style.transform='scaleX('+(p.hp/100)+')';$('energy').style.transform='scaleX('+(p.stamina/p.maxStamina)+')';
   $('enemy').hidden=state.mode!=='fight';$('bossbar').style.transform='scaleX('+(b.hp/b.maxHp)+')';$('flash').style.opacity=flash.toFixed(3);
 }
 function loop(now){
@@ -360,6 +371,6 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-terrainHeight(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-terrainHeight(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
 }});
 requestAnimationFrame(loop);
