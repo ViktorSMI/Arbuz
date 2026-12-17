@@ -187,3 +187,42 @@ test('flat yard wall retracts only when its actual height interrupts the camera 
   assert.equal(guard.place(focus,eye,1/60,out),1);
   assert.deepEqual(out,eye);
 });
+
+test('the crypt chase eye stays in the exact hall even when its arm is under half a metre',async()=>{
+  const {placeCryptEye,cryptKnightCoverage}=await import('./src/crypt-camera.js');
+  const {cryptHeight,cryptInterior}=await import('./src/crypt.js');
+  const out=new T.Vector3();
+  for(const x of [119.65,122.35]){
+    const sign=x>121?1:-1,z=63.05,y=cryptHeight(x,z);
+    const focus=new T.Vector3(x,y+1.35,z),want=new T.Vector3(x+sign*3.46,y+2.57,z-sign*.36);
+    const t=placeCryptEye(focus,want,out,false);
+    assert.ok(t>0&&t<.13,t);
+    for(const [u,v] of [[.13,0],[-.13,0],[0,.13],[0,-.13],[.09,.09]])assert.ok(cryptInterior(out.x+u,out.z+v));
+    assert.ok(cryptKnightCoverage(out,focus)<.20);
+  }
+  const x=121,z=66,y=cryptHeight(x,z);
+  const focus=new T.Vector3(x,y+1.35,z),want=new T.Vector3(x-.36,y+2.57,z-3.46);
+  assert.equal(placeCryptEye(focus,want,out,false),1);
+  assert.deepEqual(want,out);assert.equal(cryptKnightCoverage(out,focus),1);
+});
+
+test('near-eye knight reveal leaves other meshes and depth sorting alone and restores at open angles',async()=>{
+  const {createCryptKnightReveal}=await import('./src/crypt-camera.js');
+  const material=new T.MeshStandardMaterial(),geo=new T.BoxGeometry(),root=new T.Group();
+  const mesh=new T.Mesh(geo,material),other=new T.Mesh(geo,material);
+  mesh.castShadow=true;root.add(mesh);
+  const fade=createCryptKnightReveal(root);
+  assert.equal(other.material,material);assert.notEqual(mesh.material,material);
+  assert.equal(mesh.material.depthWrite,true);assert.equal(mesh.material.transparent,false);assert.equal(mesh.castShadow,true);
+  const shader={uniforms:{},fragmentShader:'#include <alphatest_fragment>'};
+  mesh.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/noise >= arbuzCryptKnightCoverage/);
+  const focus=new T.Vector3(0,1.35,0),close=new T.Vector3(.4,1.40,0),far=new T.Vector3(0,2.57,-3.46);
+  assert.ok(fade.update(true,close,focus,1/60)<.12);
+  const eased=fade.update(true,far,focus,1/60);assert.ok(eased>.15&&eased<.6);
+  for(let i=0;i<40;i++)fade.update(true,far,focus,1/60);
+  assert.equal(shader.uniforms.arbuzCryptKnightCoverage.value,1);
+  fade.update(true,close,focus,1/60);
+  assert.equal(fade.update(false,close,focus,1/60),1);
+  assert.equal(shader.uniforms.arbuzCryptKnightCoverage.value,1);
+});

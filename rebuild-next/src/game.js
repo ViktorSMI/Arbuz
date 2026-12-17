@@ -1,7 +1,8 @@
 import {saddleWind} from './saddle-wind.js';
 import {windLeeWeight,windSaddleGust} from './environment/wind-gusts.js';
 import {createCryptEntry,createCryptScene} from './environment/crypt-scene.js';
-import {cryptHeight,cryptInterior,cryptTarget} from './crypt.js';
+import {cryptGateOpen,cryptHeight,cryptTarget} from './crypt.js';
+import {placeCryptEye,createCryptKnightReveal} from './crypt-camera.js';
 import {createRidgeSentinelMesh,combatTarget} from './ridge-sentinel.js';
 import {createKilnEmber} from './environment/kiln-ember.js';
 import * as T from 'three';
@@ -72,6 +73,7 @@ const groundAt=(x,z)=>state.crypt.inside?cryptHeight(x,z):terrainHeight(x,z);
 const targetAt=()=>cryptTarget(state)||combatTarget(state);
 const kilnEmber=createKilnEmber(T,world.district.group,terrainHeight);
 const hero=createHero(T),guardian=createGuardian(T);
+const cryptKnightReveal=createCryptKnightReveal(hero.root);
 const ridgeSentinel=createRidgeSentinelMesh(T);
 scene.add(hero.root,guardian.root,ridgeSentinel.root);
 
@@ -277,6 +279,7 @@ const want=new T.Vector3(),look=new T.Vector3(),camFocus=new T.Vector3(),display
 const exploreCamera=createExploreCamera(T,[world.group,world.district.group],southSeal);
 const lodgeGuard=createLodgeCameraGuard(DISTRICT_HOUSES,terrainHeight,[...WEST_TERRACE_SOLIDS,...SLATE_QUARRY_SOLIDS]);
 const lodgeEye=new T.Vector3(),lodgeLook=new T.Vector3(),cryptEye=new T.Vector3();
+let cryptArm=null,cryptCoverage=1;
 function updateView(dt){
   const p=state.player,b=state.boss, y=groundAt(p.x,p.z),by=terrainHeight(b.x,b.z),inside=state.crypt.inside;
   const rise=p.airTime>=0?Math.max(0,p.airY-y):0;
@@ -330,17 +333,12 @@ function updateView(dt){
     }
   }else lodgeGuard.reset();
   if(inside){
-    let good=0;
-    for(let j=1;j<=25;j++){
-      const t=j/25, x=camFocus.x+(camAt.x-camFocus.x)*t,z=camFocus.z+(camAt.z-camFocus.z)*t;
-      if(!cryptInterior(x-.13,z)||!cryptInterior(x+.13,z)||!cryptInterior(x,z-.13)||!cryptInterior(x,z+.13))break;
-      good=t;
-    }
-    cryptEye.copy(camFocus).lerp(camAt,Math.max(.10,good));
-    const cy=cryptHeight(cryptEye.x,cryptEye.z);
-    cryptEye.y=clamp(cryptEye.y,cy+.61,cy+3.43);eye=cryptEye;viewFov=52;
+    placeCryptEye(camFocus,camAt,cryptEye,cryptGateOpen(state));
+    eye=cryptEye;viewFov=52;
   }
   exploreCamera.place(mode,camFocus,eye,dt,displayCam);
+  cryptArm=inside?displayCam.distanceTo(camFocus):null;
+  cryptCoverage=cryptKnightReveal.update(inside,displayCam,camFocus,dt);
   if(camera.fov!==viewFov){camera.fov=viewFov;camera.updateProjectionMatrix();}
   camera.position.copy(displayCam);camera.lookAt(aim);sky.position.copy(displayCam);
   cameraYaw=camInputYaw;
@@ -422,6 +420,6 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-groundAt(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},wind:{gust:windSaddleGust(state.t),pressure:state.mode==='explore'?saddleWind(state.t,p.x,p.z):0,lee:windLeeWeight(p.x,p.z)},crypt:{...state.crypt,foe:{...state.crypt.foe}},waystationCacheOpened:state.waystationCacheOpened,waystationCacheClaimed:state.waystationCacheClaimed,forkBreachBroken:state.forkBreachBroken,tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-groundAt(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},wind:{gust:windSaddleGust(state.t),pressure:state.mode==='explore'?saddleWind(state.t,p.x,p.z):0,lee:windLeeWeight(p.x,p.z)},crypt:{...state.crypt,foe:{...state.crypt.foe}},waystationCacheOpened:state.waystationCacheOpened,waystationCacheClaimed:state.waystationCacheClaimed,forkBreachBroken:state.forkBreachBroken,tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,cryptArm,cryptCoverage,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
 }});
 requestAnimationFrame(loop);
