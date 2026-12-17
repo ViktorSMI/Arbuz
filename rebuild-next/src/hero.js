@@ -299,7 +299,7 @@ export function createHero(T) {
   const curlAnchor=new T.Vector3();
   tuck.visible=false;
   clothPose(0,0,0);
-  const state={stride:0,weight:0,guard:0};
+  const state={stride:0,weight:0,guard:0,sprint:0};
   // The attack is a connected weight shift, not two additive sine poses.
   // Columns: time, load, drive, torso yaw, sword-arm pitch/yaw/roll,
   // elbow pitch, blade direction relative to the player's facing.
@@ -323,6 +323,12 @@ export function createHero(T) {
   const guardBladeZ=new T.Vector3(0,0,1).addScaledVector(guardBladeY,-guardBladeY.z).normalize();
   const guardBladeX=new T.Vector3().crossVectors(guardBladeY,guardBladeZ);
   const guardBlade=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(guardBladeX,guardBladeY,guardBladeZ));
+  // Carry the blade outside the right hip, trailing rather than making
+  // each stride read as a raised strike. The target lives in player space.
+  const sprintBladeY=new T.Vector3(.53,.16,-.83).normalize();
+  const sprintBladeZ=new T.Vector3(0,1,0).addScaledVector(sprintBladeY,-sprintBladeY.y).normalize();
+  const sprintBladeX=new T.Vector3().crossVectors(sprintBladeY,sprintBladeZ);
+  const sprintBlade=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(sprintBladeX,sprintBladeY,sprintBladeZ));
   function poseCut(a){
     let i=1;
     while(i<cuts.length-1 && a>cuts[i][0])i++;
@@ -494,7 +500,7 @@ export function createHero(T) {
   }
   let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
-  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
     // The simulation already owns guard, stamina and parry timing. This
     // blend only shows its held stance; it cannot queue or extend a block.
@@ -502,6 +508,12 @@ export function createHero(T) {
     if(!guardable)state.guard=0;
     else state.guard=lerp(state.guard,guard?1:0,1-Math.exp(-Math.min(dt,.065)*(guard?17:21)));
     const bracing=state.guard>.001?state.guard:0;
+    // Only actually moving forward at sprint speed should lean into a run.
+    // Hard-priority gestures never inherit a residual sprint rotation.
+    const canSprintPose=guardable&&!guard&&!bracing&&hit<0&&land<0;
+    if(!canSprintPose)state.sprint=0;
+    else state.sprint=lerp(state.sprint,sprint?1:0,1-Math.exp(-Math.min(dt,.065)*(sprint?15:20)));
+    const running=state.sprint>.001?state.sprint:0;
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
     state.stride=(state.stride+dt*(5.4+5.4*state.weight)*state.weight)%TAU;
     const walkingDistrict=typeof ground==='function'&&!dead&&dodge<0&&jump<0&&attack<0&&hit<0;
@@ -552,7 +564,7 @@ export function createHero(T) {
     body.scale.set(1-.78*blend,1-.89*blend,1-.78*blend);
     body.position.z=-.23*blend;
     helm.position.y=1.716-.244*blend;
-    helm.position.z=.026-.147*blend;
+    helm.position.z=.026-.147*blend+.061*running;
     helm.scale.setScalar(1-.67*coil);
     sword.scale.setScalar(1-.62*blend);
     // Simulation cancels the strike immediately. Release the last visible
@@ -586,8 +598,8 @@ export function createHero(T) {
       body.position.z*=Math.cos(entryYaw);
     }else body.position.x=0;
     if(dead)body.position.y=.34;
-    rib.rotation.set(.06*weight-.10*draw+.13*sweep-.15*recoil,turn*cutWeight+.078*weight*cycle*(1-.75*attackBlend),.044*v*weight+.095*draw-.11*sweep);
-    helm.rotation.set(-.048*Math.sin(time*2.1)+.055*draw+.064*sweep,.073*cycle*weight-turn*cutWeight*.58,-.038*v*weight);
+    rib.rotation.set(.06*weight-.10*draw+.13*sweep-.15*recoil+.17*running,turn*cutWeight+.078*weight*cycle*(1-.75*attackBlend),.044*v*weight+.095*draw-.11*sweep);
+    helm.rotation.set(-.048*Math.sin(time*2.1)+.055*draw+.064*sweep-.10*running,.073*cycle*weight-turn*cutWeight*.58,-.038*v*weight);
     for(let i=0;i<2;i++){
       const sign=i?1:-1,p=sign*cycle;
       // A planted phase moves the contact straight back; the swing
@@ -650,6 +662,14 @@ export function createHero(T) {
     arms[1].userData.elbow.rotation.x+=elbowX*cutWeight;
     arms[0].rotation.x+=-.27*draw+.30*sweep;
     arms[0].rotation.z+=.12*draw-.15*sweep;
+    if(running){
+      const a=arms[1].rotation,e=arms[1].userData.elbow.rotation;
+      a.x=lerp(a.x,.25-.17*cycle,running);
+      a.z=lerp(a.z,.28,running);
+      e.x=lerp(e.x,-.56,running);
+      arms[0].rotation.x+=(-.11+.11*cycle)*running;
+      arms[0].userData.elbow.rotation.x-=.27*running;
+    }
     if(bracing){
       // The weapon hand rises forward; the offhand supports the stance
       // without pretending to grip the blade. Feet keep their solved gait.
@@ -660,7 +680,7 @@ export function createHero(T) {
       }
     }
     sword.rotation.set(-.18-.33*weight,.58,-.80);
-    if(attackBlend>0||bracing){
+    if(attackBlend>0||bracing||running){
       // Aim the blade in player space so no compounded shoulder/wrist Euler
       // angle can pull the knife backward through the strike's contact lane.
       handInverse.copy(body.quaternion).multiply(rib.quaternion).multiply(arms[1].quaternion)
@@ -668,6 +688,8 @@ export function createHero(T) {
       if(bracing){
         // The diagonal reads as a blade rather than an edge-on sliver.
         swordAim.copy(handInverse).multiply(guardBlade);
+      }else if(running){
+        swordAim.copy(handInverse).multiply(sprintBlade);
       }else{
         currentBlade.copy(bladeAxis).applyQuaternion(sword.quaternion);
         aimedBlade.set(bladeX,bladeY+.81*airWind,bladeZ).normalize();
@@ -675,7 +697,7 @@ export function createHero(T) {
         aimedBlade.applyQuaternion(handInverse);
         swordAim.setFromUnitVectors(currentBlade,aimedBlade).multiply(sword.quaternion);
       }
-      sword.quaternion.slerp(swordAim,bracing||attackBlend);
+      sword.quaternion.slerp(swordAim,bracing||attackBlend||running);
     }
     if(shell){
       const [r,support]=rollInterval(cloakCycle.rindDistance);

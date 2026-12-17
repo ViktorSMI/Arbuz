@@ -450,3 +450,54 @@ test('the visual guard yields to active strikes, jumps, backsteps and rolls with
     assert.ok(sample(true,action).distanceTo(sample(false,action))<1e-7,JSON.stringify(action));
   }
 });
+
+test('forward sprint changes the upper silhouette without changing planted boots',()=>{
+  const a=fixture(),b=fixture();
+  const find=({hero})=>{
+    let blade;hero.root.getObjectByName('Knight suit').traverse(o=>{if(o.isMesh&&Array.isArray(o.material))blade=o;});
+    return {blade,rib:hero.root.getObjectByName('Tempered-steel cuirass').parent};
+  };
+  const av=find(a),bv=find(b),deck=(x,z)=>.028*z+.019*x;
+  let lowest=Infinity,nearest=Infinity,raised=0,tipGain=0;
+  for(let i=0;i<100;i++){
+    const x=.22,z=i*7.55/60,q={time:i/60,dt:1/60,ground:deck,move:1};
+    for(const [f,sprint] of [[a,false],[b,true]]){
+      f.hero.root.position.set(x,deck(x,z),z);f.hero.update({...q,sprint});
+      f.hero.root.updateMatrixWorld(true);
+    }
+    for(let j=0;j<2;j++){
+      assert.deepEqual(a.soles[j].matrixWorld.elements,b.soles[j].matrixWorld.elements);
+      assert.equal(a.soles[j].userData.travelSupport,b.soles[j].userData.travelSupport);
+    }
+    if(i<35)continue;
+    const pos=bv.blade.geometry.attributes.position;
+    for(let j=0;j<pos.count;j++){
+      const v=bv.blade.localToWorld(new T.Vector3().fromBufferAttribute(pos,j));
+      lowest=Math.min(lowest,v.y-deck(v.x,v.z));nearest=Math.min(nearest,v.x-x);
+    }
+    raised=Math.max(raised,bv.rib.rotation.x-av.rib.rotation.x);
+    const v=bv.blade.localToWorld(new T.Vector3(.045,1.12,0));
+    const u=av.blade.localToWorld(new T.Vector3(.045,1.12,0));
+    tipGain+=u.z-v.z;
+  }
+  assert.ok(raised>.16&&lowest>.58&&nearest>.23&&tipGain/65>.11,JSON.stringify({raised,lowest,nearest,avgTrailing:tipGain/65}));
+  const pose=bv.rib.rotation.x;
+  b.hero.update({sprint:false,dt:1/60,move:1,ground:deck,time:100/60});
+  assert.ok(pose-bv.rib.rotation.x<.055,'release should ease, not snap');
+});
+
+test('a ready sprint cannot override a cut, guard, jump, hurt, roll or backstep',()=>{
+  const states=[{attack:.22},{attack:.37,runCut:true},{guard:true},{jump:.16},{land:0},{hit:.42},{dodge:.28},{backstep:.36},{dead:true}];
+  for(const action of states){
+    const result=sprint=>{
+      const {hero}=fixture();
+      for(let i=0;i<45;i++)hero.update({move:1,dt:1/60,time:i/60,sprint});
+      hero.update({move:1,dt:1/60,time:.75,sprint,...action});hero.root.updateMatrixWorld(true);
+      const x=hero.root.getObjectByName('Tempered-steel cuirass').matrixWorld.elements;
+      const h=hero.root.getObjectByName('Whole striped watermelon').matrixWorld.elements;
+      let sword;hero.root.getObjectByName('Knight suit').traverse(o=>{if(o.isMesh&&Array.isArray(o.material))sword=o;});
+      return [...x,...h,...sword.matrixWorld.elements];
+    };
+    assert.deepEqual(result(true),result(false),JSON.stringify(action));
+  }
+});
