@@ -46,4 +46,5 @@ export function createCreek(T,group,{height,streamHeight,streamCourse,grade,grai
   const deck=new T.InstancedMesh(block,stone,pieces.length);deck.name='Wooded saddle: dressed stone ford';deck.receiveShadow=true;
   for(let i=0;i<pieces.length;i++){deck.setMatrixAt(i,pieces[i][0]);deck.setColorAt(i,pieces[i][1]);}
   group.add(deck);
+  return deck.material;
 }

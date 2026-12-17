@@ -153,4 +153,5 @@ export function createTarnLanding(T,group,{height,grain}){
     const o=new T.InstancedMesh(g,mat,items.length);o.name=name;o.receiveShadow=true;
     items.forEach(([M,C],i)=>{o.setMatrixAt(i,M);o.setColorAt(i,C);});group.add(o);
   }
+  return path.material;
 }

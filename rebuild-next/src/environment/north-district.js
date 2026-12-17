@@ -1,3 +1,4 @@
+import {installGroundSurface} from './ground-surface.js';
 import {createWaystationCache} from './waystation-cache.js';
 import {createForkBreach} from './fork-breach.js';
 import {createTarnSignal} from './tarn-signal.js';
@@ -161,12 +162,13 @@ export function northDistrictHeight(x,z){
   const oldSurface=ground*(1-oldCut)+oldY*oldCut;
   return gradeTarnLanding(x,z,tarnBank>=1?oldSurface:newSurface+(oldSurface-newSurface)*tarnBank,near.d);
 }
-export function createNorthDistrict({THREE:T,scene,height,grain}){
+export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const root=new T.Group();root.name='First north district';scene.add(root);
   const statics=new T.Group();root.add(statics);
   const wide=171,deep=NORTH_TERRAIN_DEPTH,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
   const sector=new T.Group();sector.name='Second sector: wooded saddle';root.add(sector);
-  createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
+  const fordSurface=createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
+  if(groundSurface)installGroundSurface(fordSurface,groundSurface,'setts');
   const valleyLink=new T.Group();valleyLink.name='North district: interior valley link';sector.add(valleyLink);
   createValleyLink(T,valleyLink,{height,grain,roadDistance});
   const kiln=new T.Group();kiln.name='Wooded saddle: abandoned charcoal kiln';sector.add(kiln);
@@ -174,7 +176,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   const tarn=new T.Group();tarn.name='Third sector: slate tarn and aqueduct';root.add(tarn);
   createSlateTarn(T,tarn,{height,grain});
   const landing=new T.Group();landing.name='Slate tarn: north-bank landing';tarn.add(landing);
-  createTarnLanding(T,landing,{height,grain});
+  const landingSurface=createTarnLanding(T,landing,{height,grain});
+  if(groundSurface)installGroundSurface(landingSurface,groundSurface,'setts');
   const tarnSignal=createTarnSignal(T,tarn,{height,grain});
   const cairn=new T.Group();cairn.name='Fourth sector: north slate cut';root.add(cairn);
   createCairnCut(T,cairn,{height,grain});
@@ -253,6 +256,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     }
   }
   const terrainMaterial=installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro),ridgeMicro);
+  if(groundSurface)installGroundSurface(terrainMaterial,groundSurface,'terrain');
   const terrain=createTerrainTiles(T,statics,{
     left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:NORTH_TERRAIN_ROWS,height,material:terrainMaterial,shade:shadeTerrain
   });
@@ -290,7 +294,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     }
   }
   const roadG=new T.BufferGeometry();roadG.setAttribute('position',new T.Float32BufferAttribute(rp,3));roadG.setAttribute('color',new T.Float32BufferAttribute(rc,4));roadG.setAttribute('uv',new T.Float32BufferAttribute(ruv,2));roadG.setIndex(ri);roadG.computeVertexNormals();
-  const road=new T.Mesh(roadG,installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,transparent:true,depthWrite:false,side:T.DoubleSide,roughness:.94,polygonOffset:true,polygonOffsetFactor:-1}),ridgeMicro,true),ridgeMicro,true));road.name='District: road ribbons';road.receiveShadow=true;road.renderOrder=1;statics.add(road);
+  const road=new T.Mesh(roadG,installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,transparent:true,depthWrite:false,side:T.DoubleSide,roughness:.94,polygonOffset:true,polygonOffsetFactor:-1}),ridgeMicro,true),ridgeMicro,true));road.name='District: road ribbons';if(groundSurface)installGroundSurface(road.material,groundSurface,'road');road.receiveShadow=true;road.renderOrder=1;statics.add(road);
   const box=new T.BoxGeometry(1,1,1),stem=new T.CylinderGeometry(.60,1,1,7),boulder=new T.IcosahedronGeometry(1,1);
   const sample=(seed)=>{let a=seed;return()=>((a=Math.imul(1664525,a)+1013904223|0)>>>0)/4294967296;};
   const plantRng=sample(0x462100);

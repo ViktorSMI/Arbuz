@@ -1,3 +1,4 @@
+import {createGroundSurface,installGroundSurface} from './environment/ground-surface.js';
 import {createNorthDistrict,northDistrictHeight,orchardFeederCenter,ORCHARD_SEAM_Z} from './environment/north-district.js';
 import {createArenaWater} from './environment/arena-water.js';
 import {installOrchardLighting} from './environment/orchard-lighting.js';
@@ -14,6 +15,7 @@ export function terrainHeight(x,z) {
 function smooth(a,b,x){const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);}
 
 export function createWorld({THREE:T,scene,renderer}) {
+  const groundSurface=createGroundSurface(T);
   let seed=71337;
   const rng=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
   const rnd=(a,b)=>a+(b-a)*rng();
@@ -104,7 +106,7 @@ export function createWorld({THREE:T,scene,renderer}) {
     const i=q<.25?0:q<.48?1:q<.60?2:3;
     ashlar[i].add(x,y,z,w,h,d,ry,dampCast,rx,rz);
   },finish(){for(const b of ashlar)b.finish();}};
-  const slab=batch('Wet stone setts',stoneShape(),mat({color:0xffffff,map:grain,bumpMap:grain,bumpScale:.024,roughness:.42}),{cast:false});
+  const slab=batch('Wet stone setts',stoneShape(),installGroundSurface(mat({color:0xffffff,map:grain,bumpMap:grain,bumpScale:.024,roughness:.42}),groundSurface,'setts'),{cast:false});
   const arenaMat=mat({color:0xffffff,map:grain,bumpMap:grain,bumpScale:.023,roughness:.58});
   const arenaSlab=batch('Rain-stained arena paving',stoneShape(),arenaMat,{cast:false}), floorTiles=[];
   const rubble=batch('Slate and fallen stone',new T.DodecahedronGeometry(1,0),mat({color:0xffffff,map:grain,roughness:.89}));
@@ -259,7 +261,7 @@ export function createWorld({THREE:T,scene,renderer}) {
   const groundTex=new T.DataTexture(data.slice(),texSize,texSize,T.RGBAFormat);
   groundTex.wrapS=groundTex.wrapT=T.RepeatWrapping;groundTex.repeat.set(26,29);
   groundTex.magFilter=T.LinearFilter;groundTex.minFilter=T.LinearMipmapLinearFilter;groundTex.generateMipmaps=true;groundTex.needsUpdate=true;
-  const ground=new T.Mesh(terrainG,mat({vertexColors:true,map:groundTex,bumpMap:groundTex,bumpScale:.032,roughness:.97}));ground.receiveShadow=true;group.add(ground);
+  const ground=new T.Mesh(terrainG,installGroundSurface(mat({vertexColors:true,map:groundTex,bumpMap:groundTex,bumpScale:.032,roughness:.97}),groundSurface,'orchard'));ground.receiveShadow=true;group.add(ground);
   group.add(createOrchardEdgeGround(T,terrainHeight,ground.material));
   // Dark shallow rain patches hug the height field exactly; no physics objects.
   const pp=[],pc=[];
@@ -289,6 +291,7 @@ export function createWorld({THREE:T,scene,renderer}) {
     floorTiles.push({row,col,x,z:zz,sx,sz,c:Math.cos(ay),s:Math.sin(ay),top:y+sy*.55});
   }
   const water=createArenaWater(T,arenaMat,floorTiles);
+  installGroundSurface(arenaMat,groundSurface,'arena');
   // Oculus inlaid in the playable floor (no collision).
   const ring=(r,t,col,y=.014)=>{
     const g=new T.RingGeometry(r-t,r,96);g.rotateX(-Math.PI/2);
@@ -472,7 +475,7 @@ export function createWorld({THREE:T,scene,renderer}) {
   sparkGeo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   const specks=new T.Points(sparkGeo,new T.PointsMaterial({color:0xe1c895,size:.037,transparent:true,opacity:.51,depthWrite:false}));specks.name='Evening dust';group.add(specks);
   for(const b of [masonry,slab,arenaSlab,rubble,timber,iron,glass,crownLeaves,crownFar,leavesFine,grass,ferns])b.finish();
-  const district=createNorthDistrict({THREE:T,scene,height:terrainHeight,grain:groundTex});
+  const district=createNorthDistrict({THREE:T,scene,height:terrainHeight,grain:groundTex,groundSurface});
   return {group,water,district,update(dt,t,player){
     district.update(player);
     const p=sparkGeo.attributes.position;
