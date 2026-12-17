@@ -7,6 +7,13 @@ export const DISTRICT_LANDMARKS=Object.freeze({
   junction:Object.freeze({x:0,z:60}),village:Object.freeze({x:-24,z:86}),pass:Object.freeze({x:25,z:90})
 });
 export const ORCHARD_SEAM_Z=54.78125;
+export const DISTRICT_HOUSES=Object.freeze([
+  [-28.7,84.7,4.3,4.6,2.6,0x70624f,.25],
+  [-21.3,92.5,5.6,3.9,2.8,0x7b7162,-.27],
+  [-36.5,92.1,5.9,4.8,2.9,0x625249,.12],
+  [-36.9,100.1,4.5,4.1,2.3,0x6b6250,.62],
+].map(spec=>Object.freeze(spec)));
+export const LODGE_FOOTING_SCALE=Object.freeze([1.05,1.03]);
 const STEP_X=98/115;
 const ROUTES=[
   [[0,35],[-.12,42],[.15,49],[0,60]],
@@ -138,7 +145,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   function house(x,z,w,d,h,col,turn=0){
     const y=height(x,z), V=(u,v)=>[x+Math.cos(turn)*u+Math.sin(turn)*v,z-Math.sin(turn)*u+Math.cos(turn)*v];
     const [X,Z]=V(0,-d*.5-.024);
-    add('lodge','Farmstead footings',box,stone,x,y-.10,z,w*1.05,.58,d*1.03,0x585752,turn);
+    add('lodge','Farmstead footings',box,stone,x,y-.10,z,w*LODGE_FOOTING_SCALE[0],.58,d*LODGE_FOOTING_SCALE[1],0x585752,turn);
     add('lodge','Timber lodges',box,natural,x,y+h*.5,z,w,h,d,col,turn);
     add('lodge','Steep slate roofs',roofG,roofMat,x,y+h-.02,z,w,h*.88,d,0x3b4c55,turn);
     const [cx,cz]=V(w*.21,d*.18);
@@ -154,10 +161,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
       add('lodge','Timber braces',box,natural,xx,y+h*.50,zz,.136,h,.14,0x3c342b,turn);
     }
   }
-  house(-28.7,84.7,4.3,4.6,2.6,0x70624f,.25);
-  house(-21.3,92.5,5.6,3.9,2.8,0x7b7162,-.27);
-  house(-34.4,92.1,5.9,4.8,2.9,0x625249,.12);
-  house(-34.3,100.1,4.5,4.1,2.3,0x6b6250,.62);
+  for(const spec of DISTRICT_HOUSES)house(...spec);
   for(let i=0;i<12;i++){
     const x=-22.6-i*.61,z=78.9+i*.30;if(districtRoadDistance(x,z)<2.58)continue;
     const y=height(x,z);
@@ -165,11 +169,11 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   }
   // The pass has a different silhouette from the farm: layered grey faults,
   // a standing waystone and a clearly visible gap between the rocky flanks.
-  for(const [x,z,w,h,l,face=-1] of [[31.0,90.7,2.78,5.15,2.2,1],[18.5,92.7,2.88,4.35,2.8],[29.1,95.2,2.2,6.4,3.3],[23.5,98.8,3.1,5.6,3.0],[38,103,5.9,10,5.5],[43,119,7.1,15,8.9],[49,109,8.4,17,9.4]]){
+  for(const [x,z,w,h,l,face=-1] of [[33.0,90.7,2.78,5.15,2.2,1],[18.5,92.7,2.88,4.35,2.8],[36.5,95.2,2.2,6.4,3.3,1],[23.5,98.8,3.1,5.6,3.0],[44.7,103,5.9,10,5.5,1],[52.3,119,7.1,15,8.9,1],[54.3,109,8.4,17,9.4,1]]){
     const y=height(x,z);
     add('ridge','Layered pass crags',boulder,stone,x,y+h*.43,z,w,h*.62,l,0x536268,.35,.12,-.33);
-    // The first eastern crag's split-off face opens outward; an inward
-    // lean here would sit between the standard follow camera and the rider.
+    // East-facing splinters open away from the path, leaving room for
+    // the trailing camera as it follows the curve to the upper road.
     const brokenFaceX=x+face*w*.53;
     add('ridge','Layered pass crags',boulder,stone,brokenFaceX,y+h*.17,z+l*.18,w*.63,h*.36,l*.72,0x47545a,-.63,-.31,.15);
   }

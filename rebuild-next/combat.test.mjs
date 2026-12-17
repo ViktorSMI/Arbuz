@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame,tick,STEP,PATTERNS } from './src/combat.js';
+import { DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './src/environment/north-district.js';
 
 function play(interval=8){
   const s=createGame('approach');let roll1=false,roll2=false,locked=false,sawW=false,evades=0;
@@ -63,4 +64,84 @@ test('the open gate is passable both ways through the opening but not beside it'
   assert.equal(s.mode,'explore');assert(p.z>40);
   for(let i=0;i<155;i++)tick(s,{dz:-1},STEP);
   assert(p.z<35.85);assert(s.gateOpen&&s.boss.hp===0);
+});
+
+const [lx,lz,lw,ld,,,lyaw]=DISTRICT_HOUSES[0];
+const [wc,dc]=LODGE_FOOTING_SCALE;
+const hw=lw*wc*.5,hd=ld*dc*.5,co=Math.cos(lyaw),si=Math.sin(lyaw),r=.56;
+function lodgeFixture(x,z){
+  const g=createGame('explore');g.gateOpen=true;g.boss.hp=0;g.boss.phase='dead';
+  Object.assign(g.player,{x:lx+x*co+z*si,z:lz-x*si+z*co,face:lyaw});
+  return g;
+}
+function lodgeSpace({player:p}){
+  return [co*(p.x-lx)-si*(p.z-lz),si*(p.x-lx)+co*(p.z-lz)];
+}
+function toward(x,z,roll=false){return {dx:x*co+z*si,dz:-x*si+z*co,roll};}
+function clearLodge(g){
+  const [x,z]=lodgeSpace(g),u=Math.abs(x)-hw,v=Math.abs(z)-hd;
+  return Math.hypot(Math.max(u,0),Math.max(v,0))+Math.min(0,Math.max(u,v));
+}
+
+test('lodge stops walking and rolling at the same footing clearance, even when Shift starts touching',()=>{
+  const walk=lodgeFixture(.1,-3.25);
+  for(let i=0;i<135;i++){
+    tick(walk,toward(0,1),STEP);assert(clearLodge(walk)>=r-1e-6);
+  }
+  assert(clearLodge(walk)<r+.001);
+  const [x,z]=lodgeSpace(walk);
+  for(let i=0;i<52;i++){
+    tick(walk,toward(0,1,i===0),STEP);assert(clearLodge(walk)>=r-1e-6);
+  }
+  assert.equal(walk.rolls,1);
+  assert(walk.player.rollGround<.001);
+  assert(walk.player.rollAngle<.003);
+  assert(Math.hypot(lodgeSpace(walk)[0]-x,lodgeSpace(walk)[1]-z)<.001);
+
+  const roll=lodgeFixture(-.2,-3.25);
+  for(let i=0;i<52;i++){
+    tick(roll,toward(0,1,i===0),STEP);assert(clearLodge(roll)>=r-1e-6);
+  }
+  assert.equal(roll.rolls,1);assert(clearLodge(roll)<r+.001);assert(roll.player.rollGround<.4);
+});
+
+test('lodge uses continuous movement and slides along a rotated face rather than cancelling moving input',()=>{
+  const long=lodgeFixture(0,-3.25);
+  tick(long,toward(0,1),1.20); // > 6 m in a single step absent a continuous sweep
+  assert(Math.abs(lodgeSpace(long)[1]+hd+r)<.001);
+  const slide=lodgeFixture(-1.6,-3.25);
+  for(let i=0;i<70;i++){
+    tick(slide,toward(1,1),STEP);assert(clearLodge(slide)>=r-1e-6);
+  }
+  const [x,z]=lodgeSpace(slide);
+  assert(x>.30&&x<hw);assert(Math.abs(z+hd+r)<.001);
+
+  // A rounded corner admits this center, unlike an expanded square corner.
+  const corner=lodgeFixture(hw+.53,-hd-.53);
+  const initial=lodgeSpace(corner);
+  for(let i=0;i<15;i++){
+    tick(corner,toward(-1,1),STEP);assert(clearLodge(corner)>=r-1e-6);
+  }
+  const final=lodgeSpace(corner);
+  assert(Math.hypot(final[0]-initial[0],final[1]-initial[1])>.17);
+  assert(clearLodge(corner)<r+.001);
+});
+
+test('keyboard-direction movement reaches both upper road spurs and returns through the orchard gate',()=>{
+  const g=createGame('won');g.gateOpen=true;g.boss.hp=0;g.boss.phase='dead';g.player.z=33;
+  const waypoints=[
+    [0,48],[0,60],[-10,70],[-16.8,76.5],[-24,86],[-29.8,93.5],[-32,107],
+    [-29.8,93.5],[-24,86],[-16.8,76.5],[-10,70],[0,60],
+    [10,73],[16.5,79.4],[25,90],[31.4,99.2],[42,115],
+    [31.4,99.2],[25,90],[16.5,79.4],[10,73],[0,60],[0,48],[0,33]
+  ];
+  for(const [x,z] of waypoints){
+    for(let j=0;j<825&&Math.hypot(x-g.player.x,z-g.player.z)>=.9;j++){
+      const dx=x-g.player.x,dz=z-g.player.z,max=Math.max(Math.abs(dx),Math.abs(dz));
+      tick(g,{dx:Math.abs(dx)>Math.max(.13,max*.48)?Math.sign(dx):0,
+        dz:Math.abs(dz)>Math.max(.13,max*.48)?Math.sign(dz):0},STEP);
+    }
+    assert(Math.hypot(x-g.player.x,z-g.player.z)<.9,JSON.stringify({target:[x,z],player:g.player}));
+  }
+  assert(g.player.z<35.85&&g.mode==='explore'&&g.gateOpen&&g.player.hp===100);
 });

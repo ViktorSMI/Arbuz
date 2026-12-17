@@ -67,3 +67,26 @@ assert.equal(Math.max(...trace.map(row=>row.activeDetail)),9);
 assert.equal(d.lodStats().residentDetailGeometries,0);
 assert(noCracks>1000);
 });
+
+test('upper road props leave the default camera a clear sightline along the two forks',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene});
+  world.update(1/60,8,{x:32,z:100});
+  const blockers=['Layered pass crags','Timber lodges','Steep slate roofs'].map(name=>world.district.group.getObjectByName(name));
+  // Double-sided probes also catch cases where the follow camera starts
+  // inside a face rather than merely looking through one.
+  for(const m of blockers)m.material.side=T.DoubleSide;
+  scene.updateMatrixWorld(true);
+  for(const [ax,az,bx,bz] of [[25,90,31.4,99.2],[31.4,99.2,42,115],[-29.8,93.5,-32,107]]){
+    const n=Math.ceil(Math.hypot(bx-ax,bz-az)*4);
+    for(let i=0;i<=n;i++){
+      const x=ax+(bx-ax)*i/n,z=az+(bz-az)*i/n,y=terrainHeight(x,z);
+      const cx=x-.69,cz=z-5.75;
+      const cam=new T.Vector3(cx,Math.max(y+3.04,terrainHeight(cx,cz)+1.3),cz);
+      // Test the line to the hero, not beyond him; foreground silhouettes
+      // behind the character are allowed to frame the road.
+      const hero=new T.Vector3(x,y+1.03,z).sub(cam),len=hero.length();
+      const hits=new T.Raycaster(cam,hero.normalize(),0,len).intersectObjects(blockers,false);
+      assert.equal(hits.length,0,JSON.stringify({x,z,mesh:hits[0]?.object.name,instance:hits[0]?.instanceId}));
+    }
+  }
+});

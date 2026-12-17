@@ -3,6 +3,7 @@ import {chromium,webkit} from 'playwright-core';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {mkdir,writeFile} from 'node:fs/promises';
+import {DISTRICT_HOUSES,LODGE_FOOTING_SCALE} from './src/environment/north-district.js';
 
 const engine=process.env.ENGINE||'chromium';
 const isWK=engine==='webkit';
@@ -30,6 +31,35 @@ const keys=async(next)=>{
   for(const k of next)if(!held.has(k)){await page.keyboard.down(k);held.add(k);}
 };
 const steer=(dx,dz)=>Math.abs(dx)>Math.abs(dz)?(dx>0?'a':'d'):(dz>0?'w':'s');
+async function lodgeSolid(){
+  // Reach the first lodge from the road without poking the simulation.
+  const [cx,cz,w,d,,,yaw]=DISTRICT_HOUSES[0];
+  const [ws,ds]=LODGE_FOOTING_SCALE;
+  const box=[cx,cz,w*ws*.5,d*ds*.5,Math.cos(yaw),Math.sin(yaw)];
+  const closest=async(frames)=>page.evaluate(async ({frames,box})=>{
+    const [cx,cz,hw,hd,c,s]=box;
+    let closest=Infinity;
+    for(let i=0;i<frames;i++){
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      const {x,z}=window.__arbuz().player,dx=x-cx,dz=z-cz;
+      const u=Math.abs(dx*c-dz*s)-hw,v=Math.abs(dx*s+dz*c)-hd;
+      closest=Math.min(closest,Math.hypot(Math.max(u,0),Math.max(v,0))+Math.min(0,Math.max(u,v)));
+    }
+    return closest;
+  },{frames,box});
+  await keys(new Set(['d']));
+  await wait(()=>window.__arbuz().player.x<-25.45);
+  const walked=await closest(process.env.FAST_ROUTE==='1'?8:42);
+  assert(walked>=.53&&walked<=.85,'Walking did not stop at lodge wall: '+walked);
+  const rolls=(await read()).rolls;
+  await page.keyboard.press('Shift');
+  await wait(n=>window.__arbuz().rolls===n+1,rolls);
+  const rolled=await closest(process.env.FAST_ROUTE==='1'?6:36);
+  assert(rolled>=.53,'Rolled through a lodge: '+rolled);
+  await keys(new Set());
+  await pixels('lodge-wall');
+  stamp('lodge-blocks-walk-and-roll',{...(await read()),walked,rolled});
+}
 async function pixels(label){
   const png=await page.locator('canvas').screenshot({timeout:90000});
   if(captures)await writeFile(resolve(captures,label+'.png'),png);
@@ -61,9 +91,11 @@ try{
   } else {
     let roll1=false,roll2=false,waitEvade=false,sawFight=false,sawWon=false,best=Infinity,routeIndex=0;
     const route=[
-      [0,48,null],[0,60,'junction'],[-10,70,null],[-24,86,'village-approach'],
-      [-10,70,null],[0,60,null],[10,73,null],[25,90,'pass-approach'],
-      [10,73,null],[0,60,null],[0,48,null],[0,33,'returned']
+      [0,48,null],[0,60,'junction'],[-10,70,null],[-16.8,76.5,null],[-24,86,'village-approach'],[-24,84.7,'lodge-probe'],[-24,86,null],
+      [-29.8,93.5,null],[-32,107,'village-upper-road'],
+      [-29.8,93.5,null],[-24,86,null],[-16.8,76.5,null],[-10,70,null],[0,60,null],
+      [10,73,null],[16.5,79.4,null],[25,90,'pass-approach'],[31.4,99.2,null],[42,115,'pass-upper-road'],
+      [31.4,99.2,null],[25,90,null],[16.5,79.4,null],[10,73,null],[0,60,null],[0,48,null],[0,33,'returned']
     ];
     const stop=Date.now()+Number(process.env.ROUTE_TIMEOUT_MS||540000);
     while(Date.now()<stop){
@@ -71,14 +103,15 @@ try{
       if(s.mode==='explore'){
         assert(sawFight&&sawWon&&s.gateOpen&&b.hp===0&&s.rolls>=2&&s.attacks>0&&s.evades>0);
         const [x,z,label]=route[routeIndex];
-        if(Math.hypot(x-p.x,z-p.z)<1.20){
-          if(label){await keys(new Set());await pixels(label);stamp(label,s);}
+        if(Math.hypot(x-p.x,z-p.z)<(label==='lodge-probe'?.65:1.20)){
+          if(label==='lodge-probe')await lodgeSolid();
+          else if(label){await keys(new Set());await pixels(label);stamp(label,s);}
           if(++routeIndex===route.length)break;
           continue;
         }
         const dx=x-p.x,dz=z-p.z,largest=Math.max(Math.abs(dx),Math.abs(dz));
-        if(Math.abs(dx)>Math.max(.28,largest*.48))k.add(dx>0?'a':'d');
-        if(Math.abs(dz)>Math.max(.28,largest*.48))k.add(dz>0?'w':'s');
+        if(Math.abs(dx)>Math.max(label==='lodge-probe'?.19:.28,largest*.48))k.add(dx>0?'a':'d');
+        if(Math.abs(dz)>Math.max(label==='lodge-probe'?.19:.28,largest*.48))k.add(dz>0?'w':'s');
       }
       assert.notEqual(s.mode,'death',JSON.stringify(s));
       if(s.mode==='approach'){k.add('w');if(!roll1){roll1=true;roll=true;}}

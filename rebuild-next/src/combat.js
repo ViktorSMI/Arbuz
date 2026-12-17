@@ -1,4 +1,4 @@
-import { DISTRICT_BOUNDS } from './environment/north-district.js';
+import { DISTRICT_BOUNDS, DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './environment/north-district.js';
 export const STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 const angle=(x,z)=>Math.atan2(x,z);
@@ -19,6 +19,64 @@ export function createGame(mode='title'){
     gateOpen:false,events:[],fightAt:0,wonAt:0};
 }
 const emit=(s,id,data={})=>s.events.push({id,...data});
+const LODGES=DISTRICT_HOUSES.map(([x,z,w,d,,,turn])=>({
+  x,z,hx:w*LODGE_FOOTING_SCALE[0]*.5,hz:d*LODGE_FOOTING_SCALE[1]*.5,
+  sin:Math.sin(turn),cos:Math.cos(turn)
+}));
+const LODGE_SKIN=.00005;
+// One envelope includes the broad rolling shell and never expands through
+// a wall on the frame Shift changes the visible silhouette.
+const LODGE_PLAYER_RADIUS=.56;
+function firstLodgeContact(x,z,dx,dz,radius){
+  let time=Infinity,nx=0,nz=0;
+  const length=dx*dx+dz*dz;
+  for(const {x:ox,z:oz,hx,hz,sin,cos} of LODGES){
+    const rx=x-ox,rz=z-oz,lx=cos*rx-sin*rz,lz=sin*rx+cos*rz;
+    const vx=cos*dx-sin*dz,vz=sin*dx+cos*dz;
+    if(Math.min(lx,lx+vx)>hx+radius||Math.max(lx,lx+vx)<-hx-radius
+      ||Math.min(lz,lz+vz)>hz+radius||Math.max(lz,lz+vz)<-hz-radius)continue;
+    function hit(t,u,v){
+      if(t<-.000001||t>1||t>=time||u*vx+v*vz>=-1e-10)return;
+      time=Math.max(0,t);nx=u*cos+v*sin;nz=-u*sin+v*cos;
+    }
+    // A swept disk versus a rotated footing is two face strips joined by
+    // quarter circles, not a giant axis-aligned box or a square corner.
+    for(const sign of [-1,1]){
+      if(vx*sign<0){
+        const t=(sign*(hx+radius)-lx)/vx;
+        if(Math.abs(lz+t*vz)<=hz)hit(t,sign,0);
+      }
+      if(vz*sign<0){
+        const t=(sign*(hz+radius)-lz)/vz;
+        if(Math.abs(lx+t*vx)<=hx)hit(t,0,sign);
+      }
+      for(const side of [-1,1]){
+        const ux=lx-sign*hx,uz=lz-side*hz;
+        const b=ux*vx+uz*vz, c=ux*ux+uz*uz-radius*radius, discriminant=b*b-length*c;
+        if(b>=0||discriminant<0)continue;
+        const t=(-b-Math.sqrt(discriminant))/length;
+        const xx=ux+vx*t,zz=uz+vz*t;
+        if(xx*sign>=-1e-9&&zz*side>=-1e-9)hit(t,xx/radius,zz/radius);
+      }
+    }
+  }
+  return {time,nx,nz};
+}
+
+function slideAroundLodges(x,z,toX,toZ,radius){
+  let dx=toX-x,dz=toZ-z;
+  for(let pass=0;pass<4&&dx*dx+dz*dz>1e-15;pass++){
+    const {time,nx,nz}=firstLodgeContact(x,z,dx,dz,radius);
+    if(time===Infinity){x+=dx;z+=dz;break;}
+    // Nudge outward to avoid repeated t=0 on the same face; remove only
+    // the inward portion of the unapplied movement, allowing glancing slide.
+    x+=dx*time+nx*LODGE_SKIN;z+=dz*time+nz*LODGE_SKIN;
+    dx*=1-time;dz*=1-time;
+    const inwards=Math.min(0,dx*nx+dz*nz);
+    dx-=inwards*nx;dz-=inwards*nz;
+  }
+  return [x,z];
+}
 function movePlayer(s,dx,dz){
   const p=s.player,b=s.boss;
   const seam=DISTRICT_BOUNDS.minZ, gateHalf=2.20;
@@ -38,6 +96,7 @@ function movePlayer(s,dx,dz){
     const cx=x-b.x,cz=z-b.z,d=Math.hypot(cx,cz),limit=p.roll>=0?.93:1.22;
     if(d<limit&&d>.0001){x=b.x+cx/d*limit;z=b.z+cz/d*limit;}
   }
+  if(over)[x,z]=slideAroundLodges(p.x,p.z,x,z,LODGE_PLAYER_RADIUS);
   const distance=Math.hypot(p.x-x,p.z-z);p.x=x;p.z=z;
   return distance;
 }
