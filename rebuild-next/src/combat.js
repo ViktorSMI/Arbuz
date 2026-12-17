@@ -1,3 +1,4 @@
+import {CRYPT_PORTAL_FOOT,createCrypt,cryptHeight,cryptGateOpen,cryptSlide,useCrypt,cryptTarget,hitCrypt,stepCrypt} from './crypt.js';
 import {WAYSTATION_CACHE} from './environment/waystation-cache.js';
 import {guardBlockCost} from './guard-cost.js';
 import {FORK_BARRIER,FORK_STONE_WINGS,rollBreaksFork} from './environment/fork-breach.js';
@@ -31,7 +32,7 @@ export function createGame(mode='title'){
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
-    gateOpen:false,waystationCacheOpened:false,waystationCacheOpenedAt:0,waystationCacheClaimed:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
+    gateOpen:false,crypt:createCrypt(),waystationCacheOpened:false,waystationCacheOpenedAt:0,waystationCacheClaimed:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
 }
 // Only a previously lit signal replaces the ordinary restart. A new
 // approach still starts at the orchard with none of its world state carried.
@@ -46,6 +47,7 @@ export function restartGame(previous){
   next.forkBreachBroken=previous.forkBreachBroken;next.forkBreachAt=previous.forkBreachAt;
   next.tarnSignalLit=true;next.tarnSignalLitAt=previous.tarnSignalLitAt;
   if(previous.ridgeSentinel.hp===0)next.ridgeSentinel={...previous.ridgeSentinel};
+  if(previous.crypt.cleared)next.crypt={...previous.crypt,inside:false,foe:{...previous.crypt.foe}};
   p.x=bell.returnX;p.z=bell.returnZ;p.face=bell.returnYaw;
   p.maxStamina=previous.player.maxStamina;p.stamina=p.maxStamina;
   return next;
@@ -83,12 +85,13 @@ DISTRICT_FOOTINGS.push({x:workX,z:workZ,hx:workW*.5,hz:workD*.5,sin:Math.sin(wor
 for(const {x,z,width,depth,yaw} of [...CHARCOAL_KILN_WALLS,...TARN_SHELTER_SOLIDS,...MERIDIAN_WAYSTATION_WALLS])
   DISTRICT_FOOTINGS.push({x,z,hx:width*.5,hz:depth*.5,sin:Math.sin(yaw),cos:Math.cos(yaw)});
 const forkFoot=o=>({x:o.x,z:o.z,hx:o.width*.5,hz:o.depth*.5,sin:0,cos:1});
-DISTRICT_FOOTINGS.push(...FORK_STONE_WINGS.map(forkFoot));
+DISTRICT_FOOTINGS.push(...FORK_STONE_WINGS.map(forkFoot),forkFoot(CRYPT_PORTAL_FOOT));
 const intactDistrictFootings=[...DISTRICT_FOOTINGS,forkFoot(FORK_BARRIER)];
 const DISTRICT_SKIN=.00005;
 // One envelope includes the broad rolling shell and never expands through
 // a wall on the frame Shift changes the visible silhouette.
 const DISTRICT_PLAYER_RADIUS=.56;
+const actorHeight=(s,x,z)=>s.crypt.inside?cryptHeight(x,z):terrainHeight(x,z);
 function firstDistrictContact(x,z,dx,dz,radius,footings){
   let time=Infinity,nx=0,nz=0;
   const length=dx*dx+dz*dz;
@@ -155,6 +158,17 @@ function slideAroundDistrictProps(x,z,toX,toZ,radius,footings){
 }
 function movePlayer(s,dx,dz){
   const p=s.player,b=s.boss;
+  if(s.mode==='dungeon'){
+    let [x,z]=cryptSlide(p.x,p.z,p.x+dx,p.z+dz,.53,cryptGateOpen(s));
+    const e=s.crypt.foe;
+    if(e.hp>0&&e.phase!=='waiting'){
+      const cx=x-e.x,cz=z-e.z,d=Math.hypot(cx,cz);
+      if(d<.95&&d>.00001){
+        [x,z]=cryptSlide(p.x,p.z,e.x+cx*.95/d,e.z+cz*.95/d,.53,cryptGateOpen(s));
+      }
+    }
+    const moved=Math.hypot(p.x-x,p.z-z);p.x=x;p.z=z;return moved;
+  }
   const seam=DISTRICT_BOUNDS.minZ, gateHalf=2.20;
   const over=s.gateOpen && p.z>=seam;
   let x=clamp(p.x+dx,over?DISTRICT_BOUNDS.minX:WALLS.minX,over?DISTRICT_BOUNDS.maxX:WALLS.maxX);
@@ -206,7 +220,7 @@ function attackBoss(s,air=false){
     s.airHits++;
   }
   s.attackLanded=true;
-  const dmg=air?(b.phase==='stagger'?42:32):(b.phase==='stagger'?38:23)+(p.combo===2?7:0);
+  const dmg=air?(b.phase==='stagger'?42:32):(b.phase==='stagger'?38:23)+(p.combo===2?(s.crypt.claimed?15:7):0);
   b.hp=Math.max(0,b.hp-dmg);b.hit=1;b.flinch=.10;
   emit(s,'hero-hit',{damage:dmg,boss:true,x:b.x,z:b.z});
   if(!b.hp){phase(s,'dead');s.mode='won';s.gateOpen=true;s.wonAt=s.t;emit(s,'victory');}
@@ -262,17 +276,18 @@ export function tick(s,input,dt=STEP){
   s.events.length=0;
   if(s.mode==='title'||s.mode==='ending'||s.mode==='death')return;
   s.t+=dt;
+  if(input.interact&&useCrypt(s,true))return;
   const p=s.player,b=s.boss;
   p.hit=Math.max(0,p.hit-dt*4.5);p.rollCD=Math.max(0,p.rollCD-dt);
   let [dx,dz]=norm(input.dx||0,input.dz||0);
-  const lock=input.lockTarget&&combatTarget(s);
+  const lock=input.lockTarget&&(cryptTarget(s)||combatTarget(s));
   if(p.roll<0&&p.attack<0&&(lock||dx||dz)){
     const aim=lock?angle(lock.x-p.x,lock.z-p.z):angle(dx,dz);
     p.face+=angleDiff(aim,p.face)*Math.min(1,dt*(lock?24:18));
   }
   if(p.landTime>=0){p.landTime+=dt;if(p.landTime>.16)p.landTime=-1;}
   if(input.jump&&p.airTime<0&&p.roll<0&&p.attack<0&&!input.guard&&p.hit<=0&&!input.roll){
-    p.airTime=0;p.landTime=-1;p.airAttackUsed=false;p.airY=terrainHeight(p.x,p.z);p.airV=5.8;
+    p.airTime=0;p.landTime=-1;p.airAttackUsed=false;p.airY=actorHeight(s,p.x,p.z);p.airV=5.8;
     p.airSpeed=Math.max(5.55,Math.hypot(p.vx,p.vz));
     s.jumps++;emit(s,'jump');
   }
@@ -281,7 +296,7 @@ export function tick(s,input,dt=STEP){
   const airRecovery=p.attackKind==='air'&&p.attack>=0&&p.attack<.74;
   const sprintTravel=p.sprinting?p.sprintTravel:0;
   p.sprinting=false;p.sprintTravel=0;
-  if(!input.sprint||s.mode!=='fight')p.sprintExhausted=false;
+  if(!input.sprint||(s.mode!=='fight'&&s.mode!=='dungeon'))p.sprintExhausted=false;
   const prev=p.block;
   p.block=Boolean(input.guard)&&!airborne&&p.roll<0&&p.attack<0&&p.stamina>=.1;
   p.guardAge=p.block?(prev?p.guardAge+dt:0):1;
@@ -346,7 +361,7 @@ export function tick(s,input,dt=STEP){
     }
     p.sprinting=Boolean(!airborne&&input.sprint&&(dx||dz)&&p.attack<0&&!p.block&&!p.sprintExhausted&&p.stamina>1.0);
     const speed=airborne?p.airSpeed:p.attack>=0?1.3:p.block?1.57:p.sprinting?7.55:5.55;
-    if(p.sprinting&&s.mode==='fight'){p.stamina=Math.max(0,p.stamina-dt*15);if(p.stamina<=1)p.sprintExhausted=true;}
+    if(p.sprinting&&(s.mode==='fight'||s.mode==='dungeon')){p.stamina=Math.max(0,p.stamina-dt*15);if(p.stamina<=1)p.sprintExhausted=true;}
     let fx=dx*speed,fz=dz*speed;
     if(p.attackKind==='run'&&p.attack>=0){
       const t=clamp((p.attack-.04)/.58,0,1),carry=1-t*t*(3-2*t);
@@ -361,7 +376,7 @@ export function tick(s,input,dt=STEP){
     }
     if(airborne){
       // World height stays ballistic while the floor changes underneath.
-      const floor=terrainHeight(p.x,p.z), next=p.airY+(p.airV-9.4*dt)*dt;
+      const floor=actorHeight(s,p.x,p.z), next=p.airY+(p.airV-9.4*dt)*dt;
       p.airV-=18.8*dt;p.airTime+=dt;
       if(next<=floor){
         p.airY=floor;p.airV=0;p.airTime=-1;p.landTime=0;emit(s,'land');
@@ -372,6 +387,7 @@ export function tick(s,input,dt=STEP){
       p.attack+=dt/attackDuration(p);
       if(airCut?p.attack>.35&&p.attack<.50:p.attack>.30&&p.attack<.52){
         if(s.mode==='fight')attackBoss(s,airCut);
+        else if(s.mode==='dungeon')hitCrypt(s,airCut);
         else if(!s.attackLanded){
           hitRidgeSentinel(s,terrainHeight,airCut);
           if(!s.attackLanded)strikeTarnSignal(s,airCut);
@@ -380,7 +396,7 @@ export function tick(s,input,dt=STEP){
       if(p.attack>=1)p.attack=-1;
     }
   }
-  if(input.interact)useWaystationCache(s);
+  if(input.interact&&!useCrypt(s))useWaystationCache(s);
   if(s.mode==='explore'&&s.gateOpen&&!s.kilnEmberUsed){
     const e=KILN_EMBER,near=Math.hypot(p.x-e.x,p.z-e.z)<=e.radius;
     if(near&&p.hp<100&&p.airTime<0&&p.roll<0&&p.attack<0){
@@ -391,9 +407,10 @@ export function tick(s,input,dt=STEP){
       }
     }else s.kilnEmberTime=0;
   }
-  if(!p.block&&(!p.sprinting||s.mode!=='fight')&&p.roll<0&&p.attack<0&&s.t-p.lastAttackStart>.43)p.stamina=Math.min(p.maxStamina,p.stamina+27*dt);
+  if(!p.block&&(!p.sprinting||(s.mode!=='fight'&&s.mode!=='dungeon'))&&p.roll<0&&p.attack<0&&s.t-p.lastAttackStart>.43)p.stamina=Math.min(p.maxStamina,p.stamina+27*dt);
   if(s.mode==='approach'&&p.z>=18){s.mode='fight';s.fightAt=s.t;emit(s,'arena');}
   stepRidgeSentinel(s,terrainHeight,dt);
+  if(s.mode==='dungeon')stepCrypt(s,dt);
   if(s.mode==='fight')bossStep(s,dt);
   else if(b.phase==='dead'){b.age+=dt;b.hit=Math.max(0,b.hit-dt*4.1);}
   if(s.mode==='death'){p.airTime=-1;p.airV=0;p.landTime=-1;p.rollBuffer=null;p.attackBufferUntil=-1;}

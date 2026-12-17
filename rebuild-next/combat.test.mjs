@@ -810,3 +810,41 @@ test('the wayfarer bracer makes an ordinary guard cheaper without changing parry
   assert.equal(take(false,true),12);
   assert.equal(take(true,true),12);
 });
+
+test('village crypt is entered and exited without resetting the outside session or requiring a kill',async()=>{
+  const {CRYPT_ENTRY:e,CRYPT_OUT}=await import('./src/crypt.js');
+  const s=createGame('explore'),p=s.player;s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+  s.tarnSignalLit=true;s.kilnEmberUsed=true;s.forkBreachBroken=true;s.waystationCacheClaimed=true;p.hp=59;p.stamina=82;p.maxStamina=108;
+  p.x=e.returnX;p.z=e.returnZ;p.face=Math.PI*.5;
+  tick(s,{interact:true});assert.equal(s.mode,'explore');
+  p.face=-Math.PI*.5;
+  tick(s,{interact:true});assert.equal(s.mode,'dungeon');assert.ok(s.crypt.inside);
+  assert.equal(p.hp,59);assert.equal(p.maxStamina,108);
+  for(let i=0;i<56;i++)tick(s,{dz:-1});
+  assert.ok(Math.hypot(p.x-CRYPT_OUT.x,p.z-CRYPT_OUT.z)<1.38);
+  tick(s,{interact:true});assert.equal(s.mode,'explore');assert.equal(s.crypt.visits,1);
+  assert.ok(!s.crypt.inside&&!s.crypt.cleared&&s.tarnSignalLit&&s.kilnEmberUsed&&s.forkBreachBroken&&s.waystationCacheClaimed);
+  assert.deepEqual([p.x,p.z,p.hp,s.boss.hp],[e.returnX,e.returnZ,59,0]);
+});
+
+test('crypt walls, earned gate and separate one-time loot stay consistent across return',async()=>{
+  const {CRYPT_LOOT:l,cryptGateOpen,cryptSlide}=await import('./src/crypt.js');
+  const {restartGame}=await import('./src/combat.js');
+  const s=createGame('dungeon'),p=s.player;
+  s.gateOpen=true;s.tarnSignalLit=true;s.crypt.inside=true;s.boss.hp=0;s.boss.phase='dead';
+  assert.ok(cryptSlide(121,66,115,66,.53,false)[0]>119.60);
+  assert.ok(cryptSlide(123,85,128.1,85,.53,false)[0]<125.24);
+  const b=s.crypt.foe;p.x=b.x;p.z=b.z-1.72;p.face=0;
+  for(let i=0;i<280&&b.hp>0;i++)tick(s,{attackHeld:true,lockTarget:true});
+  assert.equal(b.hp,0);assert.equal(s.mode,'dungeon');assert.equal(s.crypt.cleared,true);assert.equal(s.crypt.claimed,false);
+  assert.equal(cryptGateOpen(s),false);
+  for(let i=0;i<96;i++)tick(s,{});
+  assert.equal(cryptGateOpen(s),true);
+  assert.ok(cryptSlide(123,85,128.10,85,.53,true)[0]>128);
+  p.x=l.x-.4;p.z=l.z;
+  tick(s,{interact:true});assert.equal(s.crypt.claimed,true);
+  assert.deepEqual(s.events.map(x=>x.id),['crypt-loot']);
+  tick(s,{interact:true});assert.equal(s.events.length,0);
+  s.mode='death';const retry=restartGame(s);
+  assert.equal(retry.mode,'explore');assert.equal(retry.crypt.inside,false);assert.equal(retry.crypt.claimed,true);
+});

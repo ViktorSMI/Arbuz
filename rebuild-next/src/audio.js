@@ -39,6 +39,11 @@ export function makeSound(){
     else if(id==='victory'){tone(110,55,.48,.9,'sine');hiss(840,102,.44,.66);[146.83,220,293.66].forEach((h,i)=>tone(h,h,.12,1.35,'sine',.38+i*.17));}
     else if(id==='ending'){[196,293.66,392,493.88].forEach((h,i)=>tone(h,h,.17,1.7,'sine',i*.22));}
     else if(id==='ember-rest'){tone(196,196,.14,.32,'sine');tone(294,294,.09,.44,'sine',.11);}
+    else if(id==='crypt-enter'||id==='crypt-exit'){hiss(201,370,.31,.68);tone(51,37,.25,.78,'sine');}
+    else if(id==='crypt-awake'){hiss(350,730,.22,.62);tone(77,61,.31,.68);}
+    else if(id==='crypt-windup'){tone(82,112,.24,.43,'triangle');hiss(270,580,.17,.55);}
+    else if(id==='crypt-clear'){tone(114,59,.38,.79);hiss(1300,270,.46,.56);tone(196,197,.14,1.04,'sine',.27);}
+    else if(id==='crypt-loot'){[294,440,587].forEach((h,i)=>tone(h,h,.125,.63,'sine',i*.09));}
     else if(id==='cache-open'){tone(139,101,.19,.24);hiss(370,184,.32,.58);tone(290,240,.12,.14,'sine',.42);}
     else if(id==='cache-bracer'){tone(510,495,.12,.26,'sine');tone(763,742,.10,.39,'sine',.085);}
     else if(id==='fork-breach'){hiss(1050,340,.63,.27);tone(123,62,.34,.22);hiss(2280,640,.24,.24,.07);}

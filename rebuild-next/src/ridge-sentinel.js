@@ -23,7 +23,7 @@ export function hitRidgeSentinel(s,h,air){
   if((air&&p.airTime<0)||edge+.39>y+1.38||edge+1.16<y+.34)return;
   s.attackLanded=true;
   if(e.phase==='dormant'){e.face=angle(-x,-z);change(e,'windup');}
-  const damage=(air?32:23)+(e.phase==='stagger'?10:0);
+  const damage=(air?32:23)+(e.phase==='stagger'?10:0)+(s.crypt?.claimed&&p.combo===2?8:0);
   e.hp=Math.max(0,e.hp-damage);e.hit=.16;
   s.events.push({id:'hero-hit',encounter:'ridge-sentinel',x:e.x,z:e.z,damage});
   if(!e.hp){
