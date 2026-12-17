@@ -424,11 +424,11 @@ export function createHero(T) {
     shins[i].rotation.x=knee;
     boots[i].rotation.set(-(thigh+knee)+pitch-body.rotation.x,0,bank-body.rotation.z-sign*.025-rollFix);
   }
-  function groundPose(ground,weight,rest){
+  function groundPose(ground,weight,rest,unfoldSupport=1){
     const yaw=root.rotation.y, sx=Math.sin(yaw),cx=Math.cos(yaw),x=root.position.x,z=root.position.z;
     const df=(ground(x+.32*sx,z+.32*cx)-ground(x-.32*sx,z-.32*cx))/.64;
     const dc=(ground(x+.26*cx,z-.26*sx)-ground(x-.26*cx,z+.26*sx))/.52;
-    const strength=rise((Math.hypot(df,dc)-.016)/.125);
+    const strength=rise((Math.hypot(df,dc)-.016)/.125)*unfoldSupport;
     const support=Math.max(strength,travel.blend);
     if(!support)return;
     // Lean slightly into the slope, with a lowered pelvis that leaves reach
@@ -610,6 +610,17 @@ export function createHero(T) {
       }
       body.position.y+=(1-blend)*Math.max(-.026,Math.min(.045,.004-(bottom-root.matrixWorld.elements[13])));
     }
+    const unfolding=tuckUp&&typeof ground==='function'?rise((dodge-.825)/.148):0;
+    if(unfolding>0){
+      // Plant the opening pose on the slope before locomotion takes over.
+      // Preserve the independent rind transform as it disappears.
+      if(shell){
+        body.updateMatrix();
+        curlAnchor.copy(helm.position).applyMatrix4(body.matrix);
+      }
+      const rest=(1-rise((state.weight*5.3-.025)/.55))*unfolding;
+      groundPose(ground,weight,rest,unfolding);
+    }
     if(walkingDistrict){
       const rest=(1-rise((travel.speed-.025)/.55))*rise(rollTravelFade);
       groundPose(ground,weight,rest);
@@ -638,8 +649,10 @@ export function createHero(T) {
       // At either end the small rind sits inside the moving head volume;
       // only the full shell lives on the support plane. No second fruit at
       // the feet when the knight is already coming upright.
-      body.updateMatrix();
-      curlAnchor.copy(helm.position).applyMatrix4(body.matrix);
+      if(unfolding===0){
+        body.updateMatrix();
+        curlAnchor.copy(helm.position).applyMatrix4(body.matrix);
+      }
       const toHead=Math.pow(1-coil,1.18),contactY=support*coil+.013;
       tuck.scale.setScalar(coil);
       tuck.position.set(curlAnchor.x*toHead,lerp(contactY,Math.max(contactY,curlAnchor.y),toHead),curlAnchor.z*toHead);

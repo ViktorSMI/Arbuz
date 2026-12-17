@@ -386,3 +386,31 @@ test('cancelling a forward slash flows into the tuck while the strike is already
     }
   }
 });
+
+test('a free roll reads the slope before changing back to ground locomotion',()=>{
+  for(const hz of [60,120])for(const [x,z,face,input] of [[25,90,0,{dz:1}],[25.8,88.9,Math.PI/2,{dx:1}],[5.9,302,0,{dz:1}]]){
+    const {hero}=fixture(),game=createGame('explore'),p=game.player;
+    const chest=hero.root.getObjectByName('Tempered-steel cuirass');
+    Object.assign(p,{x,z,face});game.gateOpen=true;game.boss.phase='dead';game.boss.hp=0;
+    function frame(keys){
+      for(let j=0;j<120/hz;j++)tick(game,keys,STEP);
+      hero.root.rotation.y=p.face;
+      hero.root.position.set(p.x,terrainHeight(p.x,p.z),p.z);
+      hero.update({time:game.t,dt:1/hz,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),distance:p.distance,
+        ground:terrainHeight,dodge:p.roll,rollAngle:p.rollAngle});
+      hero.root.updateMatrixWorld(true);
+      return chest.getWorldPosition(new T.Vector3()).sub(hero.root.position);
+    }
+    for(let i=0;i<9;i++)frame({});
+    let from=frame({...input,roll:true}),to;
+    for(let i=0;i<hz&&p.roll>=0;i++){
+      to=frame({});
+      if(p.roll<0)break;
+      from=to;
+    }
+    assert.equal(game.rolls,1);
+    assert.equal(p.roll,-1);
+    const jump=to.distanceTo(from);
+    assert.ok(jump<.06,JSON.stringify({hz,x,z,jump}));
+  }
+});
