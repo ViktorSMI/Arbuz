@@ -12,6 +12,13 @@ const captures=process.env.CAPTURE_DIR;
 if(captures)await mkdir(captures,{recursive:true});
 const ctx=await browser.newContext({viewport:{width:Number(process.env.WIDTH||720),height:Number(process.env.HEIGHT||460)},deviceScaleFactor:Number(process.env.SCALE||.74),...(!isWK?{offline:true}:{}),...(process.env.VIDEO_DIR?{recordVideo:{dir:process.env.VIDEO_DIR,size:{width:960,height:600}}}:{})});
 const page=await ctx.newPage(),trace=[],errors=[],network=[],held=new Set();
+if(process.env.FAST_ROUTE==='1')await page.addInitScript(()=>{
+  const raw=requestAnimationFrame.bind(window);let offset=0;
+  window.requestAnimationFrame=fn=>raw(t=>{
+    if(window.__arbuz?.().mode==='explore')offset+=135;
+    fn(t+offset);
+  });
+});
 page.on('pageerror',e=>errors.push(e.message));page.on('console',e=>{if(e.type()==='error'||/GL_INVALID_FRAMEBUFFER_OPERATION/.test(e.text()))errors.push(e.text());});
 page.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
 const read=()=>page.evaluate(()=>window.__arbuz());
@@ -52,11 +59,27 @@ try{
     await page.keyboard.up('w');await pixels('03-play');
     assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
   } else {
-    let roll1=false,roll2=false,waitEvade=false,sawFight=false,sawWon=false,best=Infinity;
-    const stop=Date.now()+210000;
+    let roll1=false,roll2=false,waitEvade=false,sawFight=false,sawWon=false,best=Infinity,routeIndex=0;
+    const route=[
+      [0,48,null],[0,60,'junction'],[-10,70,null],[-24,86,'village-approach'],
+      [-10,70,null],[0,60,null],[10,73,null],[25,90,'pass-approach'],
+      [10,73,null],[0,60,null],[0,48,null],[0,33,'returned']
+    ];
+    const stop=Date.now()+Number(process.env.ROUTE_TIMEOUT_MS||540000);
     while(Date.now()<stop){
       const s=await read(),p=s.player,b=s.boss,k=new Set();let roll=false;
-      if(s.mode==='ending'){assert(sawFight&&sawWon&&s.gateOpen&&b.hp===0&&s.rolls>=2&&s.attacks>0&&s.evades>0&&p.z>=35.84);break;}
+      if(s.mode==='explore'){
+        assert(sawFight&&sawWon&&s.gateOpen&&b.hp===0&&s.rolls>=2&&s.attacks>0&&s.evades>0);
+        const [x,z,label]=route[routeIndex];
+        if(Math.hypot(x-p.x,z-p.z)<1.20){
+          if(label){await keys(new Set());await pixels(label);stamp(label,s);}
+          if(++routeIndex===route.length)break;
+          continue;
+        }
+        const dx=x-p.x,dz=z-p.z,largest=Math.max(Math.abs(dx),Math.abs(dz));
+        if(Math.abs(dx)>Math.max(.28,largest*.48))k.add(dx>0?'a':'d');
+        if(Math.abs(dz)>Math.max(.28,largest*.48))k.add(dz>0?'w':'s');
+      }
       assert.notEqual(s.mode,'death',JSON.stringify(s));
       if(s.mode==='approach'){k.add('w');if(!roll1){roll1=true;roll=true;}}
       if(s.mode==='fight'){
@@ -81,8 +104,9 @@ try{
       await new Promise(r=>setTimeout(r,42));
     }
     await keys(new Set());
-    const final=await read();assert.equal(final.mode,'ending',JSON.stringify(final));
-    await pixels('04-ending');assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
+    const final=await read();assert.equal(routeIndex,route.length,JSON.stringify({routeIndex,final}));
+    assert.equal(final.mode,'explore');assert(final.player.z<35.85);
+    assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
     stamp('finished',{...final,network,errors});
   }
 }finally{

@@ -5,7 +5,7 @@ import { createGame,tick,STEP,PATTERNS } from './src/combat.js';
 function play(interval=8){
   const s=createGame('approach');let roll1=false,roll2=false,locked=false,sawW=false,evades=0;
   const marks=[];
-  for(let it=0;it<1500&&s.mode!=='ending';it++){
+  for(let it=0;it<1500&&s.mode!=='explore';it++){
     const i={dx:0,dz:0,roll:false,attackHeld:false,guard:false};
     if(s.mode==='death')break;
     if(s.mode==='approach'){i.dz=1;if(!roll1){i.roll=true;roll1=true;}}
@@ -30,7 +30,7 @@ function play(interval=8){
 test('normal controls can evade, parry, defeat the keeper and exit', ()=>{
   for(const interval of [4,5,8,12,16]){
     const {s,sawW,evades,marks}=play(interval);
-    assert.equal(s.mode,'ending',JSON.stringify({s,interval,evades,marks}));
+    assert.equal(s.mode,'explore',JSON.stringify({s,interval,evades,marks}));
     assert(sawW&&evades>=1&&s.parries>=1&&s.attacks>=1);assert.equal(s.boss.hp,0);assert(s.gateOpen&&s.player.z>=35.85);
   }
 });
@@ -39,7 +39,7 @@ test('walking cannot pass through the closed gate',()=>{
   for(let j=0;j<1800;j++)tick(s,{dz:1},STEP);
   assert.equal(s.gateOpen,false);
   assert(s.player.z<=33.05);
-  assert.notEqual(s.mode,'ending');
+  assert.notEqual(s.mode,'explore');
 });
 test('standing in reach of a charged hit can lose the fight',()=>{
   const s=createGame('fight');s.player.z=25.5;s.player.hp=18;
@@ -51,4 +51,16 @@ test('running a roll into the gate consumes stamina without free passage',()=>{
   tick(s,{dz:1,roll:true},STEP);
   for(let j=0;j<34;j++)tick(s,{dz:1},STEP);
   assert.equal(s.rolls,1);assert(s.player.z<=33.05);assert(s.player.rollGround<1.1);assert(s.player.stamina<100);
+});
+
+test('the open gate is passable both ways through the opening but not beside it',()=>{
+  const s=createGame('won');s.boss.hp=0;s.boss.phase='dead';s.gateOpen=true;
+  const p=s.player;p.x=4;p.z=35;
+  for(let i=0;i<80;i++)tick(s,{dz:1},STEP);
+  assert(p.z<35.85);
+  for(let i=0;i<85;i++)tick(s,{dx:-1},STEP);
+  for(let i=0;i<125;i++)tick(s,{dz:1},STEP);
+  assert.equal(s.mode,'explore');assert(p.z>40);
+  for(let i=0;i<155;i++)tick(s,{dz:-1},STEP);
+  assert(p.z<35.85);assert(s.gateOpen&&s.boss.hp===0);
 });

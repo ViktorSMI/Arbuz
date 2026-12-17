@@ -87,8 +87,6 @@ for(let j=0;j<9;j++){
 object(southSeal,new T.BoxGeometry(4.32,.098,.133),edgeMat,0,.48,0);
 object(southSeal,new T.BoxGeometry(4.30,.08,.137),grainMat,0,1.34,0);
 const exitLight=new T.PointLight(0xffbc7e,0,10,2);exitLight.position.set(0,2.5,36.6);scene.add(exitLight);
-const exitMat=new T.MeshBasicMaterial({color:0xffca8f,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
-const exitPortal=new T.Mesh(new T.CircleGeometry(1.41,40),exitMat);exitPortal.scale.y=1.53;exitPortal.position.set(0,1.63,36.4);exitPortal.rotateY(Math.PI);scene.add(exitPortal);
 
 const puddleGeo=(()=>{
   const positions=[],idx=[];
@@ -208,7 +206,6 @@ function effect(ev){
   if(id==='evade')evades++;
   if(id==='victory'){bump=.38;particles.burst(b.x,terrainHeight(b.x,b.z)+1.1,b.z,[.99,.45,.17],72,6);$('enemy').hidden=true;}
   if(id==='defeat')outcome('Путь оборвался','Попробовать снова');
-  if(id==='ending')outcome('Дорога открыта','Пройти ещё раз');
 }
 let camAt=new T.Vector3(-2.5,1.76,-2.9),camAim=new T.Vector3(.12,1.28,3.20);
 const want=new T.Vector3(),look=new T.Vector3();
@@ -247,10 +244,10 @@ function updateView(dt){
   gateOne.position.x=-2.35*open;gateTwo.position.x=2.35*open;gateOne.position.y=-.6*open;gateTwo.position.y=-.6*open;
   const close=mode==='fight'?clamp((state.t-state.fightAt)*1.9,0,1):0;
   southSeal.visible=close>0;southSeal.position.y=-2.25*(1-close);
-  exitLight.intensity=15*open;exitMat.opacity=.12*open*(.72+.28*Math.sin(time*4));
+  exitLight.intensity=8*open;
   puddles.visible=mode!=='title'&&p.z>15.5&&p.z<34.8;
   puddles.material.uniforms.elapsed.value=time;
-  world.update?.(dt,time);
+  world.update?.(dt,time,p);
 }
 function updateHud(){
   const p=state.player,b=state.boss;

@@ -1,10 +1,14 @@
+import {createNorthDistrict,northDistrictHeight,orchardFeederCenter,ORCHARD_SEAM_Z} from './environment/north-district.js';
 import {createArenaWater} from './environment/arena-water.js';
 import {installOrchardLighting} from './environment/orchard-lighting.js';
 /* Procedural, offline orchard and ruined conservatory. */
 export function terrainHeight(x,z) {
   const radial=Math.hypot(x,z-25), blend=smooth(9.7,15.5,radial);
   const verge=smooth(2.1,7.0,Math.abs(x));
-  return blend*(-.26+.10*Math.sin(z*.24)+verge*(.34*Math.sin(x*.33+z*.10)+.15*Math.sin(z*.37-x*.2)));
+  const old=blend*(-.26+.10*Math.sin(z*.24)+verge*(.34*Math.sin(x*.33+z*.10)+.15*Math.sin(z*.37-x*.2)));
+  if(z<=42)return old;
+  const transition=smooth(42,ORCHARD_SEAM_Z,z);
+  return old*(1-transition)+northDistrictHeight(x,z)*transition;
 }
 function smooth(a,b,x){const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);}
 
@@ -241,14 +245,15 @@ export function createWorld({THREE:T,scene,renderer}) {
   terrainG.rotateX(-Math.PI/2);terrainG.translate(0,0,23);
   const pos=terrainG.attributes.position,color=[];
   const soil=new T.Color(0x3e4231),wet=new T.Color(0x51534d),warm=new T.Color(0x6d6050);
-  const route=z=>z>15?0:.48*Math.sin(z*.24);
+  const route=z=>z>35?orchardFeederCenter(z):z>15?0:.48*Math.sin(z*.24);
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),z=pos.getZ(i),d=Math.abs(x-route(z)),r=Math.hypot(x,z-25);
     pos.setY(i,terrainHeight(x,z)-.015);
-    let t=(1-smooth(1.30,2.35,d))*(1-smooth(35,41,z));
+    let t=(1-smooth(1.30,2.35,d))*(z<35?1:1-smooth(54.3,ORCHARD_SEAM_Z+.01,z)*.18);
     c.copy(soil).lerp(wet,t).lerp(warm,(1-smooth(9.1,10.4,r))*.62);
     c.multiplyScalar(rnd(.71,1.18)+.10*Math.sin(x*1.42+z*.8));color.push(c.r,c.g,c.b);
   }
+  terrainG.setDrawRange(0,115*100*6);
   terrainG.setAttribute('color',new T.Float32BufferAttribute(color,3));terrainG.computeVertexNormals();
   const groundTex=new T.DataTexture(data.slice(),texSize,texSize,T.RGBAFormat);
   groundTex.wrapS=groundTex.wrapT=T.RepeatWrapping;groundTex.repeat.set(26,29);
@@ -433,7 +438,7 @@ export function createWorld({THREE:T,scene,renderer}) {
     if(Math.hypot(x,z-25)<12.8)continue;
     tree(x,z,rnd(.72,1.22),rng()>.88);
   }
-  for(let i=0;i<19;i++){const x=rnd(-35,35),z=rnd(42,68);tree(x,z,rnd(.8,1.22),rng()>.86);}
+  for(let i=0;i<19;i++){const x=rnd(-35,35),z=rnd(42,68);const xx=Math.abs(x)<5.5?(x<0?-1:1)*(5.5+Math.abs(x)):x;tree(xx,z,rnd(.8,1.22),rng()>.86);}
   for(let i=0;i<1270;i++){
     let x=rnd(-27,27),z=rnd(-8,51);
     if(Math.abs(x-route(z))<2.15||Math.hypot(x,z-25)<10.3)continue;
@@ -465,7 +470,9 @@ export function createWorld({THREE:T,scene,renderer}) {
   sparkGeo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   const specks=new T.Points(sparkGeo,new T.PointsMaterial({color:0xe1c895,size:.037,transparent:true,opacity:.51,depthWrite:false}));specks.name='Evening dust';group.add(specks);
   for(const b of [masonry,slab,arenaSlab,rubble,timber,iron,glass,crownLeaves,crownFar,leavesFine,grass,ferns])b.finish();
-  return {group,water,update(dt,t){
+  const district=createNorthDistrict({THREE:T,scene,height:terrainHeight,grain:groundTex});
+  return {group,water,district,update(dt,t,player){
+    district.update(player);
     const p=sparkGeo.attributes.position;
     for(let i=0;i<sparks.length;i++){const [x,y,z,a]=sparks[i];p.setXYZ(i,x+.14*Math.sin(t*.63+a),y+.11*Math.sin(t*.81+a*2),z+.12*Math.cos(t*.49+a));}
     p.needsUpdate=true;

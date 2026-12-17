@@ -1,3 +1,4 @@
+import { DISTRICT_BOUNDS } from './environment/north-district.js';
 export const STEP=1/120;
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 const angle=(x,z)=>Math.atan2(x,z);
@@ -8,7 +9,7 @@ export const PATTERNS=[
   {id:'sweep',wind:.92,strike:.36,recover:.87,damage:26,reach:3.25,arc:1.88,speed:1.65},
   {id:'slam',wind:1.12,strike:.27,recover:1.06,damage:32,reach:3.65,arc:Math.PI,speed:4.0}
 ];
-const WALLS={minX:-11,maxX:11,minZ:-2.2,maxZ:37};
+const WALLS={minX:-11,maxX:11,minZ:-2.2};
 export function createGame(mode='title'){
   return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,face:0,vx:0,vz:0,
     attack:-1,roll:-1,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,
@@ -20,7 +21,17 @@ export function createGame(mode='title'){
 const emit=(s,id,data={})=>s.events.push({id,...data});
 function movePlayer(s,dx,dz){
   const p=s.player,b=s.boss;
-  let x=clamp(p.x+dx,WALLS.minX,WALLS.maxX),z=clamp(p.z+dz,s.mode==='fight'?18.05:WALLS.minZ,s.gateOpen?WALLS.maxZ:33.05);
+  const seam=DISTRICT_BOUNDS.minZ, gateHalf=2.20;
+  const over=s.gateOpen && p.z>=seam;
+  let x=clamp(p.x+dx,over?DISTRICT_BOUNDS.minX:WALLS.minX,over?DISTRICT_BOUNDS.maxX:WALLS.maxX);
+  let z=clamp(p.z+dz,s.mode==='fight'?18.05:WALLS.minZ,s.gateOpen?DISTRICT_BOUNDS.maxZ:33.05);
+  const crossing=over!==(s.gateOpen&&z>=seam);
+  if(crossing){
+    const at=p.x+(x-p.x)*(seam-p.z)/(z-p.z);
+    if(Math.abs(at)>gateHalf)z=over?seam:seam-.001;
+    else x=clamp(x,-gateHalf,gateHalf);
+  }
+  if(z<seam)x=clamp(x,WALLS.minX,WALLS.maxX);
   if(z<18)x=clamp(x,-2.28-(Math.max(0,z-11)*.48),2.28+(Math.max(0,z-11)*.48));
   if(z>18){const rr=10.1,centre=25.9,ox=x,oz=z-centre,d=Math.hypot(ox,oz);if(d>rr&&z<32.5&&z>19){x=ox/d*rr;z=centre+oz/d*rr;}}
   if(b.hp>0&&s.mode==='fight'){
@@ -136,7 +147,7 @@ export function tick(s,input,dt=STEP){
   if(s.mode==='approach'&&p.z>=18){s.mode='fight';s.fightAt=s.t;emit(s,'arena');}
   if(s.mode==='fight')bossStep(s,dt);
   else if(b.phase==='dead'){b.age+=dt;b.hit=Math.max(0,b.hit-dt*4.1);}
-  if(s.mode==='won'&&p.z>=35.85&&Math.abs(p.x)<3.5&&s.t-s.wonAt>.65){s.mode='ending';emit(s,'ending');}
+  if(s.mode==='won'&&p.z>=DISTRICT_BOUNDS.minZ){s.mode='explore';emit(s,'entered-district');}
 }
 export function bossPose(b){
   const pattern=PATTERNS[b.pattern],dur=b.phase==='windup'?pattern.wind:b.phase==='strike'?pattern.strike:b.phase==='recover'?pattern.recover:b.phase==='stagger'?1.07:b.phase==='dead'?1.35:1;
