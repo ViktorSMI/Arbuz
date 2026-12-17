@@ -3,6 +3,15 @@ const cap = x => Math.max(0, Math.min(1, x));
 const rise = x => { x = cap(x); return x*x*(3-2*x); };
 const lerp = (a,b,t) => a+(b-a)*t;
 
+// The orchard uses its original gait, but a collision can leave the
+// requested velocity high after the solved position has stopped.
+export function heroTravelWeight(mode,p) {
+  const speed=Math.hypot(p.vx,p.vz);
+  const orchard=mode==='approach'||mode==='fight'||mode==='won';
+  const walking=orchard&&p.airTime<0&&p.roll<0&&p.attack<0&&p.hit<=0;
+  return cap((walking?Math.min(speed,p.walkTravel):speed)/5.3);
+}
+
 export function createHero(T) {
   const root = new T.Group(), body = new T.Group();
   root.name = 'Watermelon Knight'; root.add(body);

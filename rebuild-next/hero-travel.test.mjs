@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createGame,tick,STEP} from './src/combat.js';
-import {createHero} from './src/hero.js';
+import {createHero,heroTravelWeight} from './src/hero.js';
 import {createWorld,terrainHeight} from './src/world.js';
 import {createTerrainContactShadow} from './src/terrain-contact-shadow.js';
 import {DISTRICT_HOUSES,LODGE_FOOTING_SCALE,ORCHARD_SEAM_Z} from './src/environment/north-district.js';
@@ -515,4 +515,44 @@ test('normal travel crosses the pre-saddle cap and render seam and returns to th
     assert.ok(Math.hypot(x-p.x,z-p.z)<=.24,JSON.stringify({x,z,px:p.x,pz:p.z}));
   }
   assert.ok(furthest>407&&s.gateOpen&&s.mode==='explore'&&p.z<358.1);
+});
+
+test('at the orchard boundary the knight settles instead of stepping against a fixed position',()=>{
+  for(const [mode,x,z,input,edge] of [
+    ['approach',0,0,{dz:-1},(p)=>p.z===-2.2],
+    ['fight',0,19.3,{dz:-1},(p)=>p.z===18.05]
+  ]){
+    const {hero,soles}=fixture(),s=createGame(mode),p=s.player;
+    [p.x,p.z]=[x,z];s.boss.next=1e6; // leave the stop test free of boss hits
+    const point=new T.Vector3();
+    let pose=null,travel=0;
+    for(let i=0;i<150;i++){
+      for(let j=0;j<2;j++)tick(s,input,STEP);
+      hero.root.position.set(p.x,terrainHeight(p.x,p.z),p.z);hero.root.rotation.y=p.face;
+      hero.update({time:s.t,dt:1/60,move:heroTravelWeight(s.mode,p)});
+      hero.root.updateMatrixWorld(true);
+      const feet=soles.map(m=>point.fromBufferAttribute(m.geometry.attributes.position,0).applyMatrix4(m.matrixWorld).clone());
+      if(i>=120){
+        assert.ok(edge(p));assert.ok(Math.hypot(p.vx,p.vz)>5.5);assert.equal(p.walkTravel,0);
+        if(pose)travel+=feet.reduce((sum,n,j)=>sum+n.distanceTo(pose[j]),0);
+        pose=feet;
+      }
+    }
+    assert.ok(travel<.014,{mode,travel});
+  }
+});
+
+test('free approach and guard strafe keep the old gait weight, along with non-walk action poses',()=>{
+  for(const [mode,x,z,input] of [['approach',0,1,{dz:1}],['fight',0,22,{dx:1,guard:true}]]){
+    const s=createGame(mode),p=s.player;[p.x,p.z]=[x,z];s.boss.next=1e6;
+    for(let i=0;i<80;i++){
+      tick(s,input,STEP);
+      assert.ok(Math.abs(heroTravelWeight(s.mode,p)-Math.min(1,Math.hypot(p.vx,p.vz)/5.3))<1e-10,{i,mode});
+    }
+  }
+  const p=createGame('fight').player;p.vx=4;p.walkTravel=0;
+  for(const [mode,state] of [['title',{}],['explore',{}],['dungeon',{}],['fight',{airTime:.11}],
+    ['fight',{roll:.1}],['fight',{attack:.1}],['fight',{hit:.4}]]){
+    assert.equal(heroTravelWeight(mode,{...p,...state}),4/5.3,{mode,state});
+  }
 });

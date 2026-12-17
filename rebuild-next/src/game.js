@@ -8,7 +8,7 @@ import {createKilnEmber} from './environment/kiln-ember.js';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { createWorld,terrainHeight } from './world.js';
-import { createHero } from './hero.js';
+import { createHero,heroTravelWeight } from './hero.js';
 import { createTerrainContactShadow } from './terrain-contact-shadow.js';
 import { createExploreCamera,fightLockRise } from './explore-camera.js';
 import {createLodgeCameraGuard} from './lodge-camera.js';
@@ -367,7 +367,7 @@ function updateView(dt){
   bossShadow.position.set(b.x,by+.028,b.z);bossShadow.visible=guardian.root.visible;
   const sprintPose=p.sprinting&&p.sprintTravel>5.65
     &&p.sprintAxisX*Math.sin(p.face)+p.sprintAxisZ*Math.cos(p.face)>.70;
-  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:inside?cryptHeight:mode==='explore'?terrainHeight:undefined,dt,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),attack:p.attack,airCut:p.attackKind==='air',runCut:p.attackKind==='run',guard:p.block,sprint:sprintPose,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,jump:p.airTime,verticalSpeed:p.airV,land:p.landTime,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
+  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:inside?cryptHeight:mode==='explore'?terrainHeight:undefined,dt,move:heroTravelWeight(mode,p),attack:p.attack,airCut:p.attackKind==='air',runCut:p.attackKind==='run',guard:p.block,sprint:sprintPose,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,jump:p.airTime,verticalSpeed:p.airV,land:p.landTime,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
   guardian.update({...bossPose(b),time:state.t,dt,move:b.phase==='idle'&&Math.hypot(b.x-p.x,b.z-p.z)>2.1?.57:0,hit:b.hit});
   slash.visible=p.attack>.28&&p.attack<.68;slash.position.set(p.x,y+.88+(p.attackKind==='air'?rise:0),p.z);
   bladeArc.rotation.x=p.attackKind==='air'?-Math.PI*.37:-Math.PI*.43;

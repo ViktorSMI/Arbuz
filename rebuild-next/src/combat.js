@@ -31,7 +31,7 @@ export const PATTERNS=[
 const WALLS={minX:-11,maxX:11,minZ:-2.2};
 export const ORCHARD_RETURN=Object.freeze({returnX:-.12,returnZ:42,returnYaw:0});
 export function createGame(mode='title'){
-  return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,maxStamina:100,face:0,vx:0,vz:0,
+  return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,maxStamina:100,face:0,vx:0,vz:0,walkTravel:0,
     attack:-1,attackKind:'ground',attackBufferUntil:-1,airAttackUsed:false,airAttackHeld:false,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,sprintTravel:0,sprintAxisX:0,sprintAxisZ:0,runX:0,runZ:0,runSpeed:0,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,rollBuffer:null,
     airTime:-1,airY:0,airV:0,airSpeed:0,landTime:-1,
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
@@ -285,6 +285,7 @@ export function tick(s,input,dt=STEP){
   s.t+=dt;
   if(input.interact&&useCrypt(s,true))return;
   const p=s.player,b=s.boss;
+  p.walkTravel=0;
   p.hit=Math.max(0,p.hit-dt*4.5);p.rollCD=Math.max(0,p.rollCD-dt);
   let [dx,dz]=norm(input.dx||0,input.dz||0);
   const lock=input.lockTarget&&(cryptTarget(s)||combatTarget(s));
@@ -382,6 +383,7 @@ export function tick(s,input,dt=STEP){
     p.vx+=(fx-p.vx)*steer;p.vz+=(fz-p.vz)*steer;
     const fromX=p.x,fromZ=p.z,traveled=movePlayer(s,p.vx*dt,p.vz*dt);
     p.distance+=traveled;
+    p.walkTravel=traveled/dt;
     if(p.sprinting&&traveled>.0001){
       p.sprintTravel=traveled/dt;p.sprintAxisX=(p.x-fromX)/traveled;p.sprintAxisZ=(p.z-fromZ)/traveled;
     }
