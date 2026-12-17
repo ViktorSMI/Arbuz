@@ -12,6 +12,7 @@ import { createTerrainContactShadow } from './terrain-contact-shadow.js';
 import { createExploreCamera,fightLockRise } from './explore-camera.js';
 import {createLodgeCameraGuard} from './lodge-camera.js';
 import {WEST_TERRACE_SOLIDS} from './environment/west-terrace.js';
+import {SLATE_QUARRY_SOLIDS} from './environment/slate-quarry.js';
 import {bindPlayPointer} from './play-pointer.js';
 import {createDodgeKey} from './dodge-key.js';
 import {DISTRICT_HOUSES} from './environment/north-district.js';
@@ -274,7 +275,7 @@ lockDot.visible=false;scene.add(lockDot);
 let camAt=new T.Vector3(-2.5,1.76,-2.9),camAim=new T.Vector3(.12,1.28,3.20);
 const want=new T.Vector3(),look=new T.Vector3(),camFocus=new T.Vector3(),displayCam=new T.Vector3();
 const exploreCamera=createExploreCamera(T,[world.group,world.district.group],southSeal);
-const lodgeGuard=createLodgeCameraGuard(DISTRICT_HOUSES,terrainHeight,WEST_TERRACE_SOLIDS);
+const lodgeGuard=createLodgeCameraGuard(DISTRICT_HOUSES,terrainHeight,[...WEST_TERRACE_SOLIDS,...SLATE_QUARRY_SOLIDS]);
 const lodgeEye=new T.Vector3(),lodgeLook=new T.Vector3(),cryptEye=new T.Vector3();
 function updateView(dt){
   const p=state.player,b=state.boss, y=groundAt(p.x,p.z),by=terrainHeight(b.x,b.z),inside=state.crypt.inside;

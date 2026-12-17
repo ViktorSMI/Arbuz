@@ -26,6 +26,7 @@ import {createRidgeScree} from './ridge-scree.js';
 import {createRidgeLookout,RIDGE_LOOKOUT} from './ridge-lookout.js';
 import {createFarFork,WINDFALL,WATCH_POST} from './far-fork.js';
 import {createCairnCut,NORTH_CAIRN} from './cairn-cut.js';
+import {createSlateQuarry,slateQuarryCover} from './slate-quarry.js';
 import {createPineBoughs} from './pine-boughs.js';
 import {createTerrainTiles} from './district-terrain-tiles.js';
 import {createRoadIndex} from './road-index.js';
@@ -183,6 +184,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const tarnSignal=createTarnSignal(T,tarn,{height,grain});
   const cairn=new T.Group();cairn.name='Fourth sector: north slate cut';root.add(cairn);
   createCairnCut(T,cairn,{height,grain});
+  createSlateQuarry(T,cairn,{height,grain});
   const farFork=new T.Group();farFork.name='Fifth sector: windfall and watch post';root.add(farFork);
   createFarFork(T,farFork,{height,grain});
   const forkBreach=createForkBreach(T,farFork,{height,grain});
@@ -207,6 +209,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const valleyRoad=new T.Color(0x967f66),valleyFlint=new T.Color(0x79786a);
   const bankGravel=new T.Color(0x8c816d), bankDamp=new T.Color(0x676d60);
   const kilnEarth=new T.Color(0x8b7a63),kilnSilt=new T.Color(0x60574b),kilnReturnTint=new T.Color(0x978973);
+  const quarryDust=new T.Color(0x8f8b7e);
   const yardTint=new T.Color(0x8f836b),yardWarm=new T.Color(0x77674e);
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
   const upland=new T.Color(0x999683),trackstone=new T.Color(0x9e9482),scree=new T.Color(0xb0ab96),turf=new T.Color(0x837b58);
@@ -216,6 +219,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     const cut=.40+.25*Math.sin(x*.954+z*.632)+.21*Math.sin(z*1.69-x*.82);
     color.copy(soil).lerp(ridge,e*.84).lerp(pebble,cut*.28).lerp(sand,w*.86);
     color.multiplyScalar(.81+.22*cut+(1-smooth(1.1,3.8,d))*.05);
+    color.lerp(quarryDust,slateQuarryCover(x,z)*smooth(.85,1.65,d)*(.46+.22*cut));
     const lived=Math.max(yardCover(x,z),westTerraceCover(x,z));
     if(lived>0){
       const dust=.50+.26*Math.sin(x*1.88+z*2.41)+.22*Math.cos(z*2.79-x*2.52);

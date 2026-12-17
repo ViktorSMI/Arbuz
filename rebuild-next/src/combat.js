@@ -9,6 +9,7 @@ import { DISTRICT_BOUNDS, DISTRICT_HOUSES, LODGE_FOOTING_SCALE } from './environ
 import { MARKET_WELL } from './environment/village-market.js';
 import {VILLAGE_WORKBENCH} from './environment/village-yard-layout.js';
 import {WEST_TERRACE_SOLIDS} from './environment/west-terrace.js';
+import {SLATE_QUARRY_SOLIDS} from './environment/slate-quarry.js';
 import {CHARCOAL_KILN_WALLS} from './environment/charcoal-kiln-layout.js';
 import {TARN_SHELTER_SOLIDS} from './environment/tarn-landing-layout.js';
 import {MERIDIAN_WAYSTATION_WALLS} from './environment/meridian-waystation-layout.js';
@@ -84,7 +85,7 @@ const DISTRICT_FOOTINGS=DISTRICT_HOUSES.map(([x,z,w,d,,,turn])=>({
 }));
 const {x:workX,z:workZ,width:workW,depth:workD,yaw:workYaw}=VILLAGE_WORKBENCH;
 DISTRICT_FOOTINGS.push({x:workX,z:workZ,hx:workW*.5,hz:workD*.5,sin:Math.sin(workYaw),cos:Math.cos(workYaw)});
-for(const {x,z,width,depth,yaw} of [...CHARCOAL_KILN_WALLS,...TARN_SHELTER_SOLIDS,...MERIDIAN_WAYSTATION_WALLS,...WEST_TERRACE_SOLIDS])
+for(const {x,z,width,depth,yaw} of [...CHARCOAL_KILN_WALLS,...TARN_SHELTER_SOLIDS,...MERIDIAN_WAYSTATION_WALLS,...WEST_TERRACE_SOLIDS,...SLATE_QUARRY_SOLIDS])
   DISTRICT_FOOTINGS.push({x,z,hx:width*.5,hz:depth*.5,sin:Math.sin(yaw),cos:Math.cos(yaw)});
 const forkFoot=o=>({x:o.x,z:o.z,hx:o.width*.5,hz:o.depth*.5,sin:0,cos:1});
 DISTRICT_FOOTINGS.push(...FORK_STONE_WINGS.map(forkFoot),forkFoot(CRYPT_PORTAL_FOOT));

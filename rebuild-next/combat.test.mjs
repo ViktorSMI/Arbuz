@@ -967,3 +967,27 @@ test('crypt stone stops reciprocal ground and aerial cuts, without changing open
   assert.equal(guarded.player.stamina,100);assert.equal(guarded.parries,0);
   assert.deepEqual(guarded.events.map(e=>e.id),['boss-swing']);
 });
+
+test('the quarry has two open throats and solid slate behind the worked face',async()=>{
+  const {SLATE_QUARRY_TRAIL,SLATE_QUARRY_SOLIDS}=await import('./src/environment/slate-quarry.js');
+  function state(x,z){
+    const s=createGame('explore');s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+    Object.assign(s.player,{x,z});return s;
+  }
+  for(const route of [SLATE_QUARRY_TRAIL,[...SLATE_QUARRY_TRAIL].reverse()]){
+    const s=state(...route[0]);
+    for(const [x,z] of route.slice(1)){
+      const p=s.player;
+      for(let i=0;i<440&&Math.hypot(x-p.x,z-p.z)>.20;i++)tick(s,{dx:x-p.x,dz:z-p.z},STEP);
+      assert.ok(Math.hypot(x-p.x,z-p.z)<.21,[x,z,p.x,p.z]);
+    }
+  }
+  const q=SLATE_QUARRY_SOLIDS[0],co=Math.cos(q.yaw),sn=Math.sin(q.yaw);
+  for(const roll of [false,true]){
+    const d=q.width*.5+1.55,g=state(q.x-co*d,q.z+sn*d);
+    for(let i=0;i<135;i++)tick(g,{dx:co,dz:-sn,roll:roll&&i===0},STEP);
+    const p=g.player,x=(p.x-q.x)*co-(p.z-q.z)*sn;
+    assert.ok(Math.abs(x+q.width*.5+.56)<.003,x);
+    if(roll)assert.equal(g.rolls,1);
+  }
+});
