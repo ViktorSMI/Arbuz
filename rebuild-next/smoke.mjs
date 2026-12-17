@@ -180,6 +180,8 @@ try{
       [15.1,158.4,null],[11.7,165.2,null],[9,169.1,'wooded-saddle'],
       [6,175,null],[3.6,181.5,null],[.3,188.8,null],[-4.2,195.1,'tarn-descent'],
       [-8.2,201.6,null],[-10,207.6,'aqueduct-approach'],[-10.2,212.5,'aqueduct-crossing'],[-8,216.7,'tarn-overlook'],[-16,219,null],[-18.5,219,'tarn-probe'],[-15.5,219,null],[-8,216.7,null],
+      [-5.6,223,null],[-3.3,231,'north-shore-road'],[1.8,237,null],[5.3,244.2,null],[5.6,251.5,'north-road-cut'],[4.4,257.3,'north-cairn'],
+      [5.6,251.5,null],[5.3,244.2,null],[1.8,237,null],[-3.3,231,null],[-5.6,223,null],[-8,216.7,'north-shore-return'],
       [-10.2,212.5,null],[-10,207.6,null],[-8.2,201.6,null],[-4.2,195.1,null],[.3,188.8,null],[3.6,181.5,null],[6,175,null],[9,169.1,null],
       [11.7,165.2,null],[15.1,158.4,null],[17,152.8,null],[18.8,145.6,null],[21.4,138.8,null],[23,132.2,null],[24,126,null],[27.1,122.1,null],[30.6,120.8,null],
       [34.1,121.8,null],[37.8,122,null],[40.6,121,null],[42.25,119.3,null],[42.7,117,null],[42,115,null],[31.4,99.2,null],[25,90,null],[16.5,79.4,null],[10,73,null],[0,60,null],[0,48,null],[0,33,'returned']

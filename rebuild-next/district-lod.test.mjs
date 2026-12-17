@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
-import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
+import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
 const trace=[];
@@ -17,7 +17,7 @@ function area(mesh){
  }
  return total;
 }
-const expected=171*(98/115)*204*.94;
+const expected=171*(98/115)*255*.94;
 let maxAreaError=0;
 function at(x,z){
  world.update(1/60,8,{x,z});
@@ -133,7 +133,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   const a=[PASS_EXTENSION.at(-1),...SADDLE_EXTENSION];
   const starts=a[0],ends=a.at(-1);
   assert.ok(starts[1]<124&&ends[1]>=168&&ends[1]<=DISTRICT_BOUNDS.maxZ-1);
-  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:222});
+  assert.deepEqual(DISTRICT_BOUNDS,{minX:-54,maxX:54,minZ:35.85,maxZ:264});
   let totalLength=0,maxGrade=0;
   for(let i=1;i<a.length;i++){
     const [x,z]=a[i-1],dx=a[i][0]-x,dz=a[i][1]-z,L=Math.hypot(dx,dz),n=Math.ceil(L*12);
@@ -151,7 +151,7 @@ test('the wooded sector and its wet crossing cover the new play space with the s
   for(const [x,z] of [[30,124],[17,152.8],[9,169.1],[-54,173.99],[54,173.99],[0,33]]){
     world.update(1/60,8,{x,z});scene.updateMatrixWorld(true);
     const stats=d.lodStats();
-    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,108);
+    assert.equal(stats.createdMeshObjects,10);assert.equal(stats.totalTiles,135);
     assert.ok(stats.activeDetail<=9);
     if(z<40)continue;
     const ground=[t.coarseMesh,...t.detailMeshes.filter(o=>o.visible)];
@@ -205,7 +205,7 @@ const OLD_CLIMB=[[0,60],[3.8,65.3],[10,73],[16.5,79.4],[25,90],[31.4,99.2],[42,1
 const ROAD_FIXTURE=[
   [[0,35],[-.12,42],[.15,49],[0,60]],
   [...VILLAGE_PATH,...MARKET_APPROACH],
-  [...OLD_CLIMB,...PASS_EXTENSION,...SADDLE_EXTENSION,...TARN_EXTENSION],
+  [...OLD_CLIMB,...PASS_EXTENSION,...SADDLE_EXTENSION,...TARN_EXTENSION,...CAIRN_EXTENSION],
   MARKET_RETURN,
 ];
 const roadTags={
@@ -438,8 +438,8 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
     if(o.name==='Pine trunks')trunks.push(o);
     if(o.name==='Pine branches')(o.geometry.name==='Seven folded needle boughs'?changed:stock).push(o);
   });
-  assert.equal(trunks.length,5);
-  assert.equal(changed.length,3);
+  assert.equal(trunks.length,6);
+  assert.equal(changed.length,4);
   assert.equal(stock.length,2);
   for(const branches of [...changed,...stock]){
     const stem=trunks.find(o=>o.parent===branches.parent);
@@ -475,4 +475,53 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
     }
   }
   assert.ok(nearGround>500&&minimum>2.05,{nearGround,minimum});
+});
+
+test('north of the tarn the cairn route has a clear graded strip and bounded streamed tiles',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene}),d=world.district;
+  const h=terrainHeight,group=d.group.getObjectByName('Fourth sector: north slate cut');
+  const obstacles=group.children.filter(o=>o.isInstancedMesh);
+  obstacles.push(d.group.getObjectByName('Slate tarn: shore outcrops'));
+  assert.ok(obstacles.length>=5);
+  for(const o of obstacles)o.material.side=T.DoubleSide;
+  world.update(1/60,12,{x:5.6,z:251.5});scene.updateMatrixWorld(true);
+  const points=[TARN_EXTENSION.at(-2),TARN_EXTENSION.at(-1),...CAIRN_EXTENSION];
+  let routeLength=0,peakGrade=0,hits=0;
+  for(let i=1;i<points.length;i++){
+    const [ax,az]=points[i-1],[bx,bz]=points[i],dx=bx-ax,dz=bz-az,len=Math.hypot(dx,dz),n=Math.ceil(len*15);
+    if(i>=2)routeLength+=len;
+    for(const o of [-.55,0,.55]){
+      let y=h(ax+dz/len*o,az-dx/len*o);
+      for(let j=1;j<=n;j++){
+        const x=ax+dx*j/n+dz/len*o,z=az+dz*j/n-dx/len*o,Y=h(x,z);
+        peakGrade=Math.max(peakGrade,Math.abs(Y-y)*n/len);y=Y;
+        if(o===0)assert.ok(districtRoadDistance(x,z)<.001,{x,z});
+        if(j%4!==0)continue;
+        const ray=new T.Raycaster(new T.Vector3(x,y+1.9,z),new T.Vector3(0,-1,0),0,1.91);
+        hits+=ray.intersectObjects(obstacles,false).length;
+      }
+    }
+  }
+  assert.ok(routeLength>43&&routeLength<46,routeLength);
+  assert.ok(peakGrade<.30,peakGrade);
+  // Old water one side, new shoulder on the other: both blend boundaries
+  // are in reachable dry terrain, so enforce continuity as well as road grade.
+  for(let i=0;i<=220;i++){
+    const z=198+i*.14;
+    for(const x of [-13.8,-10.6])assert.ok(Math.abs(h(x-.0001,z)-h(x+.0001,z))<.001,{x,z});
+  }
+  assert.equal(hits,0);
+  for(const [x,z] of [[-8,216.7],[-5.6,223],[-3.3,231],[5.3,244.2],[5.6,251.5],[4.4,257.3],[-54,263.99],[54,263.99],[4.4,257.3],[-8,216.7],[0,33]]){
+    world.update(1/60,12,{x,z});scene.updateMatrixWorld(true);
+    const stats=d.lodStats();assert.equal(stats.totalTiles,135);
+    assert.equal(stats.createdMeshObjects,10);assert.ok(stats.activeDetail<=9);
+    if(z<40)continue;
+    const terrain=[d.terrain.coarseMesh,...d.terrain.detailMeshes.filter(m=>m.visible)];
+    const ray=new T.Raycaster(new T.Vector3(x,100,z),new T.Vector3(0,-1,0));
+    const top=ray.intersectObjects(terrain,false)[0];
+    assert.ok(top&&Math.abs(top.point.y-(h(x,z)-.015))<.09,{x,z});
+  }
+  assert.equal(group.visible,false);
+  assert.equal(d.lodStats().residentDetailGeometries,0);
+  assert.equal(d.lodStats().builtDetailGeometries,d.lodStats().disposedDetailGeometries);
 });
