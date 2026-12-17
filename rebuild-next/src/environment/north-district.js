@@ -383,6 +383,6 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     farFork.visible=z>=231;
     market.visible=x<8&&z>=72&&z<=164;
   }
-  return {group:root,update,lodStats:terrain.stats,terrain};
+  return {group:root,update,lodStats:terrain.stats,terrain,contactReceivers:[terrain.coarseMesh.material,road.material]};
 }
 

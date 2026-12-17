@@ -2,6 +2,7 @@ import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { createWorld,terrainHeight } from './world.js';
 import { createHero } from './hero.js';
+import { createTerrainContactShadow } from './terrain-contact-shadow.js';
 import { createExploreCamera } from './explore-camera.js';
 import { createTarnContacts } from './tarn-contact.js';
 import { createGuardian } from './guardian.js';
@@ -64,6 +65,7 @@ function contactShadow(width,deep,alpha){
   m.rotation.x=-Math.PI*.5;scene.add(m);m.renderOrder=3;return m;
 }
 const heroShadow=contactShadow(2.0,1.66,.75),bossShadow=contactShadow(4.6,3.9,.90);
+const districtContact=createTerrainContactShadow(T,world.district.contactReceivers);
 const grainMat=new T.MeshStandardMaterial({color:0x2b3d35,roughness:.67,metalness:.46});
 const edgeMat=new T.MeshStandardMaterial({color:0x927359,roughness:.64,metalness:.52});
 const amberMat=new T.MeshStandardMaterial({color:0x9a6243,emissive:0xe48449,emissiveIntensity:.8,roughness:.47});
@@ -240,7 +242,10 @@ function updateView(dt){
   portrait.visible=mode==='title';
   if(mode==='title')hero.root.position.set(-2.06,terrainHeight(-2.06,.24),.24);else hero.root.position.set(p.x,y,p.z);guardian.root.position.set(b.x,by,b.z);guardian.root.rotation.y=b.face;
   hero.root.visible=true;guardian.root.visible=b.phase!=='dead'||b.age<3.8;
-  heroShadow.position.copy(hero.root.position);heroShadow.position.y+=.026;bossShadow.position.set(b.x,by+.028,b.z);bossShadow.visible=guardian.root.visible;
+  const projected=mode==='explore'?districtContact.place(p.x,p.z):districtContact.place(0,0);
+  heroShadow.visible=projected<1;heroShadow.material.opacity=.75*(1-projected);
+  heroShadow.position.copy(hero.root.position);heroShadow.position.y+=.026;
+  bossShadow.position.set(b.x,by+.028,b.z);bossShadow.visible=guardian.root.visible;
   hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:mode==='explore'?terrainHeight:undefined,dt,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),attack:p.attack,dodge:p.roll,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
   guardian.update({...bossPose(b),time:state.t,dt,move:b.phase==='idle'&&Math.hypot(b.x-p.x,b.z-p.z)>2.1?.57:0,hit:b.hit});
   slash.visible=p.attack>.28&&p.attack<.68;slash.position.set(p.x,y+.88,p.z);slash.rotation.y=p.face-(p.attack-.45)*2.2;

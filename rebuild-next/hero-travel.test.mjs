@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createGame,tick,STEP} from './src/combat.js';
 import {createHero} from './src/hero.js';
-import {terrainHeight} from './src/world.js';
-import {DISTRICT_HOUSES,LODGE_FOOTING_SCALE} from './src/environment/north-district.js';
+import {createWorld,terrainHeight} from './src/world.js';
+import {createTerrainContactShadow} from './src/terrain-contact-shadow.js';
+import {DISTRICT_HOUSES,LODGE_FOOTING_SCALE,ORCHARD_SEAM_Z} from './src/environment/north-district.js';
 
 function fixture(){
   const hero=createHero(T),soles=[];
@@ -168,4 +169,29 @@ test('the coiled rind rests on the terrain footprint without changing roll angle
     assert(coiled>=5,{start,hz,coiled});
     assert(player.rolls===1&&Math.hypot(p.x-start[0],p.z-start[1])>4);
   }
+});
+
+test('hero contact uses both rendered district receivers and fades beyond the orchard seam',()=>{
+  const world=createWorld({THREE:T,scene:new T.Scene()}),d=world.district;
+  const materials=d.contactReceivers;
+  assert.equal(materials[0],d.terrain.coarseMesh.material);
+  assert.ok(d.terrain.detailMeshes.every(mesh=>mesh.material===materials[0]));
+  assert.notEqual(materials[0],materials[1]);assert.equal(materials[1].transparent,true);
+  const contact=createTerrainContactShadow(T,materials);
+  const shaders=materials.map(material=>{
+    const shader={uniforms:{},vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader};
+    material.onBeforeCompile(shader);
+    assert.match(shader.vertexShader,/modelMatrix \* vec4\(transformed, 1.0\)/);
+    assert.match(shader.fragmentShader,/gl_FragColor\.rgb \*=/);
+    assert.match(shader.fragmentShader,/vHeroGroundXZ - heroContact\.xy/);
+    return shader;
+  });
+  assert.equal(shaders[0].uniforms.heroContact,shaders[1].uniforms.heroContact);
+  const state=shaders[0].uniforms.heroContact.value;
+  assert.equal(contact.place(0,25),0);assert.equal(state.z,0);
+  assert.equal(contact.place(0,ORCHARD_SEAM_Z+.82),0);
+  assert.ok(Math.abs(contact.place(-3,ORCHARD_SEAM_Z+1.38)-.5)<1e-10);
+  assert.equal(contact.place(-18,219),1);
+  assert.deepEqual(state.toArray(),[-18,219,1]);
+  assert.equal(contact.place(0,33),0);
 });
