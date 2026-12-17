@@ -1,3 +1,4 @@
+import {createNorthHorizon} from './north-horizon.js';
 import {createRidgeMicrotexture,installRidgeSurface} from './ridge-ground-material.js';
 import {createRidgeScree} from './ridge-scree.js';
 import {createRidgeLookout,RIDGE_LOOKOUT} from './ridge-lookout.js';
@@ -155,27 +156,29 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
   const upland=new T.Color(0x999683),trackstone=new T.Color(0x9e9482),scree=new T.Color(0xb0ab96),turf=new T.Color(0x837b58);
   const ridgeMicro=createRidgeMicrotexture(T);
+  function shadeTerrain(x,z,y,color){
+    const d=roadDistance(x,z),w=1-smooth(1.40,2.82,d),e=smooth(1.8,13.3,y);
+    const cut=.40+.25*Math.sin(x*.954+z*.632)+.21*Math.sin(z*1.69-x*.82);
+    color.copy(soil).lerp(ridge,e*.84).lerp(pebble,cut*.28).lerp(sand,w*.86);
+    color.multiplyScalar(.81+.22*cut+(1-smooth(1.1,3.8,d))*.05);
+    const meadow=smooth(127,145,z)*(1-w*.90);
+    color.lerp(soil,meadow*.47);
+    const airy=smooth(282,298,z);
+    color.lerp(upland,airy*(.73-.21*w));
+    color.lerp(trackstone,airy*w*.48);
+    // Broken seams follow the crest slope, not a uniform checker of
+    // rocks. Keep the established ribbon tint at the walking centre.
+    const rim=smooth(281,288,z)*smooth(1.20,2.45,d)*(1-smooth(17,29,d));
+    const strata=.49+.23*Math.sin(x*.62+z*.77+1.8*Math.sin(z*.19))+.18*Math.sin(x*2.11-z*1.13);
+    color.lerp(scree,rim*smooth(.52,.86,strata)*.40);
+    color.lerp(turf,rim*(1-smooth(.21,.49,strata))*.28);
+  }
+  const terrainMaterial=installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro);
   const terrain=createTerrainTiles(T,statics,{
-    left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:17,height,
-    material:installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro),
-    shade(x,z,y,color){
-      const d=roadDistance(x,z),w=1-smooth(1.40,2.82,d),e=smooth(1.8,13.3,y);
-      const cut=.40+.25*Math.sin(x*.954+z*.632)+.21*Math.sin(z*1.69-x*.82);
-      color.copy(soil).lerp(ridge,e*.84).lerp(pebble,cut*.28).lerp(sand,w*.86);
-      color.multiplyScalar(.81+.22*cut+(1-smooth(1.1,3.8,d))*.05);
-      const meadow=smooth(127,145,z)*(1-w*.90);
-      color.lerp(soil,meadow*.47);
-      const airy=smooth(282,298,z);
-      color.lerp(upland,airy*(.73-.21*w));
-      color.lerp(trackstone,airy*w*.48);
-      // Broken seams follow the crest slope, not a uniform checker of
-      // rocks. Keep the established ribbon tint at the walking centre.
-      const rim=smooth(281,288,z)*smooth(1.20,2.45,d)*(1-smooth(17,29,d));
-      const strata=.49+.23*Math.sin(x*.62+z*.77+1.8*Math.sin(z*.19))+.18*Math.sin(x*2.11-z*1.13);
-      color.lerp(scree,rim*smooth(.52,.86,strata)*.40);
-      color.lerp(turf,rim*(1-smooth(.21,.49,strata))*.28);
-    }
+    left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:17,height,material:terrainMaterial,shade:shadeTerrain
   });
+  const northHorizon=createNorthHorizon(T,{height,shade:shadeTerrain,material:terrainMaterial,left,dx:STEP_X,xSegments:wide,seamZ:top+deep*dz});
+  root.add(northHorizon);
   // Road ribbons follow the exact same height function and fade into the
   // coarse terrain color. At the junction faded edges can overlap harmlessly.
   const rp=[],rc=[],ruv=[],ri=[];
@@ -354,7 +357,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
   const sx=24.35,sz=121.35,sy=height(sx,sz);
   add('ridge','Old survey stone',boulder,stone,sx,sy+.39,sz,.52,.64,.39,0x78827a,.29,.16,-.15);
   add('ridge','Old survey stone',boulder,stone,sx+.24,sy+.12,sz-.16,.67,.25,.48,0x646d58,.50,.35,.13);
-  for(const [x,z,w,h,l] of [[-68,152,11,22,15],[-77,259,15,25,13],[-31,324,18,29,14]]){
+  for(const [x,z,w,h,l] of [[-68,152,11,22,15],[-77,259,15,25,13]]){
     add('ridge','Distant mountain profiles',boulder,stone,x,height(x,z)-3+h*.34,z,w,h*.62,l,0x526877,x*.005,.11,-.30);
   }
   // Grounded open ridges, not rocks suspended beyond the coarse ground's end.
@@ -385,9 +388,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain}){
     g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(ind);g.computeVertexNormals();return g;
   })();
   for(const [x,z,w,h,l,y,t,col] of [
-    [7,336,19,27,16,7,.18,0x657a83],[30,328,15,24,14,9,-.24,0x52677b],
-    [88,309,19,31,19,7,.43,0x647b87],[65,185,12,21,13,11,.14,0x627984],
-    [76,164,16,27,16,15,-.45,0x4f6473],[79,146,13,31,14,16,.18,0x4b626f]
+    [65,185,12,21,13,11,.14,0x627984],[76,164,16,27,16,15,-.45,0x4f6473],[79,146,13,31,14,16,.18,0x4b626f]
   ]){
     add('ridge','Distant layered skyline',farRidge,stone,x,y,z,w,h,l,col,t);
   }

@@ -734,3 +734,50 @@ test('the offline ridge rock material and hero contact share the existing terrai
   assert.equal(d.lodStats().createdMeshObjects,10);
   assert.ok(d.lodStats().activeDetail<=9);
 });
+
+test('the northern vista is one connected, non-playable horizon sewn to the exact terrain rim',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene}),d=world.district;
+  const vista=d.group.getObjectByName('North: joined distant mountain terrain');
+  assert.ok(vista?.isMesh&&!vista.isInstancedMesh);
+  assert.equal(vista.material,d.terrain.coarseMesh.material);
+  const g=vista.geometry,old=d.terrain.coarseMesh.geometry,which=g.userData.seamVertices;
+  assert.equal(g.userData.terrainSeamVertices,172);
+  assert.ok(g.index.count/3<4500);
+  const position=g.attributes.position,seamZ=position.getZ(0);
+  assert.ok(seamZ>DISTRICT_BOUNDS.maxZ+17);
+  const sceneEdge=new Map();
+  for(let i=0;i<old.attributes.position.count;i++)if(old.attributes.position.getZ(i)===seamZ)
+    sceneEdge.set(old.attributes.position.getX(i),i);
+  let exact=0;
+  for(let i=0;i<which;i++){
+    const key=position.getX(i),k=sceneEdge.get(key);
+    assert.equal(position.getZ(i),seamZ);
+    if(k===undefined)continue;
+    exact++;
+    for(const name of ['position','normal','uv','color']){
+      const a=g.attributes[name],b=old.attributes[name];
+      for(let j=0;j<a.itemSize;j++)assert.equal(a.array[i*a.itemSize+j],b.array[k*b.itemSize+j],{i,k,name,j});
+    }
+  }
+  assert.equal(exact,172);
+  const edgeCounts=new Map(),I=g.index.array;
+  const E=(a,b)=>{const key=a<b?a+':'+b:b+':'+a;edgeCounts.set(key,(edgeCounts.get(key)??0)+1);};
+  for(let i=0;i<I.length;i+=3){
+    const a=I[i],b=I[i+1],c=I[i+2];
+    E(a,b);E(b,c);E(c,a);
+    // An upward orientable surface, no stacked walls or inverted triangles.
+    const nx=(position.getZ(b)-position.getZ(a))*(position.getX(c)-position.getX(a))
+      -(position.getX(b)-position.getX(a))*(position.getZ(c)-position.getZ(a));
+    assert.ok(nx>.001,{a,b,c,nx});
+  }
+  for(const n of edgeCounts.values())assert.ok(n===1||n===2);
+  for(let k=0;k<which-1;k++)assert.equal(edgeCounts.get(k+':'+(k+1)),1);
+  const heights=Array.from({length:position.count},(_,i)=>position.getY(i));
+  assert.ok(Math.max(...heights)-Math.min(...heights)>28);
+  for(const [x,z] of [[-32,107],[25,90],[-16,288],[6,302],[0,33]]){
+    world.update(1/60,9,{x,z});
+    assert.equal(vista.visible,true);
+    assert.ok(d.lodStats().activeDetail<=9);
+    assert.equal(d.lodStats().createdMeshObjects,10);
+  }
+});
