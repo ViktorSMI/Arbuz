@@ -32,6 +32,7 @@ import {createTerrainTiles} from './district-terrain-tiles.js';
 import {createRoadIndex} from './road-index.js';
 import {createForestSeep,forestSeepCover} from './forest-seep.js';
 import {createCreek} from './wooded-saddle.js';
+import {createFordPines,fitsFordPines} from './ford-pines.js';
 import {createFordGauge,fordGaugeCover} from './ford-gauge.js';
 import {createVillageMarket,MARKET_WELL} from './village-market.js';
 import {createSlateTarn,tarnGround,SLATE_TARN} from './slate-tarn.js';
@@ -326,6 +327,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const stone=terrainMat({color:0xffffff,map:grain,roughness:.94});
   const warmGlow=terrainMat({color:0xffb368,emissive:0xf99738,emissiveIntensity:.67,roughness:.69});
   const boughs=createPineBoughs(T);
+  const creekCrowns=new T.Group();creekCrowns.name='Ford: open layered bank crowns';sector.add(creekCrowns);
+  const creekPines=createFordPines(T,creekCrowns,boughs.material);
   const windbreak=new T.Group();windbreak.name='Meridian basin: sparse ridge pines';basinSector.add(windbreak);
   const basinPines=createTarnGrove(T,windbreak,{height,grain,needles:boughs.material});
   for(const [i,[x,z,H]] of [[8.45,316.8,5.2],[24.7,320.5,4.65],[26.15,328.7,5.33],
@@ -362,9 +365,13 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   function frostPine(zone,x,z,H,index){
     const y=height(x,z),r=.12+H*.027,turn=plantRng()*6.28;
     add(zone,'Pine trunks',stem,natural,x,y+H*.43,z,r,H*.86,r,0x493d33,turn,.035*Math.sin(index));
-    // Only these existing crowns frame the new trail. Keep every trunk,
-    // matrix seed, elevation and the rest of the old saddle batch intact.
+    // Keep the kiln's existing boughs and every already-authored trunk.
     const kilnFrame=zone==='saddle'&&x>-.4&&x<10.5&&z>156.8&&z<168.7;
+    if(zone==='saddle'&&!kilnFrame&&fitsFordPines(x,z)){
+      for(let i=0;i<4;i++)plantRng();  // keep the stock seed stream exact
+      creekPines.add(x,y,z,H,turn,index);
+      return;
+    }
     const nearer=kilnFrame||zone==='forest'||zone==='lodge'||zone==='ridge'||zone==='cairn'||zone==='farFork';
     for(let i=0;i<4;i++){
       const f=i/4,rad=H*(.298-.172*f)*(1+plantRng()*.16),py=y+H*(.30+.162*i);
@@ -400,6 +407,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     const y=height(x,z);
     add('saddle','Creek-bank glacial scars',boulder,stone,x,y+.22*r,z,r,.60*r,r*.97,0x63706c,x*.31,.22,-.19);
   }
+  creekPines.finish();
   // Smaller woodland drifts near the basin. The meadows leading to the
   // arch and the water remain open so the hero and destination read at once.
   const tarnGrove=new T.Group();tarnGrove.name='Slate tarn: wind-shaped shoreline grove';tarn.add(tarnGrove);

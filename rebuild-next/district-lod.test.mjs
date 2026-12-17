@@ -442,10 +442,11 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   const changed=[],stock=[],trunks=[];
   const grove=world.district.group.getObjectByName('Slate tarn: wind-shaped shoreline grove');
   const basin=world.district.group.getObjectByName('Seventh sector: north meridian basin');
+  const ford=world.district.group.getObjectByName('Ford: open layered bank crowns');
   world.district.group.traverse(o=>{
     if(!o.isInstancedMesh)return;
     // The shoreline grove has its own batching and path-visibility contract.
-    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove||parent===basin)return;
+    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove||parent===basin||parent===ford)return;
     if(o.name==='Pine trunks')trunks.push(o);
     if(o.name==='Pine branches')(o.geometry.name==='Seven folded needle boughs'?changed:stock).push(o);
   });
@@ -456,7 +457,8 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   assert.ok(kiln&&kiln.count>0&&kiln.count<=32);
   const saddle=stock.find(o=>o.parent===kiln.parent.parent);
   const saddleStem=trunks.find(o=>o.parent===saddle.parent);
-  assert.equal(saddle.count+kiln.count,saddleStem.count*4);
+  const replaced=ford.children.reduce((count,mesh)=>count+mesh.count,0);
+  assert.equal(saddle.count+kiln.count+replaced*4,saddleStem.count*4);
   for(const branches of [...changed,...stock].filter(o=>o!==kiln&&o!==saddle)){
     const stem=trunks.find(o=>o.parent===branches.parent);
     assert.equal(branches.count,stem.count*4);
@@ -1319,4 +1321,34 @@ test('the forest seep is a small animated surface off both road branches, with a
   assert.deepEqual(before,Array.from(pos.array));
   assert.equal(forestSeepCover(0,60),0);
   assert.equal(forestSeepCover(-20,84),0);
+});
+
+test('ford crowns are local needle batches and keep the existing rooted placements',async()=>{
+  const {fitsFordPines}=await import('./src/environment/ford-pines.js');
+  const {createNorthDistrict,northDistrictHeight}=await import('./src/environment/north-district.js');
+  const district=createNorthDistrict({THREE:T,scene:new T.Scene(),height:northDistrictHeight,grain:null});
+  const sector=district.group.getObjectByName('Second sector: wooded saddle');
+  const stand=sector.getObjectByName('Ford: open layered bank crowns');
+  const trunks=sector.getObjectByName('Pine trunks'),seeded=new Map(),v=new T.Vector3(),m=new T.Matrix4();
+  assert.ok(trunks?.isInstancedMesh&&stand?.children.length===3);
+  const key=({x,z})=>x.toFixed(4)+':'+z.toFixed(4);
+  for(let i=0;i<trunks.count;i++){
+    trunks.getMatrixAt(i,m);v.setFromMatrixPosition(m);
+    const retainedKiln=v.x>-.4&&v.x<10.5&&v.z>156.8&&v.z<168.7;
+    if(!retainedKiln&&fitsFordPines(v.x,v.z))seeded.set(key(v),[v.x,v.z]);
+  }
+  assert.ok(seeded.size>5&&seeded.size<=12);
+  const seen=new Set();
+  for(const mesh of stand.children){
+    assert.ok(mesh.isInstancedMesh&&mesh.name==='Pine branches'&&mesh.material.alphaTest>.2);
+    assert.ok(mesh.geometry.groups.length===0&&mesh.geometry.index.count<=840);
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,m);v.setFromMatrixPosition(m);
+      assert.ok(Math.abs(v.y-northDistrictHeight(v.x,v.z))<.0001);
+      assert.ok(seeded.has(key(v))&&!seen.has(key(v)));
+      seen.add(key(v));
+    }
+  }
+  assert.equal(seen.size,seeded.size);
+  assert.equal(fitsFordPines(21,336),false);
 });
