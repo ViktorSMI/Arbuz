@@ -6,6 +6,7 @@ import { createTerrainContactShadow } from './terrain-contact-shadow.js';
 import { createExploreCamera } from './explore-camera.js';
 import {createLodgeCameraGuard} from './lodge-camera.js';
 import {bindPlayPointer} from './play-pointer.js';
+import {createDodgeKey} from './dodge-key.js';
 import {DISTRICT_HOUSES} from './environment/north-district.js';
 import { createTarnContacts } from './tarn-contact.js';
 import { createGuardian } from './guardian.js';
@@ -163,37 +164,58 @@ function setTelegraph(pattern){
 }
 
 let state=createGame(),frame=0,held=new Set(),pressed=new Set(),cameraYaw=0,camInputYaw=0,camInputPitch=0,last=performance.now(),carry=0,time=0,ratio=1,flash=0,gateAnim=0,bump=0,nextFoot=0,evades=0;
-const commands=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','KeyJ','KeyK','KeyR'];
+const dodgeKey=createDodgeKey();
+let targetLock=false;
+const commands=['Space','KeyQ','KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','KeyJ','KeyK','KeyR'];
 function press(code){if(!held.has(code))pressed.add(code);held.add(code);}
 function release(code){held.delete(code);}
-addEventListener('keydown',e=>{if(!commands.includes(e.code))return;e.preventDefault();press(e.code);if(e.code==='KeyR'&&state.mode==='death')start();});
-addEventListener('keyup',e=>release(e.code));
+addEventListener('keydown',e=>{
+  if(e.key==='Escape')dodgeKey.clear();
+  if(!commands.includes(e.code))return;
+  e.preventDefault();
+  if(e.code==='Space'){if(!e.repeat)dodgeKey.down(performance.now());return;}
+  press(e.code);
+  if(e.code==='KeyR'&&state.mode==='death')start();
+});
+addEventListener('keyup',e=>{if(e.code==='Space')dodgeKey.up(performance.now());else release(e.code);});
 const pointer=bindPlayPointer(document,renderer.domElement,{
   active:()=>!['title','death','ending'].includes(state.mode),
-  look(dx,dy){camInputYaw-=dx*.006;camInputPitch=clamp(camInputPitch-dy*.005,-.90,.57);},
+  look(dx,dy){if(targetLock)return;camInputYaw-=dx*.006;camInputPitch=clamp(camInputPitch-dy*.005,-.90,.57);},
   press,release,tap:code=>pressed.add(code)
 });
-addEventListener('blur',()=>{held.clear();pressed.clear();pointer.clear();});
+addEventListener('blur',()=>{held.clear();pressed.clear();dodgeKey.clear();pointer.clear();});
 for(const el of document.querySelectorAll('[data-key]')){
   const code=el.dataset.key;
   el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);press(code);});
   for(const t of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(t,()=>release(code));
 }
 function start(event){
-  heroAudio.ready();tarnContacts.reset();state=createGame('approach');held.clear();pressed.clear();cameraYaw=camInputYaw=camInputPitch=0;gateAnim=0;flash=0;bump=0;nextFoot=0;evades=0;
+  heroAudio.ready();tarnContacts.reset();state=createGame('approach');held.clear();pressed.clear();dodgeKey.clear();targetLock=false;cameraYaw=camInputYaw=camInputPitch=0;gateAnim=0;flash=0;bump=0;nextFoot=0;evades=0;
   $('veil').hidden=true;$('veil').classList.remove('center');$('hud').hidden=false;document.body.classList.add('play');
   pointer.start(Boolean(event)&&matchMedia('(pointer:fine)').matches);
 }
 $('play').addEventListener('click',start);
 function outcome(title,label){
-  pointer.leave();
+  pointer.leave();dodgeKey.clear();targetLock=false;
   $('veil').hidden=false;$('veil').classList.add('center');$('title').classList.add('small');$('title').textContent=title;$('play').textContent=label;document.body.classList.remove('play');
 }
+function lockable(){
+  const {player:p,boss:b}=state;
+  return state.mode==='fight'&&b.hp>0&&Math.hypot(b.x-p.x,b.z-p.z)<=18;
+}
 function gameInput(){
+  if(targetLock&&!lockable())targetLock=false;
+  if(pressed.has('KeyQ')){
+    if(lockable()){
+      targetLock=!targetLock;
+      if(targetLock)camInputPitch=0;
+    }else{camInputYaw=state.player.face;camInputPitch=0;}
+  }
+  const dodge=dodgeKey.read(performance.now());
   const w=+(held.has('KeyW')||held.has('ArrowUp'))-+(held.has('KeyS')||held.has('ArrowDown'));
   const a=+(held.has('KeyD')||held.has('ArrowRight'))-+(held.has('KeyA')||held.has('ArrowLeft'));
   const c=Math.cos(camInputYaw),s=Math.sin(camInputYaw);
-  const i={dx:w*s-a*c,dz:w*c+a*s,attack:pressed.has('KeyJ'),attackHeld:held.has('KeyJ'),roll:pressed.has('ShiftLeft')||pressed.has('ShiftRight'),guard:held.has('KeyK')};
+  const i={dx:w*s-a*c,dz:w*c+a*s,attack:pressed.has('KeyJ'),attackHeld:held.has('KeyJ'),roll:dodge.tap||pressed.has('ShiftLeft')||pressed.has('ShiftRight'),backstep:dodge.tap,sprint:dodge.dash,lockTarget:targetLock,guard:held.has('KeyK')};
   pressed.clear();return i;
 }
 function effect(ev){
@@ -208,6 +230,8 @@ function effect(ev){
   if(id==='victory'){bump=.38;particles.burst(b.x,terrainHeight(b.x,b.z)+1.1,b.z,[.99,.45,.17],72,6);$('enemy').hidden=true;}
   if(id==='defeat')outcome('Путь оборвался','Попробовать снова');
 }
+const lockDot=new T.Mesh(new T.SphereGeometry(.042,10,8),new T.MeshBasicMaterial({color:0xffeee0}));
+lockDot.visible=false;scene.add(lockDot);
 let camAt=new T.Vector3(-2.5,1.76,-2.9),camAim=new T.Vector3(.12,1.28,3.20);
 const want=new T.Vector3(),look=new T.Vector3(),camFocus=new T.Vector3(),displayCam=new T.Vector3();
 const exploreCamera=createExploreCamera(T,[world.group,world.district.group],southSeal);
@@ -215,7 +239,12 @@ const lodgeGuard=createLodgeCameraGuard(DISTRICT_HOUSES,terrainHeight);
 const lodgeEye=new T.Vector3(),lodgeLook=new T.Vector3();
 function updateView(dt){
   const p=state.player,b=state.boss, y=terrainHeight(p.x,p.z),by=terrainHeight(b.x,b.z);
-  const mode=state.mode;
+  const mode=state.mode,tracking=targetLock&&lockable();
+  lockDot.visible=tracking;lockDot.position.set(b.x,by+1.76,b.z);
+  if(tracking){
+    const turn=Math.atan2(b.x-p.x,b.z-p.z)-camInputYaw;
+    camInputYaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*15));
+  }
   if(mode==='title'){
     want.set(-2.5,1.76,-2.9+Math.sin(time*.25)*.21);look.set(.12,1.28,3.20);
     hero.root.rotation.y=-3.00+Math.sin(time*.31)*.075;
@@ -230,9 +259,9 @@ function updateView(dt){
     const ahead=pitch===0?2.2:2.2*pc-(1.03-pivot)*ps;
     const gaze=pitch===0?1.03:pivot+(1.03-pivot)*pc+2.2*ps;
     look.set(p.x+Math.sin(a)*ahead,y+gaze,p.z+Math.cos(a)*ahead);
-    if(fighting&&Math.abs(a)<.75){
+    if(fighting&&(tracking||Math.abs(a)<.75)){
       const d=Math.hypot(b.x-p.x,b.z-p.z);
-      if(d<6){const bias=.34*(1-clamp((d-2)*.14,0,1));look.x+=(b.x-look.x)*bias;look.y+=(by+1.01-look.y)*bias;look.z+=(b.z-look.z)*bias;}
+      if(d<6){const bias=tracking?.33:.34*(1-clamp((d-2)*.14,0,1));look.x+=(b.x-look.x)*bias;look.y+=(by+1.01-look.y)*bias;look.z+=(b.z-look.z)*bias;}
     }
     hero.root.rotation.y=p.face;
   }
@@ -264,7 +293,7 @@ function updateView(dt){
   heroShadow.visible=projected<1;heroShadow.material.opacity=.75*(1-projected);
   heroShadow.position.copy(hero.root.position);heroShadow.position.y+=.026;
   bossShadow.position.set(b.x,by+.028,b.z);bossShadow.visible=guardian.root.visible;
-  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:mode==='explore'?terrainHeight:undefined,dt,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),attack:p.attack,dodge:p.roll,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
+  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:mode==='explore'?terrainHeight:undefined,dt,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),attack:p.attack,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death'});
   guardian.update({...bossPose(b),time:state.t,dt,move:b.phase==='idle'&&Math.hypot(b.x-p.x,b.z-p.z)>2.1?.57:0,hit:b.hit});
   slash.visible=p.attack>.28&&p.attack<.68;slash.position.set(p.x,y+.88,p.z);slash.rotation.y=p.face-(p.attack-.45)*2.2;
   bladeArc.material.opacity=slash.visible?.31*Math.sin(Math.PI*clamp((p.attack-.28)/.40,0,1)):0;
@@ -313,6 +342,6 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},attacks:state.attacks,rolls:state.rolls,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,face:p.face,sprinting:p.sprinting,blocking:p.block,roll:p.roll,rollKind:p.rollKind},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},attacks:state.attacks,rolls:state.rolls,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',view:{yaw:cameraYaw,pitch:camInputPitch,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
 }});
 requestAnimationFrame(loop);

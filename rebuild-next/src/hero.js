@@ -490,7 +490,7 @@ export function createHero(T) {
   }
   let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
-  function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,backstep=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
     state.stride=(state.stride+dt*(5.4+5.4*state.weight)*state.weight)%TAU;
@@ -556,9 +556,10 @@ export function createHero(T) {
     const draw=carry>0?0:load,sweep=carry>0?0:strike;
     const cutWeight=carry>0?carry:1;
     const attackBlend=a<0?0:rise(a/.125)*(1-rise((a-.71)/.29))*cutWeight;
+    const stepLean=backstep<0?0:Math.sin(Math.PI*cap(backstep));
     const recoil=hit<0?0:Math.sin(Math.PI*cap(hit))*Math.exp(-1.9*cap(hit));
-    body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.088*blend+.50*blend*blend-.074*draw-.098*sweep;
-    body.rotation.set((.068*weight)*(1-blend)+1.22*blend-.13*recoil-.035*draw+.10*sweep,0,dead?1.46:.052*draw-.045*sweep);
+    body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.088*blend+.50*blend*blend-.074*draw-.098*sweep-.048*stepLean;
+    body.rotation.set((.068*weight)*(1-blend)+1.22*blend-.13*recoil-.035*draw+.10*sweep-.14*stepLean,0,dead?1.46:.052*draw-.045*sweep);
     // Movement takes its new direction immediately. Keep the visible suit's
     // old heading through the first instant, then turn as it folds into the
     // rind. The separate rolling shell always follows the real roll heading.

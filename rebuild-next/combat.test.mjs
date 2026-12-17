@@ -180,6 +180,46 @@ test('well permits a glancing slide and clear tangent but cannot be tunneled by 
   assert(long.player.z<MARKET_WELL.z);
 });
 
+test('Space distinguishes tap, hold, and cancellation without a stray dodge',async()=>{
+  const {createDodgeKey}=await import('./src/dodge-key.js');
+  const d=createDodgeKey();
+  d.down(100);d.up(170);
+  assert.deepEqual(d.read(175),{tap:true,dash:false});
+  assert.deepEqual(d.read(180),{tap:false,dash:false});
+  d.down(500);d.down(600);
+  assert.deepEqual(d.read(750),{tap:false,dash:true});
+  d.up(790);
+  assert.deepEqual(d.read(791),{tap:false,dash:false});
+  d.down(900);d.clear();d.up(950);
+  assert.deepEqual(d.read(951),{tap:false,dash:false});
+});
+
+test('backstep keeps facing, a directional dodge still rolls, and dash has a higher speed',()=>{
+  const s=createGame('approach');
+  s.player.face=0;s.player.z=10;
+  for(let i=0;i<34;i++)tick(s,{roll:i===0,backstep:i===0},STEP);
+  assert.equal(s.player.rollKind,'backstep');assert.equal(s.rolls,0);assert.equal(s.player.face,0);
+  assert.ok(s.player.z<8.8);
+  for(let i=0;i<16;i++)tick(s,{},STEP);
+  tick(s,{dx:1,roll:true,backstep:true},STEP);
+  assert.equal(s.rolls,1);assert.equal(s.player.rollKind,'dodge');
+  const walk=createGame('approach'),dash=createGame('approach');
+  for(let i=0;i<90;i++){
+    tick(walk,{dz:1},STEP);tick(dash,{dz:1,sprint:true},STEP);
+  }
+  assert.ok(dash.player.z>walk.player.z+1);assert.equal(dash.rolls,0);
+});
+
+test('locked lateral movement keeps the boss in front until a directional roll starts',()=>{
+  const s=createGame('fight');s.player.z=18.8;s.boss.x=0;s.boss.z=29;
+  for(let i=0;i<34;i++)tick(s,{dx:1,lockTarget:true},STEP);
+  assert.ok(s.player.x>1);
+  const aim=Math.atan2(s.boss.x-s.player.x,s.boss.z-s.player.z);
+  assert.ok(Math.abs(s.player.face-aim)<.10);
+  tick(s,{dx:1,roll:true,lockTarget:true},STEP);
+  assert.ok(s.player.roll>=0);assert.equal(s.player.face,Math.PI/2);
+});
+
 test('the timber workbench blocks a direct approach and leaves the shortcut open',async()=>{
   const {VILLAGE_WORKBENCH:S,VILLAGE_SHORTCUT:shortcut}=await import('./src/environment/village-yard-layout.js');
   const co=Math.cos(S.yaw),si=Math.sin(S.yaw);

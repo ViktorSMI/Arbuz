@@ -34,6 +34,7 @@ export function bindPlayPointer(doc,canvas,{active,look,press,release,tap}){
   });
   canvas.addEventListener('pointerdown',e=>{
     if(!active())return;
+    if(e.button===1){e.preventDefault();tap('KeyQ');return;}
     if(e.button===2){e.preventDefault();press('KeyK');return;}
     if(e.button!==0&&e.pointerType!=='touch')return;
     if(LOCKED()){press('KeyJ');return;}
@@ -58,6 +59,7 @@ export function bindPlayPointer(doc,canvas,{active,look,press,release,tap}){
     if(e.pointerType==='mouse')mouse={x:e.clientX,y:e.clientY};
   });
   const stop=e=>{
+    if(e.button===1&&e.type!=='pointercancel')return;
     if(e.button===2||e.type==='pointercancel')release('KeyK');
     if(e.button===2&&e.type!=='pointercancel')return;
     if(drag&&drag.id===e.pointerId){

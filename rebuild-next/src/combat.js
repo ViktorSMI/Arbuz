@@ -14,7 +14,7 @@ export const PATTERNS=[
 const WALLS={minX:-11,maxX:11,minZ:-2.2};
 export function createGame(mode='title'){
   return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,face:0,vx:0,vz:0,
-    attack:-1,roll:-1,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,
+    attack:-1,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,
     block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,rolls:0,parries:0,damageTaken:0,blockedHits:0,
@@ -139,7 +139,7 @@ function strikePlayer(s,pattern){
   const dx=p.x-b.x,dz=p.z-b.z,d=Math.hypot(dx,dz),a=Math.abs(angleDiff(angle(dx,dz),b.windAim));
   if(d>pattern.reach||a>pattern.arc)return;
   b.struck=true;
-  if(p.roll>=.055&&p.roll<.73){emit(s,'evade');return;}
+  if(p.rollKind!=='backstep'&&p.roll>=.055&&p.roll<.73){emit(s,'evade');return;}
   if(p.block&&Math.abs(angleDiff(angle(-dx,-dz),p.face))<1.45){
     if(p.guardAge<=.19&&p.stamina>=12){
       p.stamina-=12;s.parries++;phase(s,'stagger');emit(s,'parry',{x:b.x,z:b.z});return;
@@ -187,19 +187,29 @@ export function tick(s,input,dt=STEP){
   const p=s.player,b=s.boss;
   p.hit=Math.max(0,p.hit-dt*4.5);p.rollCD=Math.max(0,p.rollCD-dt);
   let [dx,dz]=norm(input.dx||0,input.dz||0);
-  if((dx||dz)&&p.roll<0&&p.attack<0)p.face+=angleDiff(angle(dx,dz),p.face)*Math.min(1,dt*18);
+  const lock=input.lockTarget&&s.mode==='fight'&&b.hp>0;
+  if(p.roll<0&&p.attack<0&&(lock||dx||dz)){
+    const aim=lock?angle(b.x-p.x,b.z-p.z):angle(dx,dz);
+    p.face+=angleDiff(aim,p.face)*Math.min(1,dt*(lock?24:18));
+  }
+  p.sprinting=false;
+  if(!input.sprint||s.mode!=='fight')p.sprintExhausted=false;
   const prev=p.block;
   p.block=Boolean(input.guard)&&p.roll<0&&p.attack<0&&p.stamina>=.1;
   p.guardAge=p.block?(prev?p.guardAge+dt:0):1;
   if(p.block&&s.mode==='fight'&&Math.hypot(b.x-p.x,b.z-p.z)<7)p.face=angle(b.x-p.x,b.z-p.z);
-  if(input.roll&&p.roll<0&&p.stamina>=24&&p.rollCD<=0){
-    if(!dx&&!dz){dx=Math.sin(p.face);dz=Math.cos(p.face);}
-    p.roll=0;p.rollAngle=0;p.rollGround=0;p.rollCD=.57;p.stamina-=24;
-    p.rollDirX=dx;p.rollDirZ=dz;p.attack=-1;p.face=angle(dx,dz);p.block=false;s.rolls++;emit(s,'roll');
+  const back=Boolean(input.backstep)&&!dx&&!dz, dodgeCost=back?12:24;
+  if(input.roll&&p.roll<0&&p.stamina>=dodgeCost&&p.rollCD<=0){
+    if(!dx&&!dz){const dir=back?-1:1;dx=dir*Math.sin(p.face);dz=dir*Math.cos(p.face);}
+    p.roll=0;p.rollKind=back?'backstep':'dodge';p.rollAngle=0;p.rollGround=0;p.rollCD=back?.37:.57;p.stamina-=dodgeCost;
+    p.rollDirX=dx;p.rollDirZ=dz;p.attack=-1;if(!back)p.face=angle(dx,dz);p.block=false;
+    if(back)emit(s,'backstep');else{s.rolls++;emit(s,'roll');}
   }
   if(p.roll>=0){
-    p.roll+=dt/.43;
-    const d=movePlayer(s,p.rollDirX*(12.4-3.8*clamp(p.roll,0,1))*dt,p.rollDirZ*(12.4-3.8*clamp(p.roll,0,1))*dt);
+    const stepping=p.rollKind==='backstep';
+    p.roll+=dt/(stepping?.27:.43);
+    const speed=stepping?7.8-5.6*clamp(p.roll,0,1):12.4-3.8*clamp(p.roll,0,1);
+    const d=movePlayer(s,p.rollDirX*speed*dt,p.rollDirZ*speed*dt);
     const shapeRadius=.50+.055*Math.cos(p.rollAngle*2+.3)+.023*Math.sin(p.rollAngle*3);
     p.rollAngle+=d/shapeRadius;p.rollGround+=d;p.vx=p.rollDirX*d/dt;p.vz=p.rollDirZ*d/dt;p.distance+=d;
     if(p.roll>=1)p.roll=-1;
@@ -209,7 +219,9 @@ export function tick(s,input,dt=STEP){
       p.combo=s.t<p.comboEnd?(p.combo+1)%3:0;p.comboEnd=s.t+1.02;
       p.attack=0;p.lastAttackStart=s.t;p.stamina-=12;s.attacks++;s.attackLanded=false;emit(s,'swing',{combo:p.combo});
     }
-    const speed=p.attack>=0?1.3:p.block?1.57:5.55;
+    p.sprinting=Boolean(input.sprint&&(dx||dz)&&p.attack<0&&!p.block&&!p.sprintExhausted&&p.stamina>1.0);
+    const speed=p.attack>=0?1.3:p.block?1.57:p.sprinting?7.55:5.55;
+    if(p.sprinting&&s.mode==='fight'){p.stamina=Math.max(0,p.stamina-dt*15);if(p.stamina<=1)p.sprintExhausted=true;}
     let fx=dx*speed,fz=dz*speed;
     if(p.attack>=.27&&p.attack<.46){fx+=Math.sin(p.face)*2.4;fz+=Math.cos(p.face)*2.4;}
     p.vx+=(fx-p.vx)*Math.min(1,dt*13);p.vz+=(fz-p.vz)*Math.min(1,dt*13);
@@ -220,7 +232,7 @@ export function tick(s,input,dt=STEP){
       if(p.attack>=1)p.attack=-1;
     }
   }
-  if(!p.block&&p.roll<0&&p.attack<0&&s.t-p.lastAttackStart>.43)p.stamina=Math.min(100,p.stamina+27*dt);
+  if(!p.block&&(!p.sprinting||s.mode!=='fight')&&p.roll<0&&p.attack<0&&s.t-p.lastAttackStart>.43)p.stamina=Math.min(100,p.stamina+27*dt);
   if(s.mode==='approach'&&p.z>=18){s.mode='fight';s.fightAt=s.t;emit(s,'arena');}
   if(s.mode==='fight')bossStep(s,dt);
   else if(b.phase==='dead'){b.age+=dt;b.hit=Math.max(0,b.hit-dt*4.1);}
