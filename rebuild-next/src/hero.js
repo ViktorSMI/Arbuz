@@ -301,24 +301,104 @@ export function createHero(T) {
     for(let i=0;i<a.count;i+=2)if(a.getY(i)<=-.346)indices.push(i);
     return indices;
   });
+  const travel={x:NaN,z:NaN,phase:0,blend:0,speed:0,duty:.5,dx:0,dz:1,
+    feet:[{},{}]};
+  function advanceTravel(active,dt){
+    const x=root.position.x,z=root.position.z;
+    const dx=x-travel.x,dz=z-travel.z,delta=Math.hypot(dx,dz);
+    travel.x=x;travel.z=z;
+    if(!active||!Number.isFinite(delta)||delta>1.26){
+      travel.phase=0;travel.speed=0;travel.blend=0;
+      for(const shoe of travel.feet)shoe.phase=undefined;
+      return;
+    }
+    travel.speed=lerp(travel.speed,delta/Math.max(dt,.001),1-Math.exp(-dt*20));
+    const run=rise((travel.speed-1.4)/4.15);
+    travel.duty=lerp(.56,.34,run);
+    travel.dt=dt;
+    travel.strideLength=lerp(.91,1.61,run);
+    travel.phase=(travel.phase+delta/travel.strideLength)%1;
+    travel.blend=rise(travel.speed/.97);
+    if(delta>.001){travel.dx=dx/delta;travel.dz=dz/delta;}
+    if(travel.blend<.001)for(const shoe of travel.feet)shoe.phase=undefined;
+  }
+  function planTravel(i,phase,planted,intent){
+    const foot=travel.feet[i],sign=i?1:-1,x=root.position.x,z=root.position.z,a=root.rotation.y;
+    const c=Math.cos(a),s=Math.sin(a),side=sign*.136,lead=lerp(.205,.277,rise(travel.speed/5.55));
+    const targetX=x+side*c+travel.dx*lead,targetZ=z-side*s+travel.dz*lead;
+    // Remaining distance, not wall time, predicts touchdown. On a straight
+    // the landing target stops moving; on bends it can smoothly re-aim
+    // during swing and then stays in the world until toe-off.
+    if(foot.phase===undefined||phase<foot.phase)foot.earlyAt=undefined;
+    if(planted&&foot.planted&&foot.phase!==undefined&&phase>=foot.phase&&foot.earlyAt===undefined){
+      const wx=foot.x-x,wz=foot.z-z;
+      if(Math.abs(c*wx-s*wz-side)>.28||Math.abs(s*wx+c*wz-feet[i].position.z)>.403)
+        foot.earlyAt=phase;
+    }
+    if(foot.earlyAt!==undefined){
+      // A sharp pivot can make the next point unreachable. Lift the shoe
+      // earlier rather than scraping its old contact sideways through the turn.
+      planted=false;
+      const turnProgress=(phase-foot.earlyAt)/(1-foot.earlyAt);
+      const lift=.13*Math.sin(Math.PI*turnProgress)*travel.blend;
+      intent.y+=lift-intent.lift;
+      intent.lift=lift;
+      intent.swingPitch=.10*Math.sin(turnProgress*TAU);
+    }
+    intent.planted=planted;
+    const start=foot.earlyAt??travel.duty;
+    const easing=rise((phase-start)/(1-start));
+    if(foot.phase===undefined){
+      const drift=planted?lead-phase/travel.duty*lead*2:-lead;
+      foot.fromX=foot.x=x+side*c+travel.dx*drift;
+      foot.fromZ=foot.z=z-side*s+travel.dz*drift;
+      foot.landX=targetX;
+      foot.landZ=targetZ;
+    }else if(planted&&!foot.planted){
+      foot.x=foot.fromX=foot.landX;
+      foot.z=foot.fromZ=foot.landZ;
+    }else if(!planted&&foot.planted){
+      foot.fromX=foot.x;
+      foot.fromZ=foot.z;
+      foot.landX=targetX+(1-phase)*travel.strideLength*travel.dx;
+      foot.landZ=targetZ+(1-phase)*travel.strideLength*travel.dz;
+    }
+    if(!planted){
+      const remaining=(1-phase)*travel.strideLength;
+      const follow=1-Math.exp(-travel.dt*26);
+      foot.landX=lerp(foot.landX,targetX+remaining*travel.dx,follow);
+      foot.landZ=lerp(foot.landZ,targetZ+remaining*travel.dz,follow);
+      foot.x=lerp(foot.fromX,foot.landX,easing);
+      foot.z=lerp(foot.fromZ,foot.landZ,easing);
+    }
+    foot.phase=phase;foot.planted=planted;
+    const wx=foot.x-x,wz=foot.z-z;
+    const localX=c*wx-s*wz,localZ=s*wx+c*wz;
+    intent.z=lerp(intent.z,bound(localZ-feet[i].position.z,.387),travel.blend);
+    intent.lateral=bound(localX-feet[i].position.x-sign*.014,.235)*travel.blend;
+    intent.anchorX=x+(feet[i].position.x+sign*.014+intent.lateral)*c+(feet[i].position.z+intent.z)*s;
+    intent.anchorZ=z-(feet[i].position.x+sign*.014+intent.lateral)*s+(feet[i].position.z+intent.z)*c;
+  }
   function solveTerrainLeg(i,intent){
-    const {z,y,pitch,bank}=intent, sign=i?1:-1;
-    const reach=Math.min(.737,Math.hypot(y,z));
+    const {z,y,pitch,bank,lateral=0}=intent, sign=i?1:-1;
+    const rollFix=lateral===0?0:Math.atan2(lateral,-y);
+    const reach=Math.min(.737,Math.hypot(y,z,lateral));
     const knee=Math.acos(Math.max(-1,Math.min(1,(reach*reach-legA*legA-legB*legB)/(2*legA*legB))));
-    const thigh=Math.atan2(-z,-y)-Math.atan2(legB*Math.sin(knee),legA+legB*Math.cos(knee));
-    feet[i].rotation.set(thigh,sign*.04,sign*.025);
+    const thigh=Math.atan2(-z,Math.hypot(y,lateral))-Math.atan2(legB*Math.sin(knee),legA+legB*Math.cos(knee));
+    feet[i].rotation.set(thigh,sign*.04,sign*.025+rollFix,Math.abs(lateral)>1e-7?'ZXY':'XYZ');
     shins[i].rotation.x=knee;
-    boots[i].rotation.set(-(thigh+knee)+pitch-body.rotation.x,0,bank-body.rotation.z-sign*.025);
+    boots[i].rotation.set(-(thigh+knee)+pitch-body.rotation.x,0,bank-body.rotation.z-sign*.025-rollFix);
   }
   function groundPose(ground,weight){
     const yaw=root.rotation.y, sx=Math.sin(yaw),cx=Math.cos(yaw),x=root.position.x,z=root.position.z;
     const df=(ground(x+.32*sx,z+.32*cx)-ground(x-.32*sx,z-.32*cx))/.64;
     const dc=(ground(x+.26*cx,z-.26*sx)-ground(x-.26*cx,z+.26*sx))/.52;
     const strength=rise((Math.hypot(df,dc)-.016)/.125);
-    if(!strength)return;
+    const support=Math.max(strength,travel.blend);
+    if(!support)return;
     // Lean slightly into the slope, with a lowered pelvis that leaves reach
     // for the downhill foot instead of locking the knee straight at touchdown.
-    const initialDrop=strength*(.044+.077*weight);
+    const initialDrop=support*(.044+.077*weight+travel.blend*(.010+.009*weight));
     body.position.y-=initialDrop;
     body.rotation.x+=bound(df*.29,.13)*strength;
     body.rotation.z-=bound(dc*.22,.09)*strength;
@@ -334,9 +414,9 @@ export function createHero(T) {
       intent.bank=Math.atan(bound((outer-inner)/.146,.52))*polish*strength;
       intent.y+=initialDrop;
     }
-    for(let pass=0;pass<3;pass++){
+    for(let pass=0;pass<(travel.blend>.001?5:3);pass++){
       for(let i=0;i<2;i++)solveTerrainLeg(i,legIntent[i]);
-      if(pass===2)break;
+      if(pass===(travel.blend>.001?4:2))break;
       body.updateWorldMatrix(true,true);
       let extraDrop=0;
       for(let i=0;i<2;i++){
@@ -346,13 +426,21 @@ export function createHero(T) {
           solePoint.fromBufferAttribute(v,j).applyMatrix4(mesh.matrixWorld);
           gap=Math.min(gap,solePoint.y-ground(solePoint.x,solePoint.z));
         }
+        if(intent.planted&&travel.blend>.95){
+          // The slope and pelvis correction can change the final XZ of a
+          // bent leg. Close that residual against the same frozen contact.
+          solePoint.fromBufferAttribute(v,0).applyMatrix4(mesh.matrixWorld);
+          const dx=intent.anchorX-solePoint.x,dz=intent.anchorZ-solePoint.z;
+          intent.lateral=bound(intent.lateral+bound((cx*dx-sx*dz)*.70,.075),.285);
+          intent.z=bound(intent.z+bound((sx*dx+cx*dz)*.70,.075),.425);
+        }
         const clearance=.012+(intent.planted?0:intent.lift*.74);
-        const delta=bound((clearance-gap)*strength,.16);
+        const delta=bound((clearance-gap)*support,.16);
         // Swing only corrects impending clipping. Keep the original lift
         // when it's already safely above the slope.
         if(intent.planted||delta>0)intent.y+=delta;
         if(intent.planted && pass===0 && delta<0){
-          const maxReach=Math.sqrt(Math.max(.01,.734**2-intent.z**2));
+          const maxReach=Math.sqrt(Math.max(.01,.734**2-intent.z**2-(intent.lateral??0)**2));
           extraDrop=Math.max(extraDrop,-intent.y-maxReach);
         }
       }
@@ -366,8 +454,11 @@ export function createHero(T) {
   function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
     state.weight=lerp(state.weight,move,1-Math.exp(-Math.min(dt,.06)*17));
-    const weight=state.weight;state.stride=(state.stride+dt*(5.4+5.4*weight)*weight)%TAU;
-    const stride=state.stride, cycle=Math.sin(stride), v=Math.cos(stride);
+    state.stride=(state.stride+dt*(5.4+5.4*state.weight)*state.weight)%TAU;
+    const walkingDistrict=typeof ground==='function'&&!dead&&dodge<0&&attack<0&&hit<0;
+    advanceTravel(walkingDistrict,dt);
+    const weight=walkingDistrict?Math.min(1,travel.speed/5.3):state.weight;
+    const stride=walkingDistrict?travel.phase*TAU:state.stride, cycle=Math.sin(stride), v=Math.cos(stride);
     const tuckUp=dodge>=0 && dodge<1 && !dead;
     const observed=Math.max(0,distance-cloakCycle.lastDistance);
     const newRoll=cloakCycle.lastDodge<0 || dodge<cloakCycle.lastDodge;
@@ -408,8 +499,9 @@ export function createHero(T) {
       const sign=i?1:-1,p=sign*cycle;
       // A planted phase moves the contact straight back; the swing
       // accelerates forward above it. Solve the two links to that target.
-      const phase=(stride/TAU+i*.5)%1, planted=phase<.57;
-      const walkT=planted?phase/.57:(phase-.57)/.43;
+      const duty=walkingDistrict?travel.duty:.57;
+      const phase=(stride/TAU+i*.5)%1, planted=phase<duty;
+      const walkT=planted?phase/duty:(phase-duty)/(1-duty);
       const stepZ=weight*(planted?lerp(.25,-.25,walkT):lerp(-.25,.25,rise(walkT)))*(1-.9*attackBlend)
         -sign*(.06*draw+.135*sweep);
       const lift=planted?0:.17*Math.sin(walkT*Math.PI)*weight*(1-.9*attackBlend)*(1-blend);
@@ -417,13 +509,15 @@ export function createHero(T) {
       const scaled=Math.min(.737,Math.hypot(targetY,stepZ));
       const knee=Math.acos(Math.max(-1,Math.min(1,(scaled*scaled-a1*a1-a2*a2)/(2*a1*a2))));
       const thigh=Math.atan2(-stepZ,-targetY)-Math.atan2(a2*Math.sin(knee),a1+a2*Math.cos(knee));
-      feet[i].rotation.set(thigh,sign*.04,sign*.025);
+      feet[i].rotation.set(thigh,sign*.04,sign*.025,'XYZ');
       shins[i].rotation.x=knee;
-      boots[i].rotation.x=-(thigh+knee)+(planted?0:.19*Math.sin(walkT*TAU)*weight);
+      boots[i].rotation.set(-(thigh+knee)+(planted?0:.19*Math.sin(walkT*TAU)*weight),0,0);
       feet[i].position.y=.867;
       const intent=legIntent[i];
-      intent.z=stepZ;intent.y=targetY;intent.lift=lift;intent.planted=planted;
+      intent.z=stepZ;intent.y=targetY;intent.lift=lift;intent.planted=planted;intent.lateral=0;
       intent.swingPitch=planted?0:.19*Math.sin(walkT*TAU)*weight;
+      if(walkingDistrict&&travel.blend>.001)planTravel(i,phase,planted,intent);
+      soles[i].userData.travelSupport=walkingDistrict&&travel.blend>.95&&intent.planted;
       arms[i].rotation.set(-p*.34*weight-.46*blend,sign*.10,sign*(.18+.03*weight));
       arms[i].userData.elbow.rotation.set(-.28-Math.max(0,p)*.43*weight-.92*blend,-sign*.03,sign*.04);
     }
@@ -440,7 +534,7 @@ export function createHero(T) {
       }
       body.position.y+=(1-blend)*Math.max(-.026,Math.min(.045,.004-(bottom-root.matrixWorld.elements[13])));
     }
-    if(typeof ground==='function'&&!dead&&!tuckUp&&a<0&&hit<0)groundPose(ground,weight);
+    if(walkingDistrict)groundPose(ground,weight);
     arms[1].rotation.x+=upperX;
     arms[1].rotation.y+=upperY;
     arms[1].rotation.z+=upperZ;
