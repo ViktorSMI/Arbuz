@@ -20,6 +20,7 @@ import {createVillageYards} from './village-yards.js';
 import {gradeShortcut,yardCover} from './village-yard-layout.js';
 import {createDryStoneBoundary} from './dry-stone-boundary.js';
 import {createFarmsteadEntry} from './farmstead-entry.js';
+import {createJoinerLodge} from './joiner-lodge.js';
 import {createNorthHorizon} from './north-horizon.js';
 import {createRidgeMicrotexture,installRidgeSurface} from './ridge-ground-material.js';
 import {createRidgeScree} from './ridge-scree.js';
@@ -474,6 +475,10 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     add('lodge','Slate chimney stacks',box,stone,cx,y+h*1.24,cz,.54,1.45,.63,0x5a5650,turn);
     if(x===DISTRICT_HOUSES[0][0]&&z===DISTRICT_HOUSES[0][1]){
       createFarmsteadEntry(T,zones.lodge,{height,grain,spec:DISTRICT_HOUSES[0]});
+      return;
+    }
+    if(x===DISTRICT_HOUSES[1][0]&&z===DISTRICT_HOUSES[1][1]){
+      createJoinerLodge(T,zones.lodge,{height,grain,spec:DISTRICT_HOUSES[1]});
       return;
     }
     add('lodge','Timber braces',box,natural,X,y+h*.37,Z,w*.15,h*.75,.08,0x3c332e,turn);
