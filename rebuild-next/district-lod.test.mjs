@@ -443,10 +443,13 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   const grove=world.district.group.getObjectByName('Slate tarn: wind-shaped shoreline grove');
   const basin=world.district.group.getObjectByName('Seventh sector: north meridian basin');
   const ford=world.district.group.getObjectByName('Ford: open layered bank crowns');
+  const pass=world.district.group.getObjectByName('Village approach: feathered fir canopy');
+  assert.ok(pass?.children.length===3);
+  const converted=pass.children.reduce((count,mesh)=>count+mesh.count,0);
   world.district.group.traverse(o=>{
     if(!o.isInstancedMesh)return;
     // The shoreline grove has its own batching and path-visibility contract.
-    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove||parent===basin||parent===ford)return;
+    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove||parent===basin||parent===ford||parent===pass)return;
     if(o.name==='Pine trunks')trunks.push(o);
     if(o.name==='Pine branches')(o.geometry.name==='Seven folded needle boughs'?changed:stock).push(o);
   });
@@ -461,7 +464,7 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   assert.equal(saddle.count+kiln.count+replaced*4,saddleStem.count*4);
   for(const branches of [...changed,...stock].filter(o=>o!==kiln&&o!==saddle)){
     const stem=trunks.find(o=>o.parent===branches.parent);
-    assert.equal(branches.count,stem.count*4);
+    assert.equal(branches.count+(branches.parent===pass.parent?converted*4:0),stem.count*4);
   }
   assert.ok(stock.every(o=>o.geometry.index.count/3===33));
   const {geometry,material}=changed[0];
@@ -1384,4 +1387,31 @@ test('ford runoff advances through the normal world clock without moving the riv
   assert.equal(clock.value,12.65);
   assert.deepEqual(Array.from(pos.array),bank);
   assert.deepEqual(Array.from(ford.instanceMatrix.array),deck);
+});
+
+test('western village crown profiles reuse only their existing rooted trees',async()=>{
+  const {fitsVillageCanopy}=await import('./src/environment/village-canopy.js');
+  const d=createWorld({THREE:T,scene:new T.Scene()}).district;
+  const roots=d.group.getObjectByName('Village approach: feathered fir canopy');
+  const trunk=roots.parent.children.find(o=>o.name==='Pine trunks');
+  const v=new T.Vector3(),m=new T.Matrix4(),want=new Set(),seen=new Set();
+  const tag=()=>v.x.toFixed(3)+':'+v.z.toFixed(3);
+  for(let i=0;i<trunk.count;i++){
+    trunk.getMatrixAt(i,m);v.setFromMatrixPosition(m);
+    // The painter uses the bounded 8m road query; the exact query here also
+    // finds trees beyond that horizon, which retain their standard crowns.
+    const d=districtRoadDistance(v.x,v.z);
+    if(d<=8&&fitsVillageCanopy(v.x,v.z,d))want.add(tag());
+  }
+  assert.ok(want.size>=8&&want.size<=36);
+  assert.equal(roots.children.length,3);
+  for(const mesh of roots.children){
+    assert.ok(mesh.isInstancedMesh&&mesh.material.alphaTest>.2&&!mesh.material.transparent);
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,m);v.setFromMatrixPosition(m);
+      assert.ok(Math.abs(v.y-terrainHeight(v.x,v.z))<.0001);
+      assert.ok(want.has(tag())&&!seen.has(tag()));seen.add(tag());
+    }
+  }
+  assert.deepEqual(seen,want);
 });

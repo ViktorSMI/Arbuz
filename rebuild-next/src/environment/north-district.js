@@ -35,6 +35,7 @@ import {createRoadIndex} from './road-index.js';
 import {createForestSeep,forestSeepCover} from './forest-seep.js';
 import {createCreek} from './wooded-saddle.js';
 import {createFordPines,fitsFordPines} from './ford-pines.js';
+import {createVillageCanopy,fitsVillageCanopy} from './village-canopy.js';
 import {createFordGauge,fordGaugeCover} from './ford-gauge.js';
 import {createVillageMarket,MARKET_WELL} from './village-market.js';
 import {createSlateTarn,tarnGround,SLATE_TARN} from './slate-tarn.js';
@@ -372,6 +373,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const kilnPines=new T.Group();kilnPines.name='Charcoal spur: retained pine crowns';sector.add(kilnPines);
   const zones={kilnPines,lodge:new T.Group(),ridge:new T.Group(),forest:new T.Group(),saddle:sector,tarn,cairn,farFork};
   for(const z of Object.values(zones))if(z!==sector&&z!==tarn&&z!==cairn&&z!==farFork&&z!==kilnPines)root.add(z);
+  const villageCrownGroup=new T.Group();villageCrownGroup.name='Village approach: feathered fir canopy';zones.lodge.add(villageCrownGroup);
+  const villageCanopy=createVillageCanopy(T,villageCrownGroup,boughs.material);
   const batches=new Map();
   function add(zone,key,g,mat,x,y,z,sx,sy,sz,color=0xffffff,ry=0,rx=0,rz=0){
     let k=zone+':'+key,b=batches.get(k);if(!b){b={zone,key,g,mat,a:[]};batches.set(k,b);}
@@ -383,6 +386,11 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     add(zone,'Pine trunks',stem,natural,x,y+H*.43,z,r,H*.86,r,0x493d33,turn,.035*Math.sin(index));
     // Keep the kiln's existing boughs and every already-authored trunk.
     const kilnFrame=zone==='saddle'&&x>-.4&&x<10.5&&z>156.8&&z<168.7;
+    if(zone==='lodge'&&fitsVillageCanopy(x,z,roadDistance(x,z))){
+      for(let i=0;i<4;i++)plantRng();
+      villageCanopy.add(x,y,z,H,turn,index);
+      return;
+    }
     if(zone==='saddle'&&!kilnFrame&&fitsFordPines(x,z)){
       for(let i=0;i<4;i++)plantRng();  // keep the stock seed stream exact
       creekPines.add(x,y,z,H,turn,index);
@@ -455,6 +463,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     [16.8,262.8,6.4],[24.2,267.1,6.5],[33.9,272.2,7.6],[36.5,279.6,6.4],[18.8,285.2,8.3]]){
     if(priorForkRoads.near(x,z).d>4.9)frostPine('farFork',x,z,H,x-z+100);
   }
+  villageCanopy.finish();
   function house(x,z,w,d,h,col,turn=0){
     const y=height(x,z), V=(u,v)=>[x+Math.cos(turn)*u+Math.sin(turn)*v,z-Math.sin(turn)*u+Math.cos(turn)*v];
     const [X,Z]=V(0,-d*.5-.024);
