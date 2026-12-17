@@ -488,7 +488,7 @@ export function createHero(T) {
       }
     }
   }
-  let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0;
+  let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
   function update({time=0,dt=1/60,move=0,attack=-1,dodge=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
@@ -545,9 +545,17 @@ export function createHero(T) {
     helm.position.z=.026-.147*blend;
     helm.scale.setScalar(1-.67*coil);
     sword.scale.setScalar(1-.62*blend);
-    const a=attack>=0?cap(attack):-1;
-    const [,draw,sweep,turn,upperX,upperY,upperZ,elbowX,bladeX,bladeY,bladeZ]=poseCut(Math.max(0,a));
-    const attackBlend=a<0?0:rise(a/.125)*(1-rise((a-.71)/.29));
+    // Simulation cancels the strike immediately. Release the last visible
+    // sword pose into the tuck instead of snapping the blade to idle.
+    // Keep the swing twist, not the lunge; taper out before the low follow-through.
+    if(tuckUp&&newRoll)rollCut=previousCut;
+    previousCut=attack>=0?cap(attack):-1;
+    const carry=previousCut<0&&tuckUp&&rollCut>=0?(1-rise(dodge/.139))*(1-rise((rollCut-.429)/.052)):0;
+    const a=carry>0?rollCut:previousCut;
+    const [,load,strike,turn,upperX,upperY,upperZ,elbowX,bladeX,bladeY,bladeZ]=poseCut(Math.max(0,a));
+    const draw=carry>0?0:load,sweep=carry>0?0:strike;
+    const cutWeight=carry>0?carry:1;
+    const attackBlend=a<0?0:rise(a/.125)*(1-rise((a-.71)/.29))*cutWeight;
     const recoil=hit<0?0:Math.sin(Math.PI*cap(hit))*Math.exp(-1.9*cap(hit));
     body.position.y=.018*Math.sin(time*2.35)+(Math.abs(v)-.38)*.024*weight-.059*weight-.088*blend+.50*blend*blend-.074*draw-.098*sweep;
     body.rotation.set((.068*weight)*(1-blend)+1.22*blend-.13*recoil-.035*draw+.10*sweep,0,dead?1.46:.052*draw-.045*sweep);
@@ -561,8 +569,8 @@ export function createHero(T) {
       body.position.z*=Math.cos(entryYaw);
     }else body.position.x=0;
     if(dead)body.position.y=.34;
-    rib.rotation.set(.06*weight-.10*draw+.13*sweep-.15*recoil,turn+.078*weight*cycle*(1-.75*attackBlend),.044*v*weight+.095*draw-.11*sweep);
-    helm.rotation.set(-.048*Math.sin(time*2.1)+.055*draw+.064*sweep,.073*cycle*weight-turn*.58,-.038*v*weight);
+    rib.rotation.set(.06*weight-.10*draw+.13*sweep-.15*recoil,turn*cutWeight+.078*weight*cycle*(1-.75*attackBlend),.044*v*weight+.095*draw-.11*sweep);
+    helm.rotation.set(-.048*Math.sin(time*2.1)+.055*draw+.064*sweep,.073*cycle*weight-turn*cutWeight*.58,-.038*v*weight);
     for(let i=0;i<2;i++){
       const sign=i?1:-1,p=sign*cycle;
       // A planted phase moves the contact straight back; the swing
@@ -606,10 +614,10 @@ export function createHero(T) {
       const rest=(1-rise((travel.speed-.025)/.55))*rise(rollTravelFade);
       groundPose(ground,weight,rest);
     }
-    arms[1].rotation.x+=upperX;
-    arms[1].rotation.y+=upperY;
-    arms[1].rotation.z+=upperZ;
-    arms[1].userData.elbow.rotation.x+=elbowX;
+    arms[1].rotation.x+=upperX*cutWeight;
+    arms[1].rotation.y+=upperY*cutWeight;
+    arms[1].rotation.z+=upperZ*cutWeight;
+    arms[1].userData.elbow.rotation.x+=elbowX*cutWeight;
     arms[0].rotation.x+=-.27*draw+.30*sweep;
     arms[0].rotation.z+=.12*draw-.15*sweep;
     sword.rotation.set(-.18-.33*weight,.58,-.80);
@@ -619,7 +627,9 @@ export function createHero(T) {
       handInverse.copy(body.quaternion).multiply(rib.quaternion).multiply(arms[1].quaternion)
         .multiply(arms[1].userData.elbow.quaternion).multiply(hand.quaternion).invert();
       currentBlade.copy(bladeAxis).applyQuaternion(sword.quaternion);
-      aimedBlade.set(bladeX,bladeY,bladeZ).normalize().applyQuaternion(handInverse);
+      aimedBlade.set(bladeX,bladeY,bladeZ).normalize();
+      if(carry>0&&entryYaw!==0)aimedBlade.applyAxisAngle(yawAxis,entryYaw);
+      aimedBlade.applyQuaternion(handInverse);
       swordAim.setFromUnitVectors(currentBlade,aimedBlade).multiply(sword.quaternion);
       sword.quaternion.slerp(swordAim,attackBlend);
     }

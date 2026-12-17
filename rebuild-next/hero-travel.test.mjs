@@ -349,3 +349,40 @@ test('forward dodge and wrapped facing keep their immediate short heading',()=>{
   assert.ok(crossing.frames.every(f=>arc(f.yaw,f.face)<.09));
   assert.ok(crossing.frames[0].tip.distanceTo(crossing.before.tip)<.30);
 });
+
+test('cancelling a forward slash flows into the tuck while the strike is already over',()=>{
+  for(const [x,z] of [[0,55],[25.8,88.9],[-24,84.7]])for(const input of [{dz:1},{dx:1},{dz:-1}]){
+    const {hero}=fixture(),game=createGame('explore'),p=game.player;
+    game.gateOpen=true;game.boss.hp=0;game.boss.phase='dead';
+    Object.assign(p,{x,z,face:0});
+    const suit=hero.root.getObjectByName('Knight suit');
+    let blade;
+    suit.traverse(o=>{if(o.isMesh&&Array.isArray(o.material))blade=o;});
+    const pos=blade.geometry.attributes.position;
+    function frame(keys){
+      for(let j=0;j<2;j++)tick(game,keys,STEP);
+      hero.root.position.set(p.x,terrainHeight(p.x,p.z),p.z);
+      hero.root.rotation.y=p.face;
+      hero.update({time:game.t,dt:1/60,move:Math.min(1,Math.hypot(p.vx,p.vz)/5.3),distance:p.distance,
+        ground:terrainHeight,dodge:p.roll,rollAngle:p.rollAngle,attack:p.attack});
+      hero.root.updateMatrixWorld(true);
+      const tip=blade.localToWorld(new T.Vector3(.045,1.12,0)).sub(hero.root.position);
+      return tip;
+    }
+    for(let j=0;j<14;j++)frame({});
+    let before;
+    for(let j=0;j<11;j++)before=frame(j===0?{attack:true}:{});
+    assert.ok(p.attack>.39&&p.attack<.41);
+    const after=frame({...input,roll:true});
+    assert.equal(game.rolls,1);assert.equal(game.attacks,1);assert.equal(p.attack,-1);
+    assert.ok(p.roll>0&&p.roll<.05);
+    assert.ok(after.distanceTo(before)<(input.dz<0?1.06:.90),JSON.stringify({x,z,input,gap:after.distanceTo(before)}));
+    for(let f=0;f<4;f++){
+      for(let k=0;k<pos.count;k++){
+        const v=blade.localToWorld(new T.Vector3().fromBufferAttribute(pos,k));
+        assert.ok(v.y>terrainHeight(v.x,v.z)+.025,JSON.stringify({x,z,input,f,min:v.y-terrainHeight(v.x,v.z)}));
+      }
+      frame({});
+    }
+  }
+});
