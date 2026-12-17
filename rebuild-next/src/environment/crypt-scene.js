@@ -193,6 +193,33 @@ export function createCryptScene(T,scene){
   }
   return {root,update};
 }
+// Blade pitch/yaw/roll, chest pitch/yaw/roll/drop, free-arm pitch/roll,
+// lead and back foot pitch. These are visual only; attack windows live in crypt.js.
+const WARDEN_NEUTRAL=[-.26,0,0,0,0,0,0,-.16,0,0,0];
+const WARDEN_ACTIONS=[
+  {
+    ready:[-1.69,.13,.10,-.22,.10,-.10,-.105,-.73,.19,-.06,.14],
+    contact:[-.02,.07,-.10,.31,-.05,.10,-.125,.47,.12,.11,-.10],
+    follow:[.46,-.17,-.15,.47,-.12,.14,-.175,.67,.23,.17,-.14]
+  },
+  {
+    ready:[-.08,1.56,.07,.15,.39,-.18,-.145,-.72,-.39,-.13,.20],
+    contact:[-.21,.35,.02,.13,-.10,.11,-.112,.26,-.16,.10,-.12],
+    follow:[-.06,-1.50,-.13,.20,-.48,.28,-.156,.54,-.33,.18,-.15]
+  }
+];
+export function cryptWardenMotion(phase,pattern,progress,out=new Float32Array(11)){
+  const a=WARDEN_ACTIONS[pattern],p=clamp(progress,0,1);
+  let from=WARDEN_NEUTRAL,to=WARDEN_NEUTRAL,u=0;
+  if(phase==='windup'){
+    if(p<=.77){to=a.ready;u=p/.77;}
+    else{from=a.ready;to=a.contact;u=(p-.77)/.23;}
+  }else if(phase==='strike'){from=a.contact;to=a.follow;u=p;}
+  else if(phase==='recover'){from=a.follow;u=p;}
+  const blend=smooth(clamp(u,0,1));
+  for(let j=0;j<out.length;j++)out[j]=from[j]+(to[j]-from[j])*blend;
+  return out;
+}
 function createCryptWarden(T,m){
   const root=new T.Group(),body=new T.Group(),mark=new T.Group(),strike=new T.Group(),arm=new T.Group();
   root.name='Crypt warden';root.add(body,mark);body.add(strike,arm);strike.position.set(.35,1.15,.031);arm.position.set(-.34,1.15,.04);
@@ -219,18 +246,19 @@ function createCryptWarden(T,m){
     blk(g,m.bone,0,-.45,.018,.118,.234,.142);
     blk(g,m.iron,0,-.55,.065,.202,.139,.316);
   }
+  const pose=new Float32Array(11);
   let lastPattern=-1;
+  strike.rotation.order='YXZ';
   const warn=new T.Mesh(new T.RingGeometry(.98,1.035,30,1,-Math.PI*.5-.83,1.66),new T.MeshBasicMaterial({color:0xe3a669,transparent:true,opacity:.24,depthWrite:false,side:T.DoubleSide}));warn.rotation.x=-Math.PI*.5;mark.add(warn);
   return {root,update(e,k,t,distance){
     const q=e.phase,progress=k.progress,step=q==='pursue'&&distance>1.94?Math.sin(t*9):0;
     const collapse=q==='dead'?smooth(progress):0;
-    body.rotation.z=collapse*1.41+.12*(e.hit/.21);
-    body.position.y=-collapse*.64+Math.abs(step)*.035;
-    legs[0].rotation.x=step*.37;legs[1].rotation.x=-step*.37;
-    const wind=q==='windup'?smooth(progress):0,hit=q==='strike'?smooth(progress):0,rest=q==='recover'?1-smooth(progress):0;
-    strike.rotation.x=-.26-1.72*wind+(q==='strike'?-1.72+2.03*hit:0)+rest*.35;
-    strike.rotation.y=(k.pattern?1.08:.40)*wind+(q==='strike'?(k.pattern?1.08:.40)*(1-2.25*hit):0);
-    arm.rotation.x=-.16+step*.25-wind*.17+(q==='stagger'?.46:0);
+    cryptWardenMotion(q,k.pattern,progress,pose);
+    body.rotation.set(pose[3],pose[4],pose[5]+collapse*1.41+.12*(e.hit/.21));
+    body.position.y=pose[6]-collapse*.64+Math.abs(step)*.035;
+    legs[0].rotation.x=step*.37+pose[9];legs[1].rotation.x=-step*.37+pose[10];
+    strike.rotation.set(pose[0],pose[1],pose[2]);
+    arm.rotation.set(pose[7]+step*.25+(q==='stagger'?.46:0),0,pose[8]);
     mark.visible=q==='windup';mark.position.y=.038;mark.rotation.y=e.aim-e.face;
     if(mark.visible){
       if(lastPattern!==k.pattern){lastPattern=k.pattern;const arc=k.pattern?1.5:.82;warn.geometry.dispose();warn.geometry=new T.RingGeometry(.97,1.025,40,1,-Math.PI*.5-arc,2*arc);}

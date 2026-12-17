@@ -869,3 +869,20 @@ test('only the exposed saddle wind moves a standing knight; lee and guard resist
   const free=stand(3.1,406.8,false,true);
   assert.ok(Math.abs(free.x-3.1)<.18&&free.z>410.8,free);
 });
+
+test('crypt cut and wide sweep stage different blade shapes and body weight',async()=>{
+  const {cryptWardenMotion:pose}=await import('./src/environment/crypt-scene.js');
+  const cut=pose('windup',0,.77),sweep=pose('windup',1,.77);
+  assert.ok(cut[0]<-1.45&&Math.abs(cut[1])<.30);
+  assert.ok(Math.abs(sweep[0])<.20&&sweep[1]>1.40&&sweep[4]>.33&&sweep[6]<-.10);
+  assert.ok(pose('strike',1,1)[1]<-1.40&&pose('strike',0,1)[0]>.35);
+});
+test('crypt windup, contact and recovery meet without a visual jump',async()=>{
+  const {cryptWardenMotion:pose}=await import('./src/environment/crypt-scene.js');
+  for(const k of [0,1]){
+    assert.deepEqual(pose('pursue',k,1),pose('windup',k,0));
+    assert.deepEqual(pose('windup',k,1),pose('strike',k,0));
+    assert.deepEqual(pose('strike',k,1),pose('recover',k,0));
+    assert.deepEqual(pose('recover',k,1),pose('pursue',1-k,0));
+  }
+});
