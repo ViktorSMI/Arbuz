@@ -1352,3 +1352,31 @@ test('ford crowns are local needle batches and keep the existing rooted placemen
   assert.equal(seen.size,seeded.size);
   assert.equal(fitsFordPines(21,336),false);
 });
+
+test('ford runoff advances through the normal world clock without moving the river or the crossing',()=>{
+  const world=createWorld({THREE:T,scene:new T.Scene()});
+  const {group}=world.district;
+  const water=group.getObjectByName('Wooded saddle: shallow creek');
+  const ford=group.getObjectByName('Wooded saddle: dressed stone ford');
+  assert.ok(water?.material.isShaderMaterial&&water.material.transparent&&!water.material.depthWrite&&water.material.fog);
+  assert.equal(water.geometry.index.count,728*3);
+  const pos=water.geometry.attributes.position,profile=water.geometry.attributes.creekProfile;
+  assert.equal(profile.count,pos.count);
+  let deepest=0;
+  for(let i=0;i<pos.count;i++){
+    const depth=profile.getY(i);
+    assert.ok(depth>=0&&profile.getX(i)>=-1&&profile.getX(i)<=1);
+    deepest=Math.max(deepest,depth);
+  }
+  assert.ok(deepest>.10&&deepest<1);
+  const bank=Array.from(pos.array),deck=Array.from(ford.instanceMatrix.array);
+  const clock=water.material.uniforms.uCreekTime;
+  world.update(1/60,12.3,{x:17,z:152.8});
+  assert.equal(clock.value,12.3);
+  world.update(1/60,12.65,{x:17,z:152.8});
+  assert.equal(clock.value,12.65);
+  world.update(1/60,50,{x:0,z:45});
+  assert.equal(clock.value,12.65);
+  assert.deepEqual(Array.from(pos.array),bank);
+  assert.deepEqual(Array.from(ford.instanceMatrix.array),deck);
+});

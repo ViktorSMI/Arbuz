@@ -173,8 +173,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const statics=new T.Group();root.add(statics);
   const wide=171,deep=NORTH_TERRAIN_DEPTH,left=-49-28*STEP_X,top=ORCHARD_SEAM_Z,dz=.94;
   const sector=new T.Group();sector.name='Second sector: wooded saddle';root.add(sector);
-  const fordSurface=createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
-  if(groundSurface)installGroundSurface(fordSurface,groundSurface,'setts');
+  const creek=createCreek(T,sector,{height,streamHeight,streamCourse,grade:saddleGrade,grain});
+  if(groundSurface)installGroundSurface(creek.fordSurface,groundSurface,'setts');
   createFordGauge(T,sector,{height,grain});
   const valleyLink=new T.Group();valleyLink.name='North district: interior valley link';sector.add(valleyLink);
   createValleyLink(T,valleyLink,{height,grain,roadDistance});
@@ -541,6 +541,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     zones.lodge.visible=z>41&&x<24;
     zones.ridge.visible=z>43&&x>-45;
     sector.visible=z>=103;
+    if(sector.visible)creek.update(t);
     tarn.visible=z>=155;
     cairn.visible=z>=190;
     farFork.visible=z>=231;
