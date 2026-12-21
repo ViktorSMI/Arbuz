@@ -156,7 +156,7 @@ const puddles=new Reflector(puddleGeo,{textureWidth:570,textureHeight:380,multis
 puddles.getRenderTarget().texture.type=T.UnsignedByteType;
 puddles.material.transparent=true;puddles.material.depthWrite=false;
 puddles.position.y=.050;puddles.rotation.x=-Math.PI*.5;scene.add(puddles);
-world.water.configureReflection(puddles,scene);
+world.water.configureReflection(puddles,scene,camera);
 const beforeSkyPass=scene.onBeforeRender;
 scene.onBeforeRender=function(r,s,c,target){
   beforeSkyPass.call(this,r,s,c,target);

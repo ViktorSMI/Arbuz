@@ -74,7 +74,7 @@ export function createArenaWater(T, pavingMaterial, tiles) {
 
   // Called explicitly by the owner of the already-existing planar reflection.
   // Keep its virtual camera and target resolution; crop only unused texels.
-  function configureReflection(mirror,scene){
+  function configureReflection(mirror,scene,mainCamera){
     const old=mirror.geometry;
     const plane=new T.PlaneGeometry(span,span);plane.translate(0,-25,0);
     mirror.geometry=plane;old.dispose();
@@ -104,7 +104,7 @@ export function createArenaWater(T, pavingMaterial, tiles) {
         #include <colorspace_fragment>
       }`;
     a.needsUpdate=true;
-    if(scene)installWetReflectionWindow(T,scene,mirror,wetReflectionPatches(T,mask,span));
+    if(scene)installWetReflectionWindow(T,scene,mirror,wetReflectionPatches(T,mask,span),mainCamera);
   }
   return {configureReflection};
 }

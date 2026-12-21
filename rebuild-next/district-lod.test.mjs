@@ -1864,3 +1864,31 @@ test('village timber and stone relief stays inside the old shell and a compact s
   assert.ok(inset>0,'the joinery and stone courses are recessed, not a painted box');
  }
 });
+
+test('the owned wet reflection reuses main scene matrices only during its ordinary pass',async()=>{
+ const {installWetReflectionWindow}=await import('./src/environment/reflection-window.js');
+ const scene=new T.Scene(),main=new T.PerspectiveCamera(48,1,.1,50),mirror=new T.Object3D();
+ const other=main.clone();
+ for(const c of [main,other]){c.position.z=4;c.lookAt(0,0,0);c.updateMatrixWorld(true);}
+ const target={scissorTest:false,scissor:new T.Vector4(0,0,32,32)};
+ const mask={version:0,generateMipmaps:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,wrapS:T.ClampToEdgeWrapping,wrapT:T.ClampToEdgeWrapping,anisotropy:1};
+ mirror.material={uniforms:{rainMask:{value:mask},textureMatrix:{value:new T.Matrix4()}}};
+ mirror.geometry=new T.PlaneGeometry(1,1);
+ mirror.camera=main.clone();mirror.getRenderTarget=()=>target;
+ const seen=[];
+ let fail=false,selectedTarget=null;
+ const r={xr:{isPresenting:false},getRenderTarget:()=>selectedTarget};
+ mirror.onBeforeRender=(_r,s)=>{seen.push(s.matrixWorldAutoUpdate);if(fail)throw Error('render failed');};
+ scene.add(mirror);scene.updateMatrixWorld(true);
+ installWetReflectionWindow(T,scene,mirror,[new T.Box3(new T.Vector3(-.5,-.5,0),new T.Vector3(.5,.5,0))],main);
+ mirror.onBeforeRender(r,scene,main);assert.equal(scene.matrixWorldAutoUpdate,true);
+ mirror.onBeforeRender(r,scene,other);
+ selectedTarget=target;mirror.onBeforeRender(r,scene,main);selectedTarget=null;
+ r.xr.isPresenting=true;mirror.onBeforeRender(r,scene,main);r.xr.isPresenting=false;
+ fail=true;assert.throws(()=>mirror.onBeforeRender(r,scene,main),/render failed/);fail=false;
+ assert.equal(scene.matrixWorldAutoUpdate,true);
+ assert.equal(target.scissorTest,false);
+ assert.deepEqual(target.scissor.toArray(),[0,0,32,32]);
+ mask.version++;mirror.onBeforeRender(r,scene,main);
+ assert.deepEqual(seen,[false,true,true,true,false,true]);
+});

@@ -21,7 +21,7 @@ export function wetReflectionPatches(T,mask,span){
   return patches;
 }
 
-export function installWetReflectionWindow(T,scene,mirror,patches){
+export function installWetReflectionWindow(T,scene,mirror,patches,mainCamera){
   const target=mirror.getRenderTarget(),texMatrix=mirror.material.uniforms.textureMatrix.value;
   const geometry=mirror.geometry, originalMask=mirror.material.uniforms.rainMask?.value,maskVersion=originalMask?.version;
   const beforeMirror=mirror.onBeforeRender,beforeScene=scene.onBeforeRender;
@@ -52,14 +52,14 @@ export function installWetReflectionWindow(T,scene,mirror,patches){
     previousAfter.call(this,renderer,s,camera,...args);
   };
   let active=false;
-  mirror.onBeforeRender=function(renderer,scene,camera,...args){
+  mirror.onBeforeRender=function(renderer,renderScene,camera,...args){
     // Future geometry or filtered masks should fall back to the original.
     const mask=this.material.uniforms.rainMask?.value;
     if(!mask||mask!==originalMask||mask.version!==maskVersion||this.geometry!==geometry||
        mask.generateMipmaps||mask.minFilter!==T.LinearFilter||mask.magFilter!==T.LinearFilter||
        mask.wrapS!==T.ClampToEdgeWrapping||mask.wrapT!==T.ClampToEdgeWrapping||mask.anisotropy>1||
        renderer.xr.isPresenting||!patches.length){
-      return beforeMirror.call(this,renderer,scene,camera,...args);
+      return beforeMirror.call(this,renderer,renderScene,camera,...args);
     }
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
     visible.length=0;
@@ -69,9 +69,19 @@ export function installWetReflectionWindow(T,scene,mirror,patches){
     }
     if(!visible.length&&!this.forceUpdate)return;
     const was=target.scissorTest;oldScissor.copy(target.scissor);
+    const worldAuto=scene.matrixWorldAutoUpdate;
+    // The ordinary main pass has already resolved this scene's transforms.
+    // Our render hooks only change draw ranges, visibility and materials;
+    // the Reflector still updates its separate virtual camera as usual.
+    const reuseWorld=worldAuto&&renderScene===scene&&camera===mainCamera&&
+      visible.length>0&&renderer.getRenderTarget()===null;
     active=true;
-    try{return beforeMirror.call(this,renderer,scene,camera,...args);}
-    finally{restore();active=false;target.scissorTest=was;target.scissor.copy(oldScissor);}
+    if(reuseWorld)scene.matrixWorldAutoUpdate=false;
+    try{return beforeMirror.call(this,renderer,renderScene,camera,...args);}
+    finally{
+      if(reuseWorld)scene.matrixWorldAutoUpdate=worldAuto;
+      restore();active=false;target.scissorTest=was;target.scissor.copy(oldScissor);
+    }
   };
   scene.onBeforeRender=function(renderer,s,camera,currentTarget){
     beforeScene.call(this,renderer,s,camera,currentTarget);
