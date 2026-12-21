@@ -29,6 +29,7 @@ import {createFarFork,WINDFALL,WATCH_POST} from './far-fork.js';
 import {watchPostCover} from './watch-post-ruin.js';
 import {createForkPortage,forkPortageCover} from './fork-portage.js';
 import {createCairnCut,NORTH_CAIRN} from './cairn-cut.js';
+import {createCairnDrainageRemnant} from './cairn-drainage-remnant.js';
 import {createSlateQuarry,slateQuarryCover} from './slate-quarry.js';
 import {createPineBoughs} from './pine-boughs.js';
 import {createTerrainTiles} from './district-terrain-tiles.js';
@@ -198,6 +199,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const tarnSignal=createTarnSignal(T,tarn,{height,grain});
   const cairn=new T.Group();cairn.name='Fourth sector: north slate cut';root.add(cairn);
   createCairnCut(T,cairn,{height,grain});
+  createCairnDrainageRemnant(T,cairn,{height,grain});
   createSlateQuarry(T,cairn,{height,grain});
   const farFork=new T.Group();farFork.name='Fifth sector: windfall and watch post';root.add(farFork);
   createFarFork(T,farFork,{height,grain});
