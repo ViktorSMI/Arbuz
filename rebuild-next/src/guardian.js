@@ -1,3 +1,36 @@
+// The unindexed stock icosahedron repeats identical face corners. Reuse
+// only bit-identical full vertices; preserve the primitive order and seams.
+function createRivetGeometry(T){
+  const g=new T.IcosahedronGeometry(1,1),count=g.attributes.position.count;
+  const names=Object.keys(g.attributes);
+  if(g.index||count>65535||count%3||names.length!==3||
+    !['position','normal','uv'].every(k=>g.attributes[k]?.array instanceof Float32Array)||
+    Object.keys(g.morphAttributes).length)return g;
+  const attrs=names.map(name=>{
+    const a=g.attributes[name],v=a.array;
+    return {name,a,bits:new Uint32Array(v.buffer,v.byteOffset,v.length)};
+  });
+  if(attrs.some(({a})=>a.isInterleavedBufferAttribute||a.count!==count||a.usage!==T.StaticDrawUsage))return g;
+  const seen=new Map(),unique=[],indices=new Uint16Array(count);
+  for(let i=0;i<count;i++){
+    let key='';
+    for(const {a,bits} of attrs)for(let j=0;j<a.itemSize;j++)key+=bits[i*a.itemSize+j]+':';
+    if(!seen.has(key)){seen.set(key,unique.length);unique.push(i);}
+    indices[i]=seen.get(key);
+  }
+  const stride=attrs.reduce((n,{a})=>n+a.itemSize*4,0);
+  if(unique.length*stride+indices.byteLength>=count*stride)return g;
+  for(const {name,a,bits} of attrs){
+    const packed=new Float32Array(unique.length*a.itemSize),dst=new Uint32Array(packed.buffer);
+    for(let i=0;i<unique.length;i++){
+      const start=unique[i]*a.itemSize;
+      dst.set(bits.subarray(start,start+a.itemSize),i*a.itemSize);
+    }
+    g.setAttribute(name,new T.BufferAttribute(packed,a.itemSize,a.normalized));
+  }
+  g.setIndex(new T.BufferAttribute(indices,1));return g;
+}
+
 export function createGuardian(THREE) {
   const root=new THREE.Group();
   root.name='The Drowned Keeper';
@@ -60,7 +93,7 @@ export function createGuardian(THREE) {
 
   const skullGeometry=new THREE.SphereGeometry(1,28,17);
   const bellyGeometry=new THREE.SphereGeometry(1,30,20);
-  const rivetGeometry=new THREE.IcosahedronGeometry(1,1);
+  const rivetGeometry=createRivetGeometry(THREE);
   const linkGeometry=new THREE.CylinderGeometry(.78,1,1,9);
   const shinGeometry=new THREE.CylinderGeometry(.54,1,1,8);
 

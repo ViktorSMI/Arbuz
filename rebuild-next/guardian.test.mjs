@@ -202,3 +202,26 @@ test('keeper leg batches preserve pose matrices, normals orientation and shadow 
     }
   }
 });
+
+test('Keeper hardware and leg joints share exact indexed rivet triangles',()=>{
+  const {root}=createGuardian(THREE),stock=new THREE.IcosahedronGeometry(1,1);
+  const joint=root.getObjectByName('Keeper leg batch: Joints');
+  const g=joint.geometry;
+  const batches=[];root.traverseVisible(o=>{if(o.isInstancedMesh&&o.geometry===g)batches.push(o);});
+  assert.deepEqual(batches.map(o=>o.count).sort((a,b)=>a-b),[6,16]);
+  assert.equal(g.attributes.position.count,57);
+  assert.equal(g.index.count,stock.attributes.position.count);
+  assert.deepEqual(g.groups,stock.groups);
+  assert.deepEqual(g.drawRange,stock.drawRange);
+  for(const name of Object.keys(stock.attributes)){
+    const old=stock.attributes[name],packed=g.attributes[name],n=old.itemSize;
+    const bits=a=>new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length);
+    const expected=bits(old),actual=bits(packed);
+    for(let i=0;i<g.index.count;i++)for(let j=0;j<n;j++)
+      assert.equal(actual[g.index.getX(i)*n+j],expected[i*n+j],name+' at original corner '+i);
+  }
+  stock.computeBoundingBox();g.computeBoundingBox();
+  stock.computeBoundingSphere();g.computeBoundingSphere();
+  assert.ok(stock.boundingBox.equals(g.boundingBox));
+  assert.ok(stock.boundingSphere.equals(g.boundingSphere));
+});
