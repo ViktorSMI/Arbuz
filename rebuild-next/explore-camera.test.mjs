@@ -385,3 +385,34 @@ test('finite local light shortcut leaves shadowed, projected and non-PBR loops o
     }
   }
 });
+
+test('wet reflection prunes only rigid detail outside its expanded scissor and restores it',async()=>{
+  const {wetReflectionPatches,installWetReflectionWindow}=await import('./src/environment/reflection-window.js');
+  const mask=new T.DataTexture(new Uint8Array(20*20*4),20,20,T.RGBAFormat);
+  mask.image.data[(10*20+10)*4]=255;mask.minFilter=mask.magFilter=T.LinearFilter;
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,1.5,.1,90);
+  const virtual=camera.clone(),target=new T.WebGLRenderTarget(570,380);
+  const details=new T.Group();details.name='Village: connected working yards';scene.add(details);
+  const add=(x,shadow=false)=>{
+    const mesh=new T.Mesh(new T.BoxGeometry(.07,.07,.07),new T.MeshStandardMaterial());
+    mesh.position.set(x,0,-4);mesh.castShadow=shadow;details.add(mesh);return mesh;
+  };
+  const visible=add(0),off=add(1.9),shadow=add(-1.9,true),changed=add(-1.8),already=add(1.8);
+  already.visible=false;
+  scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);virtual.updateMatrixWorld(true);
+  const tex=new T.Matrix4().set(.1,0,0,.5,0,.1,0,3,0,0,1,0,0,0,0,1);
+  const mirror={camera:virtual,getRenderTarget:()=>target,matrixWorld:new T.Matrix4().makeTranslation(0,25,-4),
+    material:{uniforms:{rainMask:{value:mask},textureMatrix:{value:tex}}},onBeforeRender(r,s){
+      s.onBeforeRender(r,s,virtual,target);
+      assert.equal(target.scissorTest,true);assert.equal(visible.visible,true);assert.equal(off.visible,false);
+      assert.equal(shadow.visible,true);assert.equal(changed.visible,true);assert.equal(already.visible,false);
+      s.onAfterRender(r,s,virtual);
+      assert.equal(off.visible,true);
+    }};
+  const renderer={xr:{isPresenting:false},setRenderTarget(){}};
+  installWetReflectionWindow(T,scene,mirror,wetReflectionPatches(T,mask,2));
+  changed.geometry.attributes.position.needsUpdate=true;
+  scene.onBeforeRender(renderer,scene,camera,null);assert.equal(off.visible,true);
+  mirror.onBeforeRender(renderer,scene,camera);
+  assert.equal(target.scissorTest,false);assert.equal(off.visible,true);assert.equal(already.visible,false);
+});

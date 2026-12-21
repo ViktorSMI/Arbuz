@@ -27,6 +27,30 @@ export function installWetReflectionWindow(T,scene,mirror,patches){
   const beforeMirror=mirror.onBeforeRender,beforeScene=scene.onBeforeRender;
   const visible=[],vp=new T.Matrix4(),frustum=new T.Frustum(),worldBox=new T.Box3();
   const q=new T.Vector4(),oldScissor=new T.Vector4();
+  // Limit this first pass to authored, rigid detail. Instanced boxes
+  // include every piece. Dynamic wind cloth, grit, lights and shadows never
+  // participate. The unchanged view frustum still handles depth clipping.
+  const staticDetails=[];
+  for(const name of ['Eighth sector: wind saddle pass','Village: connected working yards']){
+    for(const mesh of scene.getObjectByName(name)?.children??[]){
+      const g=mesh.geometry,p=g?.attributes.position,m=mesh.material;
+      if(!mesh.isMesh||!p||!m?.isMeshStandardMaterial||m.displacementMap||
+        mesh.children.length||mesh.castShadow||p.usage!==T.StaticDrawUsage||
+        Object.keys(g.morphAttributes).length)continue;
+      if(mesh.isInstancedMesh){if(!mesh.boundingBox)mesh.computeBoundingBox();}
+      else if(!g.boundingBox)g.computeBoundingBox();
+      const box=(mesh.isInstancedMesh?mesh.boundingBox:g.boundingBox).clone();
+      if(box.isEmpty())continue;
+      staticDetails.push({mesh,g,p,m,box,version:p.version,count:mesh.count,instance:mesh.instanceMatrix?.version});
+    }
+  }
+  const crop=new T.Matrix4(),narrow=new T.Matrix4(),cut=new T.Frustum(),hidden=[];
+  function restore(){for(const mesh of hidden)mesh.visible=true;hidden.length=0;}
+  const previousAfter=scene.onAfterRender;
+  scene.onAfterRender=function(renderer,s,camera,...args){
+    if(active&&camera===mirror.camera)restore();
+    previousAfter.call(this,renderer,s,camera,...args);
+  };
   let active=false;
   mirror.onBeforeRender=function(renderer,scene,camera,...args){
     // Future geometry or filtered masks should fall back to the original.
@@ -47,7 +71,7 @@ export function installWetReflectionWindow(T,scene,mirror,patches){
     const was=target.scissorTest;oldScissor.copy(target.scissor);
     active=true;
     try{return beforeMirror.call(this,renderer,scene,camera,...args);}
-    finally{active=false;target.scissorTest=was;target.scissor.copy(oldScissor);}
+    finally{restore();active=false;target.scissorTest=was;target.scissor.copy(oldScissor);}
   };
   scene.onBeforeRender=function(renderer,s,camera,currentTarget){
     beforeScene.call(this,renderer,s,camera,currentTarget);
@@ -72,5 +96,26 @@ export function installWetReflectionWindow(T,scene,mirror,patches){
     target.scissorTest=true;
     // Use the render target's physical pixels, independent of browser DPR.
     renderer.setRenderTarget(target);
+    const viewport=target.viewport;
+    if(camera.coordinateSystem!==T.WebGLCoordinateSystem||camera.reversedDepth||
+      viewport.x!==0||viewport.y!==0||viewport.z!==w||viewport.w!==h)return;
+    // Build a frustum for culling only. The source projection, oblique
+    // clip plane, and physical scissor used by WebGL stay unchanged.
+    const l=2*(x0-1)/w-1,r=2*(x1+1)/w-1,b=2*(y0-1)/h-1,t=2*(y1+1)/h-1;
+    crop.set(2/(r-l),0,0,-(r+l)/(r-l),0,2/(t-b),0,-(t+b)/(t-b),
+      0,0,1,0,0,0,0,1);
+    narrow.copy(crop).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
+    cut.setFromProjectionMatrix(narrow,camera.coordinateSystem,camera.reversedDepth);
+    for(const {mesh,g,p,m,box,version,count,instance} of staticDetails){
+      if(!mesh.visible||mesh.castShadow||mesh.geometry!==g||g.attributes.position!==p||
+        p.version!==version||mesh.count!==count||mesh.instanceMatrix?.version!==instance||
+        mesh.material!==m||m.displacementMap)continue;
+      worldBox.copy(box).applyMatrix4(mesh.matrixWorld).expandByScalar(.04);
+      if(!Number.isFinite(worldBox.min.x+worldBox.min.y+worldBox.min.z+
+        worldBox.max.x+worldBox.max.y+worldBox.max.z))continue;
+      if(!cut.intersectsBox(worldBox)){
+        hidden.push(mesh);mesh.visible=false;
+      }
+    }
   };
 }
