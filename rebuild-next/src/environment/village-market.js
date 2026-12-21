@@ -1,3 +1,4 @@
+import {createMarketStoneWell} from './market-stone-well.js';
 import {addProduceStall} from './produce-stall.js';
 import {createMarketWaylamp} from './market-waylamp.js';
 // The small square occupies the island between two walkable village lanes.
@@ -26,23 +27,9 @@ export function createVillageMarket(T,group,{height,grain}){
     pieces.get(key).items.push([M.clone(),new T.Color(color)]);
   }
   const {x,z}=MARKET_WELL,y=height(x,z);
-  // Battered ring with staggered courses, split coping, and a slim roof
-  // silhouette. The island, not the travel lanes, holds all solid props.
-  for(let row=0;row<4;row++)for(let j=0;j<13;j++){
-    const a=(j+row*.5)*2*Math.PI/13,r=(row===3?1.12:1.06)+.022*Math.cos(j*3.34);
-    add('Market: ring and coping',x+Math.sin(a)*r,y+.095+row*.23,z+Math.cos(a)*r,.52+.047*Math.sin(j*2.83),row===3?.205:.229,row===3?.49:.35,slate[(row*3+j)%5],a,.05*Math.sin(row+j*3));
-  }
+  createMarketStoneWell(T,group,{x,y,z,grain});
   const w=new T.Mesh(new T.CircleGeometry(.99,24),new T.MeshStandardMaterial({color:0x1d3637,roughness:.36,metalness:.15}));
   w.name='Market: still well water';w.rotation.x=-Math.PI/2;w.position.set(x,y+.345,z);group.add(w);
-  for(const sign of [-1,1]){
-    add('Market: well timber',x+sign*.97,y+1.48,z,.204,2.75,.19,timber,0,sign*.065);
-    add('Market: well timber',x+sign*.65,y+2.16,z,.14,1.08,.16,timber,0,sign*.71);
-    add('Market: well timber',x+sign*.93,y+2.83,z,.17,.19,2.72,timber);
-  }
-  add('Market: roof',x,y+2.72,z,2.37,1.33,2.46,0x546263,0,0,roof);
-  add('Market: well timber',x,y+3.26,z,.13,.145,2.68,0x404b4b);
-  add('Market: well timber',x+.5,y+1.73,z-.17,.065,.60,.065,0x2d261e);
-  add('Market: ironwork',x+.50,y+1.44,z-.17,.27,.244,.27,0x384443);
   for(const sign of [-1,1]){
     const px=x+sign*.93,pz=z-.24;
     add('Market: ironwork',px,y+1.83,pz,.21,.35,.20,0x3c3d35);

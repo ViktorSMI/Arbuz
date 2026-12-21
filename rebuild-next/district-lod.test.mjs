@@ -332,21 +332,36 @@ test('the well market forms a loop with both lanes graded and clear of existing 
   const loop=[...VILLAGE_PATH.slice(4),...MARKET_APPROACH,...MARKET_RETURN.slice(1)];
   assert.deepEqual(loop[0],loop.at(-1));
   const group=scene.getObjectByName('Village: Well Market Square');
-  const blockers=group.children.filter(o=>o.isInstancedMesh&&!/apron/i.test(o.name));
+  const blockers=[];
+  group.traverse(o=>{if(o.isMesh&&!/apron|still well water/i.test(o.name))blockers.push(o);});
   assert.ok(blockers.length>=5);
-  const ring=group.getObjectByName('Market: ring and coping'),positions=ring.geometry.attributes.position;
-  const matrix=new T.Matrix4(),point=new T.Vector3();
+  const ring=group.getObjectByName('Market: dressed well masonry');
+  const timber=group.getObjectByName('Market: well timber');
+  const roof=group.getObjectByName('Market: roof');
+  const water=group.getObjectByName('Market: still well water');
+  for(const m of [ring,timber,roof,water])assert.ok(m?.isMesh&&m.parent===group);
+  for(const m of [timber,roof])assert.ok(m.isInstancedMesh&&m.count===1);
+  const y0=terrainHeight(MARKET_WELL.x,MARKET_WELL.z);
+  assert.deepEqual(water.position.toArray(),[MARKET_WELL.x,y0+.345,MARKET_WELL.z]);
+  assert.equal(water.geometry.parameters.radius,.99);
+  w.update(1/60,10,{x:-35,z:116});scene.updateMatrixWorld(true);
+  assert.equal(group.visible,true);
+  const point=new T.Vector3(),model=new T.Matrix4();
   let ringRadius=0;
-  for(let piece=0;piece<ring.count;piece++){
-    ring.getMatrixAt(piece,matrix);
+  for(const [piece,limit] of [[ring,MARKET_WELL.radius],[timber,1.70],[roof,1.88]]){
+    const positions=piece.geometry.attributes.position;
+    model.identity();
+    if(piece.isInstancedMesh)piece.getMatrixAt(0,model);
+    model.premultiply(piece.matrixWorld);
     for(let v=0;v<positions.count;v++){
-      point.fromBufferAttribute(positions,v).applyMatrix4(matrix);
-      ringRadius=Math.max(ringRadius,Math.hypot(point.x-MARKET_WELL.x,point.z-MARKET_WELL.z));
+      point.fromBufferAttribute(positions,v).applyMatrix4(model);
+      const r=Math.hypot(point.x-MARKET_WELL.x,point.z-MARKET_WELL.z);
+      assert.ok(r<=(piece===timber&&point.y<y0+2.3?MARKET_WELL.radius:limit),JSON.stringify({piece:piece.name,r}));
+      assert.ok(point.y<=y0+3.37,{piece:piece.name,y:point.y-y0});
+      if(piece===ring)ringRadius=Math.max(ringRadius,r);
     }
   }
   assert(MARKET_WELL.radius>=ringRadius&&MARKET_WELL.radius-ringRadius<.03,{ringRadius});
-  w.update(1/60,10,{x:-35,z:116});scene.updateMatrixWorld(true);
-  assert.equal(group.visible,true);
   let routeLength=0,steepest=0,stripGrade=0,minHouseClearance=Infinity;
   for(let i=1;i<loop.length;i++){
     const [ax,az]=loop[i-1],[bx,bz]=loop[i],dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),n=Math.ceil(L*8);
