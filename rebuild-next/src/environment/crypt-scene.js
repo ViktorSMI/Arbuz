@@ -59,6 +59,8 @@ export function createCryptEntry(T,parent,height){
     const xx=x-.68+.21*noise(j,11),zz=z-1.37+j*.65,yy=height(xx,zz);
     block(T,root,slabs[j%4],xx,yy+.33,zz,1.13,.76,.58,.15*Math.sin(j*1.2),.2*Math.sin(j*2.5),.17*Math.cos(j));
   }
+  // Exterior parts share the portal's existing camera-cutout material hook.
+  packCryptRigidBoxes(T,root,'Crypt exterior: rigid trim',()=>[x,g,z]);
   return root;
 }
 
