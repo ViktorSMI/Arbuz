@@ -1,3 +1,4 @@
+import {installLodgeCrownSubsets} from './lodge-crown-subsets.js';
 import {createMarketCanopyFrame,fitsMarketCanopyFrame} from './market-canopy-frame.js';
 import {installMeridianMasonryWeathering} from './meridian-masonry-weathering.js';
 import {installNorthForkMineralFace,installNorthForkBedrock} from './north-fork-mineral-face.js';
@@ -597,6 +598,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     const mesh=new T.InstancedMesh(b.g,b.mat,b.a.length);mesh.name=b.key;mesh.receiveShadow=true;
     for(let i=0;i<b.a.length;i++){mesh.setMatrixAt(i,b.a[i][0]);mesh.setColorAt(i,b.a[i][1]);}
     zones[b.zone].add(mesh);
+    if(b.zone==='lodge'&&b.key==='Pine branches')installLodgeCrownSubsets(T,scene,mesh);
   }
   // This milestone is a *fixed* district. Rendering batches are toggled at
   // coarse regional thresholds; no streamed kilometer-level world exists yet.

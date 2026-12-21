@@ -520,7 +520,7 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   const marketCount=market.children.reduce((count,mesh)=>count+mesh.count,0);
   assert.equal(marketCount,14);
   world.district.group.traverse(o=>{
-    if(!o.isInstancedMesh)return;
+    if(!o.isInstancedMesh||o.userData.lodgeCrownSubset)return;
     // The shoreline grove has its own batching and path-visibility contract.
     for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove||parent===basin||parent===ford||parent===pass||parent===feeder||parent===market)return;
     if(o.name==='Pine trunks')trunks.push(o);
@@ -1640,4 +1640,59 @@ test('coarse terrain submits only potentially visible rows and resets the shared
    }
  }
  assert.ok(excluded>1000&&retained>1000);
+});
+
+test('lodge crown variants keep one exact instance subset in the main view and use full data offscreen',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene}),terrain=world.district;
+  const lodge=terrain.group.getObjectByName('Market north: windswept fir frame').parent;
+  const crowns=lodge.children.filter(o=>o.isInstancedMesh&&o.name==='Pine branches');
+  const base=crowns.find(o=>!o.userData.lodgeCrownSubset);
+  assert.equal(base.count,556);
+  assert.deepEqual(crowns.map(o=>o.count),[556,250,316,369,442,483]);
+  const matrix=new T.Matrix4(),color=new T.Color();
+  const tag=(o,i)=>{
+    o.getMatrixAt(i,matrix);o.getColorAt(i,color);
+    return matrix.elements.join(',')+';'+color.toArray().join(',');
+  };
+  const index=new Map(Array.from({length:base.count},(_,i)=>[tag(base,i),i]));
+  assert.equal(index.size,base.count);
+  for(const o of crowns){
+    assert.equal(o.geometry,base.geometry);
+    assert.equal(o.material,base.material);
+    assert.equal(o.castShadow,false);
+    assert.equal(o.receiveShadow,true);
+    let prev=-1;
+    for(let i=0;i<o.count;i++){
+      const k=index.get(tag(o,i));
+      assert.ok(k>prev,'unchanged original matrices/colors and draw order');
+      prev=k;
+    }
+  }
+  const camera=new T.PerspectiveCamera(48,3440/1440,.12,145);
+  const frustum=new T.Frustum(),clip=new T.Matrix4(),box=new T.Box3();
+  if(!base.geometry.boundingBox)base.geometry.computeBoundingBox();
+  const r={xr:{isPresenting:false}};
+  world.update(0,0,{x:-35,z:119});scene.updateMatrixWorld(true);
+  let reduced=0;
+  for(const [x,z] of [[-35,119],[-28,122],[-32,95],[-17,75]])for(let i=0;i<24;i++){
+    const theta=i*Math.PI/12;
+    camera.position.set(x,terrainHeight(x,z)+3.8,z);
+    camera.lookAt(x+Math.sin(theta)*5,camera.position.y-.8,z+Math.cos(theta)*5);
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(r,scene,camera,null);
+    const active=crowns.filter(o=>o.visible);
+    assert.ok(active.length<=1);
+    const retained=new Set();
+    if(active[0])for(let k=0;k<active[0].count;k++)retained.add(tag(active[0],k));
+    reduced+=retained.size<base.count?1:0;
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    for(let k=0;k<base.count;k++)if(!retained.has(tag(base,k))){
+      base.getMatrixAt(k,matrix);matrix.premultiply(base.matrixWorld);
+      box.copy(base.geometry.boundingBox).applyMatrix4(matrix);
+      assert.equal(frustum.intersectsBox(box),false,'omitted bough is entirely outside the actual view');
+    }
+    scene.onBeforeRender(r,scene,camera,{});
+    assert.deepEqual(crowns.filter(o=>o.visible),[base],'auxiliary target never relies on the main camera');
+  }
+  assert.ok(reduced>0);
 });
