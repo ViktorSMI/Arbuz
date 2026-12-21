@@ -351,6 +351,7 @@ export function createHero(T) {
     return attackPose;
   }
   const legIntent=[{},{}], ankleWorld=new T.Vector3(), solePoint=new T.Vector3();
+  const heelA=new T.Vector3(),heelB=new T.Vector3();
   const bound=(x,abs)=>Math.max(-abs,Math.min(abs,x));
   const legA=.314,legB=.425;
   // The sole is a loft. Sample the low heel/toe rings and their perimeter,
@@ -512,7 +513,26 @@ export function createHero(T) {
       }
     }
   }
-  let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
+  // The planted heel owns its world-space anchor. When the boots pass
+  // close together on a fast pivot, lift only the swinging one over it.
+  function clearPivotBoot(){
+    body.updateWorldMatrix(true,true);
+    heelA.fromBufferAttribute(soles[0].geometry.attributes.position,0).applyMatrix4(soles[0].matrixWorld);
+    heelB.fromBufferAttribute(soles[1].geometry.attributes.position,0).applyMatrix4(soles[1].matrixWorld);
+    const a=legIntent[0],b=legIntent[1];
+    if(a.planted&&b.planted)return;
+    // In flight, keep the foot nearest touchdown on its original arc.
+    // Selecting by current height can swap feet in a single frame.
+    const swing=a.planted?1:b.planted?0:a.phase<b.phase?0:1;
+    const planar=Math.hypot(heelA.x-heelB.x,heelA.z-heelB.z);
+    const vertical=Math.abs(heelA.y-heelB.y);
+    const lift=rise((.52-planar)/.25)*rise((.24-vertical)/.12)*rise(turnClearance/.08)*.155;
+    if(lift>.0001){
+      legIntent[swing].y+=lift;
+      solveTerrainLeg(swing,legIntent[swing]);
+    }
+  }
+  let turnClearance=0, rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
   function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,guardBreak=-1,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false,wind=0}={}) {
     move=cap(move);
@@ -573,6 +593,13 @@ export function createHero(T) {
       }else if(Number.isFinite(observed))cloakCycle.rindDistance+=observed;
       else cloakCycle.rindDistance=.52*Math.max(0,rollAngle);
     }
+    // Activate on the rotation, not on a key or a sprint flag. Keep the
+    // window through the crossing step, then fade it out on the new heading.
+    const facingStep=root.rotation.y-previousFacing;
+    const turnRate=Math.abs(Math.atan2(Math.sin(facingStep),Math.cos(facingStep)))/Math.max(.001,dt);
+    if(!walkingDistrict||travel.blend<.05)turnClearance=0;
+    else if(turnRate>26&&travel.speed>2.1)turnClearance=.29;
+    else turnClearance=Math.max(0,turnClearance-dt);
     previousFacing=dead?NaN:root.rotation.y;
     cloakCycle.lastDistance=distance;
     cloakCycle.lastDodge=tuckUp?dodge:-1;
@@ -645,6 +672,7 @@ export function createHero(T) {
       boots[i].rotation.set(-(thigh+knee)+(planted?0:.19*Math.sin(walkT*TAU)*weight),0,0);
       feet[i].position.y=.867;
       const intent=legIntent[i];
+      intent.phase=phase;
       intent.z=stepZ;intent.y=targetY;intent.lift=lift;intent.planted=planted;intent.lateral=0;
       intent.swingPitch=planted?0:.19*Math.sin(walkT*TAU)*weight;
       if(walkingDistrict&&travel.blend>.001)planTravel(i,phase,duty,planted,intent);
@@ -679,6 +707,7 @@ export function createHero(T) {
     if(walkingDistrict){
       const rest=(1-rise((travel.speed-.025)/.55))*rise(rollTravelFade);
       groundPose(ground,weight,rest);
+      if(turnClearance>0)clearPivotBoot();
     }
     arms[1].rotation.x+=upperX*cutWeight-.32*airWind;
     arms[1].rotation.y+=upperY*cutWeight;

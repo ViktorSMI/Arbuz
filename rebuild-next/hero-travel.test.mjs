@@ -652,3 +652,49 @@ test('saddle wind pulls only the cape hem toward world west while the knight bra
   // The head-on force cannot blow the tail forward into the torso.
   assert.ok(pose(-Math.PI/2,exposed).hem.distanceTo(pose(-Math.PI/2,0).hem)<1e-6);
 });
+
+test('a fast sprint reversal clears the crossing boot on the flat orchard road',()=>{
+  const {hero,soles}=fixture(),s=createGame('explore'),p=s.player;
+  p.z=48;s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+  // Check literal intersections of the rendered boot triangles, not just
+  // whether a heel lands on the opposite side of the pelvis during a pivot.
+  const shapes=soles.map(mesh=>{
+    const attr=mesh.geometry.attributes.position,V=[],E=[],F=[],seen=new Set();
+    for(let i=0;i<attr.count;i++)V.push(new T.Vector3().fromBufferAttribute(attr,i));
+    const ix=mesh.geometry.index.array;
+    for(let i=0;i<ix.length;i+=3){
+      const f=[ix[i],ix[i+1],ix[i+2]];
+      F.push(f);
+      for(let j=0;j<3;j++){
+        const a=f[j],b=f[(j+1)%3],k=Math.min(a,b)*attr.count+Math.max(a,b);
+        if(!seen.has(k)){seen.add(k);E.push([a,b]);}
+      }
+    }
+    return {V,E,F};
+  });
+  const ray=new T.Ray(),hit=new T.Vector3();
+  const overlaps=(edges,faces,a,b)=>edges.some(([i,j])=>{
+    ray.origin.copy(a[i]);ray.direction.subVectors(a[j],a[i]);
+    const length=ray.direction.length();if(length<1e-7)return false;
+    ray.direction.multiplyScalar(1/length);
+    return faces.some(([x,y,z])=>ray.intersectTriangle(b[x],b[y],b[z],false,hit)
+      &&hit.distanceToSquared(ray.origin)<(length-1e-6)**2);
+  });
+  let movingForward=false,movingBack=false;
+  for(let i=-15;i<78;i++){
+    const input=i<0?{}:{dz:i<60?1:-1,sprint:true};
+    for(let j=0;j<2;j++)tick(s,input,STEP);
+    movingForward||=i<60&&p.vz>6.0;
+    movingBack||=i>=60&&p.vz < -6.0;
+    hero.root.position.set(p.x,terrainHeight(p.x,p.z),p.z);
+    hero.root.rotation.y=p.face;
+    const sprint=p.sprinting&&p.sprintTravel>5.65
+      &&p.sprintAxisX*Math.sin(p.face)+p.sprintAxisZ*Math.cos(p.face)>.70;
+    hero.update({time:i/60,dt:1/60,move:heroTravelWeight(s.mode,p),distance:p.distance,ground:terrainHeight,sprint});
+    if(i<60)continue;
+    hero.root.updateMatrixWorld(true);
+    const [a,b]=shapes.map(({V},k)=>V.map(v=>v.clone().applyMatrix4(soles[k].matrixWorld)));
+    assert.ok(!overlaps(shapes[0].E,shapes[1].F,a,b)&&!overlaps(shapes[1].E,shapes[0].F,b,a),{frame:i});
+  }
+  assert.ok(movingForward&&movingBack);
+});
