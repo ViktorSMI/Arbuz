@@ -207,7 +207,7 @@ export function createHero(T) {
   dot(sword,brass,0,-.103,0,.052,.043,.046);
   cord(sword,brass,[[-.143,.183,-.007],[-.069,.147,0],[.012,.135,0],[.084,.149,0],[.143,.202,-.007]],.034,14);
   const bladeRows=[[.146,-.049,.049,.027],[.31,-.083,.076,.035],[.57,-.083,.080,.028],[.80,-.062,.075,.021],[1.00,-.027,.075,.015],[1.12,.045,.045,.001]];
-  const bladeGeo=new T.BufferGeometry(),bp=[],buv=[],bi=[];
+  const bladeGeo=new T.BufferGeometry(),bp=[],buv=[],bi=[],bladeFaces=[[],[]];
   for(let i=0;i<bladeRows.length;i++){
     const [y,l,r,d]=bladeRows[i],center=(l+r)*.40;
     const ring=[[l,0],[center,d],[r,0],[center,-d]];
@@ -215,13 +215,19 @@ export function createHero(T) {
     if(i===0)continue;
     for(let j=0;j<4;j++){
       const p=(i-1)*4+j,q=(i-1)*4+(j+1)%4;
-      bladeGeo.addGroup(bi.length,6,j===0||j===2?0:1);
-      bi.push(p,q,p+4,q,q+4,p+4);
+      const quad=[p,q,p+4,q,q+4,p+4];
+      bi.push(...quad);
+      bladeFaces[j%2].push(...quad);
     }
   }
   bladeGeo.setAttribute('position',new T.Float32BufferAttribute(bp,3));
   bladeGeo.setAttribute('uv',new T.Float32BufferAttribute(buv,2));
+  // Keep the original normal accumulation order. Both finishes are opaque;
+  // draw each finish once instead of submitting every bevel quad separately.
   bladeGeo.setIndex(bi);bladeGeo.computeVertexNormals();
+  bladeGeo.setIndex(bladeFaces.flat());
+  bladeGeo.addGroup(0,bladeFaces[0].length,0);
+  bladeGeo.addGroup(bladeFaces[0].length,bladeFaces[1].length,1);
   part(sword,bladeGeo,[iron,edge]);
 
   const capeGeo=new T.PlaneGeometry(1,1,18,20), cp=capeGeo.attributes.position;

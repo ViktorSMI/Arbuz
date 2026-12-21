@@ -698,3 +698,26 @@ test('a fast sprint reversal clears the crossing boot on the flat orchard road',
   }
   assert.ok(movingForward&&movingBack);
 });
+
+test('the knight sword submits two opaque finishes without changing any blade face or normal',()=>{
+  const {root}=createHero(T),blades=[];
+  root.traverse(o=>{if(o.isMesh&&Array.isArray(o.material)&&o.geometry.attributes.position.count===24)blades.push(o);});
+  assert.equal(blades.length,1);
+  const blade=blades[0],g=blade.geometry,positions=g.attributes.position;
+  assert.ok(blade.castShadow&&blade.receiveShadow);
+  assert.ok(blade.material.every(m=>!m.transparent&&m.depthWrite));
+  const original=[],faces=[[],[]];
+  for(let row=1;row<positions.count/4;row++)for(let side=0;side<4;side++){
+    const p=(row-1)*4+side,q=(row-1)*4+(side+1)%4;
+    const face=[p,q,p+4,q,q+4,p+4];
+    original.push(...face);faces[side%2].push(...face);
+  }
+  assert.deepEqual(g.groups,[{start:0,count:60,materialIndex:0},{start:60,count:60,materialIndex:1}]);
+  assert.deepEqual(Array.from(g.index.array),faces.flat());
+  const stock=new T.BufferGeometry();
+  stock.setAttribute('position',positions);
+  stock.setIndex(original);
+  stock.computeVertexNormals();
+  assert.deepEqual(g.attributes.normal.array,stock.attributes.normal.array);
+  assert.equal(g.attributes.uv.count,positions.count);
+});
