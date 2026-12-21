@@ -770,7 +770,14 @@ test('north of the tarn the cairn route has a clear graded strip and bounded str
 test('both new north arms connect to different landmarks on a clear dry grade and share the tile pool',()=>{
   const scene=new T.Scene(),world=createWorld({THREE:T,scene}),d=world.district;
   const sector=d.group.getObjectByName('Fifth sector: windfall and watch post');
-  assert.ok(sector.getObjectByName('Windfall: silver driftwood').count>=10);
+  const wood=sector.getObjectByName('Windfall: silver driftwood'), earth=sector.getObjectByName('Windfall: exposed root plate');
+  assert.equal(sector.children.filter(m=>m.name.startsWith('Windfall:')).length,2);
+  for(const m of [wood,earth])assert.ok(m.isInstancedMesh&&m.count===1&&m.receiveShadow&&!m.castShadow);
+  assert.ok((wood.geometry.index.count+earth.geometry.index.count)/3<2424);
+  for(const m of [wood,earth]){
+    const a=m.geometry.attributes.position;
+    for(let i=0;i<a.count;i++)assert.ok(districtRoadDistance(a.getX(i),a.getZ(i))>3.80);
+  }
   const court=sector.getObjectByName('Watch post: roofless lantern court');
   const limestone=court.getObjectByName('Watch post: chipped coursed limestone');
   const lantern=court.getObjectByName('Watch post: amber slit recess');
