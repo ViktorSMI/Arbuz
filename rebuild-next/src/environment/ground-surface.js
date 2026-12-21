@@ -37,7 +37,9 @@ export function createGroundSurface(T){
       const wide=noise(u,v,5,27+layer),medium=noise(u,v,19,41+layer);
       const grit=noise(u,v,57,12+layer),pore=noise(u,v,81,80+layer);
       const drift=noise(u,v,8,9+layer),rift=noise(u+(drift-.5)*.07,v,13,7+layer);
-      const A=cells(u+(wide-.5)*.057,v+(drift-.5)*.055,[16,19,11,27][layer],10+layer*13);
+      const A=layer===1?
+        cells(u+(wide-.5)*.068+(rift-.5)*.031,v+(drift-.5)*.072+(wide-.5)*.023,13,23):
+        cells(u+(wide-.5)*.057,v+(drift-.5)*.055,[16,19,11,27][layer],10+layer*13);
       const rim=s(.032,.21,A.edge),dressed=s(.054,.255,A.edge);
       if(layer===0){
         const moss=s(.31,.71,wide*.74+drift*.26);
@@ -48,11 +50,21 @@ export function createGroundSurface(T){
         tone[k]=.49+.20*(wide-.5)+.25*(medium-.5)+.13*(grit-.5)+.30*leaf+.044*sand-.04*moss;
         cover[k]=moss*.71+leaf*.28;
       }else if(layer===1){
-        const gravel=s(.25,.69,A.r)*rim*(1-s(.28,.64,A.dist))*(.58+.42*s(.21,.75,wide));
-        const dust=s(.20,.78,drift)*(.31+.69*medium);
-        relief[k]=.49*gravel+.16*medium+.08*dust+.081*grit+.032*pore;
-        tone[k]=.47+.27*gravel+.17*(medium-.5)+.19*(wide-.5)+.12*(grit-.5)+.12*(A.r-.5)*rim;
-        cover[k]=gravel;
+        // Fractured shale pressed into the road, with flatter load-bearing
+        // faces and fines caught in discontinuous seams.
+        const exposed=s(.25,.67,.63*wide+.37*drift);
+        const face=s(.35,.70,A.r)*s(.024,.160,A.edge)*(1-s(.43,.72,A.dist));
+        const packed=face*(.76+.24*s(.30,.75,wide));
+        const thread=A.dx*.59+A.dy*.81+.125*(rift-.5)-.30*(A.r-.53);
+        const fault=(1-s(.013,.087,Math.abs(thread)))*s(.32,.73,medium)*face;
+        const hair=(1-s(.019,.10,A.edge))*s(.52,.82,grit)*packed;
+        const dust=(1-packed)*(.35+.65*drift);
+        const fines=s(.53,.81,grit)*s(.30,.69,medium);
+        relief[k]=exposed*(.24*packed-.095*fault-.062*hair)+(.091+.052*(1-exposed))*medium
+          +.075*grit+.031*pore+.08*fines;
+        tone[k]=.445+exposed*(.286*packed-.108*fault-.078*hair)+.174*(wide-.5)
+          +.087*(grit-.5)+.073*dust+.061*fines;
+        cover[k]=.80*packed*exposed+.13*s(.45,.87,pore)*(1-packed);
       }else if(layer===2){
         const clast=s(.21,.66,A.r)*dressed*(1-s(.36,.76,A.dist))*(.48+.52*s(.22,.74,wide));
         const split=(1-s(.013,.112,Math.abs(rift-.52)))*s(.29,.65,wide)*dressed;
