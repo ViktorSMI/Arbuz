@@ -41,6 +41,7 @@ import {createVillageCanopy,fitsVillageCanopy} from './village-canopy.js';
 import {createFordGauge,fordGaugeCover} from './ford-gauge.js';
 import {createVillageMarket,MARKET_WELL} from './village-market.js';
 import {createSlateTarn,tarnGround,SLATE_TARN} from './slate-tarn.js';
+import {createTarnRoadCart} from './tarn-road-cart.js';
 import {createTarnSlateShoulder,tarnSlateShoulderCover} from './tarn-slate-shoulder.js';
 /* North district: the first bounded stretch, not the eventual 50-km map.
    One deterministic height field supplies the rendered ground, road strips,
@@ -188,6 +189,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   createCharcoalKiln(T,kiln,{height,grain,roadDistance});
   const tarn=new T.Group();tarn.name='Third sector: slate tarn and aqueduct';root.add(tarn);
   createSlateTarn(T,tarn,{height,grain});
+  createTarnRoadCart(T,tarn,{height,grain});
   createTarnSlateShoulder(T,tarn,{height,grain,distance:roadDistance});
   const landing=new T.Group();landing.name='Slate tarn: north-bank landing';tarn.add(landing);
   const landingSurface=createTarnLanding(T,landing,{height,grain});
