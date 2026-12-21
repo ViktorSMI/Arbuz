@@ -32,7 +32,13 @@ function land(x,t){
   const gully=Math.exp(-(((x-(channel+6*Math.sin(t*.054)))/(7.6+t*.06))**2));
   const erosion=(1.68*(noise(x+t*.71,8.2,48)-.5)+.76*(noise(x-t*1.47,4.6,17)-.5))
     *smooth(7,25,t);
-  return 7.1+.041*t+low+mid+high-3.7*gully*smooth(11,29,t)+erosion;
+  // Carve one distant pass between the existing shoulders. The entrance
+  // is offset and bends behind the right wall rather than repeating two
+  // symmetric peaks. The fine terrain seam and near apron stay untouched.
+  const col=6+.11*t+4.8*Math.sin(t*.06);
+  const pass=19*Math.exp(-(((x-col)/(12.5+t*.085))**2))*smooth(14.1,48,t)*(1-smooth(94,131,t));
+  const sideRavine=3.8*Math.exp(-(((x+32-.08*t)/13.1)**2))*mound(t-55,13,14)*smooth(14.1,21,t);
+  return 7.1+.041*t+low+mid+high-3.7*gully*smooth(11,29,t)+erosion-pass-sideRavine;
 }
 
 export function createNorthHorizon(T,{height,shade,material,left,dx,xSegments,seamZ}){
