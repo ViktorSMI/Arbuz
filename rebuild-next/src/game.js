@@ -1,3 +1,4 @@
+import {installStaticOrchardShadow} from './static-orchard-shadow.js';
 import {finiteLightShader} from './finite-light-shader.js';
 import {installSunShadowReuse} from './sun-shadow-reuse.js';
 import {saddleWind} from './saddle-wind.js';
@@ -504,4 +505,5 @@ if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
 installSunShadowReuse(T,renderer,scene,camera,sun,()=>
   (state.mode==='explore'&&state.player.z>=64)||(state.mode==='dungeon'&&state.crypt.inside),
 hero.root.getObjectByName('Knight cape'));
+installStaticOrchardShadow(T,renderer,scene,camera,sun,world.group,()=>state.mode==='fight');
 requestAnimationFrame(loop);
