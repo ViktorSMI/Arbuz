@@ -437,9 +437,15 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const marketCrownGroup=new T.Group();marketCrownGroup.name='Market north: windswept fir frame';zones.lodge.add(marketCrownGroup);
   const marketCrown=createMarketCanopyFrame(T,marketCrownGroup,boughs.material);
   const batches=new Map();
-  function add(zone,key,g,mat,x,y,z,sx,sy,sz,color=0xffffff,ry=0,rx=0,rz=0){
+  function add(zone,key,g,mat,x,y,z,sx,sy,sz,color=0xffffff,ry=0,rx=0,rz=0,rootDepth=0){
     let k=zone+':'+key,b=batches.get(k);if(!b){b={zone,key,g,mat,a:[]};batches.set(k,b);}
     q.setFromEuler(new T.Euler(rx,ry,rz));m.compose(p.set(x,y,z),q,s.set(sx,sy,sz));
+    if(rootDepth>0){
+      // Grow the base along the trunk's existing lean. Local y=+.5
+      // stays fixed, so the crown and the upper attachment do not move.
+      const e=m.elements,ratio=rootDepth/sy;
+      for(let i=0;i<3;i++){e[12+i]-=e[4+i]*ratio*.5;e[4+i]*=1+ratio;}
+    }
     b.a.push([m.clone(),new T.Color(color)]);
   }
   function frostPine(zone,x,z,H,index){
@@ -448,7 +454,12 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     const stockVillage=stand&&zone==='lodge'?fitsVillageCanopy(x,z,roadDistance(x,z)):null;
     if(stand){x=stand[2];z=stand[3];H*=stand[4];}
     const y=height(x,z),r=.12+H*.027,turn=plantRng()*6.28+(stand?.[7]??0);
-    add(zone,'Pine trunks',stem,natural,x,y+H*.43-(stand ? .032 : 0),z,r,H*.86,r,0x493d33,turn,.035*Math.sin(index));
+    // The steep upper cut can expose the downhill part of a flat cap,
+    // especially in the coarse tiles. Seat this existing stand deeper,
+    // without any new root meshes, crown movement or collision.
+    const rootDepth=zone==='ridge'&&z>83&&z<127&&districtRoadDistance(x,z)<10
+      ?Math.min(.88,.13+2.65*r):0;
+    add(zone,'Pine trunks',stem,natural,x,y+H*.43-(stand ? .032 : 0),z,r,H*.86,r,0x493d33,turn,.035*Math.sin(index),0,rootDepth);
     if(zone==='tarn'&&fitsNorthTarnRoadCanopy(x,z,0)){
       const d=districtRoadDistance(x,z);
       if(fitsNorthTarnRoadCanopy(x,z,d)){

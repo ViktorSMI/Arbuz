@@ -192,6 +192,39 @@ test('upper road props leave the default camera a clear sightline along the two 
   }
 });
 
+test('east-pass pine caps meet both terrain LODs without narrowing the road',()=>{
+  const scene=new T.Scene(),world=createWorld({THREE:T,scene}),terrain=world.district.terrain;
+  const caps=[],local=new T.Matrix4(),worldMatrix=new T.Matrix4(),v=new T.Vector3();
+  scene.updateMatrixWorld(true);
+  scene.traverse(mesh=>{
+    if(mesh.name!=='Pine trunks'||!mesh.isInstancedMesh)return;
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,local);worldMatrix.multiplyMatrices(mesh.matrixWorld,local);
+      const center=v.set(0,-.5,0).applyMatrix4(worldMatrix);
+      const distance=districtRoadDistance(center.x,center.z);
+      if(center.x<=2||center.z<=83||center.z>=127||distance>=10)continue;
+      const cap=[center.clone()];
+      for(let j=0;j<7;j++){
+        const a=j*Math.PI*2/7;
+        cap.push(v.set(Math.sin(a),-.5,Math.cos(a)).applyMatrix4(worldMatrix).clone());
+      }
+      caps.push(cap);
+    }
+  });
+  assert.equal(caps.length,24);
+  const ray=new T.Raycaster(),down=new T.Vector3(0,-1,0);
+  for(const p of [{x:0,z:10},{x:29,z:100},{x:39,z:113}]){
+    world.update(.016,0,{...p,vx:0,vz:0});scene.updateMatrixWorld(true);
+    const ground=[terrain.coarseMesh,...terrain.detailMeshes.filter(m=>m.visible)];
+    for(const cap of caps)for(const q of cap){
+      assert.ok(districtRoadDistance(q.x,q.z)>4.4);
+      ray.set(v.set(q.x,q.y+12,q.z),down);
+      const hit=ray.intersectObjects(ground,false)[0];
+      assert.ok(hit&&hit.point.y>q.y+.055,{p,q,height:hit?.point.y});
+    }
+  }
+});
+
 test('the upper pass leads to a traversable overlook rather than ending against the hillside',()=>{
   const scene=new T.Scene(),world=createWorld({THREE:T,scene}),terrain=world.district.terrain;
   const points=[[42,115],...PASS_EXTENSION],b=DISTRICT_BOUNDS;
