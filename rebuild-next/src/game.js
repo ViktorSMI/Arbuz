@@ -10,6 +10,7 @@ import {createRidgeSentinelMesh,combatTarget} from './ridge-sentinel.js';
 import {createKilnEmber} from './environment/kiln-ember.js';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createWorld,terrainHeight } from './world.js';
 import { createHero,heroTravelWeight } from './hero.js';
 import { createTerrainContactShadow } from './terrain-contact-shadow.js';
@@ -110,6 +111,31 @@ const amberMat=new T.MeshStandardMaterial({color:0x9a6243,emissive:0xe48449,emis
 function object(group,geo,mat,x,y,z){const mesh=new T.Mesh(geo,mat);mesh.position.set(x,y,z);mesh.receiveShadow=true;mesh.castShadow=true;group.add(mesh);return mesh;}
 const end=new T.Group();end.position.z=35;scene.add(end);
 const gateOne=new T.Group(),gateTwo=new T.Group();end.add(gateOne,gateTwo);
+// These opaque parts are rigid relative to their own animated parent.
+// Keep each material and its receive/cast flags, but submit it once for this barrier.
+function joinRearSeal(leaf){
+  const materials=new Map();
+  for(const mesh of leaf.children){
+    let parts=materials.get(mesh.material);
+    if(!parts)materials.set(mesh.material,parts=[]);
+    parts.push(mesh);
+  }
+  for(const [material,parts] of materials){
+    if(parts.length<2)continue;
+    const indexed=parts.every(mesh=>mesh.geometry.index);
+    const pieces=parts.map(mesh=>{
+      mesh.updateMatrix();
+      const g=!indexed&&mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone();
+      return g.applyMatrix4(mesh.matrix);
+    });
+    const geometry=mergeGeometries(pieces,false);
+    for(const p of pieces)p.dispose();
+    if(!geometry)continue;
+    for(const part of parts){leaf.remove(part);part.geometry.dispose();}
+    const batch=new T.Mesh(geometry,material);
+    batch.name='Arena: rigid rear seal';batch.castShadow=batch.receiveShadow=true;leaf.add(batch);
+  }
+}
 for(const [side,g] of [[-1,gateOne],[1,gateTwo]]){
   for(let i=0;i<5;i++){
     const panel=object(g,new T.BoxGeometry(.39,3.15,.17),grainMat,side*(.21+i*.41),1.56,0);
@@ -128,6 +154,7 @@ for(let j=0;j<9;j++){
 }
 object(southSeal,new T.BoxGeometry(4.32,.098,.133),edgeMat,0,.48,0);
 object(southSeal,new T.BoxGeometry(4.30,.08,.137),grainMat,0,1.34,0);
+joinRearSeal(southSeal);
 const exitLight=new T.PointLight(0xffbc7e,0,10,2);exitLight.position.set(0,2.5,36.6);scene.add(exitLight);
 
 const puddleGeo=(()=>{
