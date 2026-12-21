@@ -1808,3 +1808,29 @@ test('saddle gusts are dormant in the gate reflection and activate only in explo
   gusts.update(10,{z:421.4},true);
   assert.equal(gusts.root.visible,false);
 });
+
+test('village slate courses stay inside the old chase hull and a single roof batch budget',async()=>{
+ const {villageSlateRoof}=await import('./src/environment/village-slate-roofs.js');
+ const roof=villageSlateRoof(T),{position:p,normal:n,uv}=roof.attributes;
+ assert.equal(p.count%3,0);
+ assert.ok(p.count/3>6&&p.count/3<=360);
+ assert.equal(p.count,n.count);
+ assert.equal(p.count,uv.count);
+ const eps=1e-6;
+ let recess=0;
+ for(let i=0;i<p.count;i++){
+  const x=Math.abs(p.getX(i)),y=p.getY(i),z=Math.abs(p.getZ(i)),cap=.46*(1-x/.57);
+  assert.ok(x<=.57+eps&&z<=.55+eps&&y>=-eps&&y<=cap+eps);
+  recess=Math.max(recess,cap-y);
+  assert.ok(Number.isFinite(n.getX(i)+n.getY(i)+n.getZ(i)+uv.getX(i)+uv.getY(i)));
+ }
+ assert.ok(recess>.015,'slate seams have depth without protruding into camera paths');
+ // The two gables retain the original sky-facing corner normals.
+ const stock=new T.BufferGeometry();
+ stock.setAttribute('position',new T.Float32BufferAttribute([-.57,0,-.55,.57,0,-.55,0,.46,-.55,-.57,0,.55,.57,0,.55,0,.46,.55],3));
+ stock.setIndex([0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4]);stock.computeVertexNormals();
+ for(const [j,k] of [0,2,1,3,4,5].entries()){
+  const a=new T.Vector3().fromBufferAttribute(n,p.count-6+j),b=new T.Vector3().fromBufferAttribute(stock.attributes.normal,k);
+  assert.ok(a.distanceTo(b)<1e-6);
+ }
+});

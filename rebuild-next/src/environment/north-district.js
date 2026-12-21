@@ -1,3 +1,4 @@
+import {villageSlateRoof} from './village-slate-roofs.js';
 import {westVillageStand} from './west-village-stand.js';
 import {installDistrictStaticBounds} from './district-static-bounds.js';
 import {installRoadRibbonClip} from './road-ribbon-clip.js';
@@ -390,11 +391,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     for(let i=0;i<n;i++){const u=(i+1)%n,k=i+n,v=u+n;idx.push(i,u,k,k,u,v,k,v,tip);}
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));g.setIndex(idx);g.computeVertexNormals();return g;
   })();
-  const roofG=(()=>{
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.Float32BufferAttribute([-.57,0,-.55,.57,0,-.55,0,.46,-.55,-.57,0,.55,.57,0,.55,0,.46,.55],3));
-    g.setIndex([0,2,1,3,4,5,0,3,5,0,5,2,1,2,5,1,5,4]);g.computeVertexNormals();return g;
-  })();
+  const roofG=villageSlateRoof(T);
   const kilnPines=new T.Group();kilnPines.name='Charcoal spur: retained pine crowns';sector.add(kilnPines);
   const zones={kilnPines,lodge:new T.Group(),ridge:new T.Group(),forest:new T.Group(),saddle:sector,tarn,cairn,farFork};
   createEasternRoadCut(T,zones.forest,{height,grain,distance:roadDistance});
@@ -518,7 +515,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     const [X,Z]=V(0,-d*.5-.024);
     add('lodge','Farmstead footings',box,stone,x,y-.10,z,w*LODGE_FOOTING_SCALE[0],.58,d*LODGE_FOOTING_SCALE[1],0x585752,turn);
     add('lodge','Timber lodges',box,natural,x,y+h*.5,z,w,h,d,col,turn);
-    add('lodge','Steep slate roofs',roofG,roofMat,x,y+h-.02,z,w,h*.88,d,0x3b4c55,turn);
+    add('lodge','Steep slate roofs',roofG,roofMat,x,y+h-.02,z,w,h*.88,d,
+      x<-35.0?0x48504d:x<-27?0x465764:0x3f4e59,turn);
     const [cx,cz]=V(w*.21,d*.18);
     add('lodge','Slate chimney stacks',box,stone,cx,y+h*1.24,cz,.54,1.45,.63,0x5a5650,turn);
     if(x===DISTRICT_HOUSES[0][0]&&z===DISTRICT_HOUSES[0][1]){
