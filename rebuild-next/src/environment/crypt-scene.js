@@ -1,4 +1,5 @@
 import {CRYPT_ENTRY,CRYPT_ROOMS,CRYPT_GATE,CRYPT_LOOT,cryptInterior,cryptHeight,cryptPose} from '../crypt.js';
+import {createCryptPortalMasonry} from './crypt-portal-masonry.js';
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const smooth=t=>t*t*(3-2*t);
@@ -37,13 +38,7 @@ export function createCryptEntry(T,parent,height){
   }
   for(const h of [.35,1.31])block(T,root,iron,x+.177,g+h,z,.047,.075,1.47);
   const ring=new T.Mesh(new T.TorusGeometry(.131,.023,8,20),bronze);ring.rotation.y=Math.PI*.5;ring.position.set(x+.19,g+.94,z-.40);root.add(ring);
-  for(const wing of [-1,1]){
-    for(let j=0;j<4;j++)block(T,root,slabs[(j+wing+5)%4],x-.08,g+.15+j*.365,z+wing*(.93+.035*noise(wing,j)),1.15,.41,.39,.018*Math.sin(j),.033*Math.sin(j+wing),.045*Math.sin(j*wing));
-  }
-  for(let j=0;j<9;j++){
-    const a=Math.PI*(j+.5)/9;
-    block(T,root,slabs[(j+2)%4],x-.03,g+1.46+Math.sin(a)*.62,z+Math.cos(a)*.82,1.14,.29,.315,a-Math.PI*.5,0,.02*Math.sin(j));
-  }
+  createCryptPortalMasonry(T,root,{x,y:g,z,rough});
   block(T,root,slabs[2],x+.28,g+.012,z,1.41,.16,1.70,0,.03,.01);
   // The foundry-colored lamps read from the village path without signposts
   // or a flare. Flat, buried step-stones lead the eye to the iron ring.
