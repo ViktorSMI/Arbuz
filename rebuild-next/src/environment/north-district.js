@@ -34,6 +34,7 @@ import {createPineBoughs} from './pine-boughs.js';
 import {createTerrainTiles} from './district-terrain-tiles.js';
 import {createRoadIndex} from './road-index.js';
 import {createForestSeep,forestSeepCover} from './forest-seep.js';
+import {createEasternRoadCut} from './eastern-road-cut.js';
 import {createCreek} from './wooded-saddle.js';
 import {createFordPines,fitsFordPines} from './ford-pines.js';
 import {createVillageCanopy,fitsVillageCanopy} from './village-canopy.js';
@@ -373,6 +374,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   })();
   const kilnPines=new T.Group();kilnPines.name='Charcoal spur: retained pine crowns';sector.add(kilnPines);
   const zones={kilnPines,lodge:new T.Group(),ridge:new T.Group(),forest:new T.Group(),saddle:sector,tarn,cairn,farFork};
+  createEasternRoadCut(T,zones.forest,{height,grain,distance:roadDistance});
   for(const z of Object.values(zones))if(z!==sector&&z!==tarn&&z!==cairn&&z!==farFork&&z!==kilnPines)root.add(z);
   const villageCrownGroup=new T.Group();villageCrownGroup.name='Village approach: feathered fir canopy';zones.lodge.add(villageCrownGroup);
   const villageCanopy=createVillageCanopy(T,villageCrownGroup,boughs.material);
