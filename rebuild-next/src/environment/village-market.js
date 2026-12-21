@@ -1,3 +1,4 @@
+import {createMarketStoneCourt} from './market-stone-court.js';
 import {createMarketStoneWell} from './market-stone-well.js';
 import {addProduceStall} from './produce-stall.js';
 import {createMarketWaylamp} from './market-waylamp.js';
@@ -8,7 +9,7 @@ export const MARKET_STALLS=Object.freeze([
   Object.freeze({x:-29.5,z:112.5,yaw:.36,w:3.45,d:2.55,tint:0x8b5540}),
   Object.freeze({x:-29.9,z:115.2,yaw:.68,w:2.70,d:1.91,tint:0x696f5d})
 ]);
-export function createVillageMarket(T,group,{height,grain}){
+export function createVillageMarket(T,group,{height,grain,distance}){
   createMarketWaylamp(T,group,{height,grain});
   const p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3(),e=new T.Euler(),M=new T.Matrix4();
   const box=new T.BoxGeometry(1,1,1),roof=new T.BufferGeometry(),pieces=new Map();
@@ -19,7 +20,6 @@ export function createVillageMarket(T,group,{height,grain}){
   const defaultMat=new T.MeshStandardMaterial({map:grain,roughness:.87});
   const cloth=new T.MeshStandardMaterial({map:grain,roughness:.94,side:T.DoubleSide});
   const glow=new T.MeshStandardMaterial({color:0xffffff,emissive:0xfaa265,emissiveIntensity:1.0});
-  const slate=[0x707669,0x555d56,0x626a63,0x7d7d6e,0x504f46];
   const timber=0x4c3b30;
   function add(key,px,py,pz,sx,sy,sz,color,yaw=0,roll=0,shape=box,mat=defaultMat){
     if(!pieces.has(key))pieces.set(key,{shape,mat,items:[]});
@@ -35,17 +35,7 @@ export function createVillageMarket(T,group,{height,grain}){
     add('Market: ironwork',px,y+1.83,pz,.21,.35,.20,0x3c3d35);
     add('Market: amber glass',px,y+1.83,pz-.11,.115,.20,.025,0xffd89c,0,0,box,glow);
   }
-  // Irregular stone apron, fade by thinning near the edge. Use the same
-  // height function as locomotion (tops at most 3cm above it).
-  for(let iz=-7;iz<=7;iz++)for(let ix=-8;ix<=8;ix++){
-    const ox=ix*.47+.10*Math.sin(ix*2+iz),oz=iz*.53+.075*Math.cos(iz*2.81+ix);
-    const r=Math.hypot(ox/4.0,oz/4.1);
-    const skip=(Math.sin(ix*12.8+iz*81.3)*40426)%1;
-    if(r>.995||r<.33||Math.abs(skip)<r*r*.48)continue;
-    const px=x+ox,pz=z+oz,py=height(px,pz);
-    add('Market: wet apron',px,py-.021,pz,.38+.045*Math.cos(ix*.67+iz),.075,.43+.06*Math.cos(iz*2+ix),
-      slate[(ix*5+iz+61)%5],.22*Math.sin(ix+2.51*iz),.044*Math.sin(iz*1.34+ix));
-  }
+  createMarketStoneCourt(T,group,{x,z,height,distance,material:defaultMat});
   for(const S of MARKET_STALLS){
     const B=height(S.x,S.z),c=Math.cos(S.yaw),s=Math.sin(S.yaw);
     const part=(key,a,b,dy,sx,sy,sz,tint,roll=0,g=box,mat=defaultMat)=>add(key,S.x+c*a+s*b,B+dy,S.z-s*a+c*b,sx,sy,sz,tint,S.yaw,roll,g,mat);

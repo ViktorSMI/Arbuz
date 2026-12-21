@@ -235,7 +235,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   createWindSaddleSurveyRemnant(T,windSaddle,{height,grain});
   const windGusts=createWindGusts(T,windSaddle,{height,grain});
   const market=new T.Group();market.name='Village: Well Market Square';root.add(market);
-  createVillageMarket(T,market,{height,grain});
+  createVillageMarket(T,market,{height,grain,distance:roadDistance});
   const yards=new T.Group();yards.name='Village: connected working yards';root.add(yards);
   createVillageYards(T,yards,{height,grain,roadDistance});
   const westTerrace=createWestTerrace(T,root,{height,grain});

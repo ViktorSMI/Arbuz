@@ -381,6 +381,22 @@ test('the well market forms a loop with both lanes graded and clear of existing 
   const loop=[...VILLAGE_PATH.slice(4),...MARKET_APPROACH,...MARKET_RETURN.slice(1)];
   assert.deepEqual(loop[0],loop.at(-1));
   const group=scene.getObjectByName('Village: Well Market Square');
+  const apron=group.getObjectByName('Market: wet apron');
+  assert.ok(apron?.isMesh&&apron.receiveShadow&&!apron.castShadow);
+  const paving=apron.geometry.attributes.position;
+  assert.ok(paving.count<118*36);
+  const tile=[new T.Vector3(),new T.Vector3(),new T.Vector3()],u=new T.Vector3(),v=new T.Vector3();
+  for(let j=0;j<paving.count;j+=3){
+    tile.forEach((p,i)=>p.fromBufferAttribute(paving,j+i));
+    u.subVectors(tile[1],tile[0]);v.subVectors(tile[2],tile[0]);
+    if(u.cross(v).normalize().y<.6)continue; // only the walking surface
+    for(const {x,y,z} of tile){
+      const rise=y-terrainHeight(x,z);
+      assert.ok(rise>0&&rise<.040,{x,y,z,rise});
+      assert.ok(districtRoadDistance(x,z)>=1.51,{x,z});
+      assert.ok(Math.hypot(x-MARKET_WELL.x,z-MARKET_WELL.z)>MARKET_WELL.radius,{x,z});
+    }
+  }
   const blockers=[];
   group.traverse(o=>{if(o.isMesh&&!/apron|still well water/i.test(o.name))blockers.push(o);});
   assert.ok(blockers.length>=5);
