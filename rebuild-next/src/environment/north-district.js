@@ -1,3 +1,4 @@
+import {installDistrictStaticBounds} from './district-static-bounds.js';
 import {installRoadRibbonClip} from './road-ribbon-clip.js';
 import {installLodgeCrownSubsets} from './lodge-crown-subsets.js';
 import {createMarketCanopyFrame,fitsMarketCanopyFrame} from './market-canopy-frame.js';
@@ -323,6 +324,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   });
   const northHorizon=createNorthHorizon(T,{height,shade:shadeTerrain,material:terrainMaterial,left,dx:STEP_X,xSegments:wide,seamZ:top+deep*dz});
   root.add(northHorizon);
+  const staticBounds=[northHorizon];
   // Road ribbons follow the exact same height function and fade into the
   // coarse terrain color. At the junction faded edges can overlap harmlessly.
   const rp=[],rc=[],ruv=[],ri=[];
@@ -600,7 +602,10 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     for(let i=0;i<b.a.length;i++){mesh.setMatrixAt(i,b.a[i][0]);mesh.setColorAt(i,b.a[i][1]);}
     zones[b.zone].add(mesh);
     if(b.zone==='lodge'&&b.key==='Pine branches')installLodgeCrownSubsets(T,scene,mesh);
+    if((b.zone==='forest'||b.zone==='ridge'||b.zone==='saddle'||b.zone==='tarn')&&
+      (b.key==='Pine branches'||b.key==='Pine trunks'))staticBounds.push(mesh);
   }
+  installDistrictStaticBounds(T,scene,staticBounds);
   // This milestone is a *fixed* district. Rendering batches are toggled at
   // coarse regional thresholds; no streamed kilometer-level world exists yet.
   function update(player,t=0){

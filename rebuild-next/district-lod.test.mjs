@@ -1737,3 +1737,41 @@ test('road ribbons only trim original index ends outside each camera frustum',()
  assert.deepEqual(index,imageIndex);
  assert.ok(skipped>10000&&kept>1000);
 });
+
+test('tight static world bounds preserve visibility across nested passes and changing input',async()=>{
+ const {installDistrictStaticBounds}=await import('./src/environment/district-static-bounds.js');
+ const scene=new T.Scene(),parent=new T.Group();
+ scene.add(parent);
+ const g=new T.BoxGeometry(1,1,1),m=new T.MeshStandardMaterial();
+ const mesh=(x,instanced=false)=>{
+   const o=instanced?new T.InstancedMesh(g,m,1):new T.Mesh(g,m);
+   o.position.set(x,0,0);
+   parent.add(o);return o;
+ };
+ const tight=mesh(100,true),inFrame=mesh(0),nativeOff=mesh(100),caster=mesh(100);
+ nativeOff.visible=false;caster.castShadow=true;
+ const render={xr:{isPresenting:false}},main=new T.PerspectiveCamera(48,1.8,.12,145),
+       auxiliary=new T.PerspectiveCamera(48,1.8,.12,145);
+ main.position.set(0,0,3);main.lookAt(0,0,0);main.updateMatrixWorld();
+ auxiliary.position.set(100,0,3);auxiliary.lookAt(100,0,0);auxiliary.updateMatrixWorld();
+ const visible=()=>[tight,inFrame,nativeOff,caster].map(o=>o.visible);
+ installDistrictStaticBounds(T,scene,[tight,inFrame,nativeOff,caster]);
+ scene.updateMatrixWorld(true);
+ scene.onBeforeRender(render,scene,main,null);
+ assert.deepEqual(visible(),[false,true,false,true]);
+ scene.onBeforeRender(render,scene,auxiliary,{});
+ assert.deepEqual(visible(),[true,true,false,true]);
+ scene.onAfterRender(render,scene,auxiliary);
+ assert.deepEqual(visible(),[false,true,false,true]);
+ scene.onAfterRender(render,scene,main);
+ assert.deepEqual(visible(),[true,true,false,true]);
+ // Renderers and future changing instance data fall back to native culling.
+ render.xr.isPresenting=true;
+ scene.onBeforeRender(render,scene,main,null);
+ assert.deepEqual(visible(),[true,true,false,true]);
+ scene.onAfterRender(render,scene,main);
+ render.xr.isPresenting=false;tight.instanceMatrix.needsUpdate=true;
+ scene.onBeforeRender(render,scene,main,null);
+ assert.deepEqual(visible(),[true,true,false,true]);
+ scene.onAfterRender(render,scene,main);
+});
