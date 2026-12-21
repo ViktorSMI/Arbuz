@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {createHash} from 'node:crypto';
+import {createArenaWater} from './src/environment/arena-water.js';
 import {MARKET_WELL,MARKET_STALLS} from './src/environment/village-market.js';
 import assert from 'node:assert/strict';
 import * as T from 'three';
@@ -13,6 +15,25 @@ import {CHARCOAL_SPUR,CHARCOAL_KILN_WALLS,charcoalCover,gradeCharcoalSpur} from 
 import {VILLAGE_SHORTCUT,VILLAGE_YARDS,VILLAGE_WORKBENCH,gradeShortcut,shortcutDistance,yardCover} from './src/environment/village-yard-layout.js';
 import {createRidgeScree} from './src/environment/ridge-scree.js';
 import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,RIDGE_LOOP,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
+test('wet arena mask stays byte-exact with empty and irregular paver fields',()=>{
+  const tiles=[];
+  for(let row=-12;row<=12;row++)for(let col=-11;col<=11;col++){
+    const yaw=.23*Math.sin(col*1.98+row*.72);
+    tiles.push({row,col,x:col*.98+(row%2?.46:0),z:25+row*.86,c:Math.cos(yaw),s:Math.sin(yaw),
+      sx:.72+.23*Math.sin(row*.8+col*.72)**2,sz:.72+.12*Math.cos(col*.9-row*.31)**2,
+      top:-.017+.083*Math.sin(row*.70+col*.46)});
+  }
+  for(const [grid,expected] of [
+    [[],'c80e627a114ca3d936e6fe82e57584e49a755e6448b13825c62565d314e16dc9'],
+    [tiles,'8232d8af37e378878229620eb8cf591b7c122c9b942b797230c30658c44ad691']
+  ]){
+    const material=new T.MeshStandardMaterial(),shader={uniforms:{},vertexShader:'',fragmentShader:''};
+    createArenaWater(T,material,grid);material.onBeforeCompile(shader);
+    const image=shader.uniforms.rainMask.value.image;
+    assert.equal(image.width,320);assert.equal(image.height,320);
+    assert.equal(createHash('sha256').update(image.data).digest('hex'),expected);
+  }
+});
 test('district support heights stay fixed across blend boundaries and active landmarks',()=>{
   // Legacy support samples: orchard splice, conservative stream band,
   // and active blends along both branches and the north route.

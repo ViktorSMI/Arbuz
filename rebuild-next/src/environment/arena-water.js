@@ -6,7 +6,12 @@ export function createArenaWater(T, pavingMaterial, tiles) {
   const tileGrid=new Map(tiles.map(tile=>[tile.row*32+tile.col,tile]));
   const unit=(v)=>Math.min(1,Math.max(0,v));
   const sm=(a,b,x)=>{const n=unit((x-a)/(b-a));return n*n*(3-2*n);};
-  const pCold=[[3.1,23.05,1.95,1.38,.14],[-4.6,21.43,1.55,1.91,-.49],[-3.4,29.25,1.25,1.70,-.13],[5.10,28.2,1.63,2.02,.43],[1.47,30.4,1.1,.87,.2]];
+  const pCold=[[3.1,23.05,1.95,1.38,.14],[-4.6,21.43,1.55,1.91,-.49],[-3.4,29.25,1.25,1.70,-.13],[5.10,28.2,1.63,2.02,.43],[1.47,30.4,1.1,.87,.2]]
+    .map(([x,z,rx,rz,phi])=>{
+      const a=Math.cos(phi),b=Math.sin(phi);
+      const dx=1.29*Math.hypot(a*rx,b*rz),dz=1.29*Math.hypot(b*rx,a*rz);
+      return {x,z,rx,rz,a,b,left:x-dx,right:x+dx,front:z-dz,back:z+dz};
+    });
   const bin=(x,y)=>{let k=Math.imul(x+134,1640531527)^Math.imul(y+71,3266489917);k=Math.imul(k^(k>>>16),2246822519);return ((k^(k>>>13))>>>0)/4294967296;};
   const noise=(x,y)=>{
     const i=Math.floor(x),j=Math.floor(y),u=sm(0,1,x-i),v=sm(0,1,y-j);
@@ -15,6 +20,27 @@ export function createArenaWater(T, pavingMaterial, tiles) {
   for(let v=0;v<res;v++)for(let u=0;u<res;u++){
     const x=x0+span*(u+.5)/res,z=z0+span*(v+.5)/res,index=(v*res+u)*4;
     const r=Math.hypot(x,z-25), edge=1-sm(9.25,9.87,r);
+    pixels[index+3]=255;
+    // Outside the film all color channels are zero. Farther than the
+    // largest possible noise expansion of every puddle, only green film
+    // remains; it does not depend on the paver joints.
+    if(edge===0)continue;
+    let possible=false;
+    for(let i=0;i<pCold.length;i++){
+      const p=pCold[i];
+      if(x>=p.left&&x<=p.right&&z>=p.front&&z<=p.back){possible=true;break;}
+    }
+    if(!possible){pixels[index+1]=Math.round(255*unit(edge*.095));continue;}
+    const n=noise(x*1.9+17,z*1.36),micro=noise(x*8.4,z*7.3);
+    let D=0;
+    for(let i=0;i<pCold.length;i++){
+      const p=pCold[i];
+      if(x<p.left||x>p.right||z<p.front||z>p.back)continue;
+      const xOffset=x-p.x,zOffset=z-p.z;
+      const xx=(p.a*xOffset-p.b*zOffset)/p.rx,zz=(p.b*xOffset+p.a*zOffset)/p.rz;
+      D=Math.max(D,1-Math.hypot(xx,zz)+.34*(n-.5)+.22*(micro-.5));
+    }
+    if(D<=.01){pixels[index+1]=Math.round(255*unit(edge*.095));continue;}
     const clear=sm(1.84,4.0,Math.hypot(x*.98,(z-24.9)*.87));
     let dist=4,top=-.025;
     const row=Math.round((z-25)/.86);
@@ -28,13 +54,6 @@ export function createArenaWater(T, pavingMaterial, tiles) {
         if(center<dist){dist=center;top=tile.top;}
       }
     }
-    const n=noise(x*1.9+17,z*1.36),micro=noise(x*8.4,z*7.3);
-    let D=0;
-    for(const [cx,cz,rx,rz,phi] of pCold){
-      const dx=x-cx,dz=z-cz,a=Math.cos(phi),b=Math.sin(phi);
-      const xx=(a*dx-b*dz)/rx,zz=(b*dx+a*dz)/rz;
-      D=Math.max(D,1-Math.hypot(xx,zz)+.34*(n-.5)+.22*(micro-.5));
-    }
     const seam=sm(-.115,.030,dist),low=1-sm(-.020,.013,top);
     // Prefer to finish along a joint: a wet paver gives way to a matte paver
     // at one shared edge. Closely spaced pavers can still share pooled water.
@@ -45,7 +64,7 @@ export function createArenaWater(T, pavingMaterial, tiles) {
     const film=edge*(.095+.37*edgeFilm+.38*pooled+.22*jointWater);
     const reflection=edge*clear*(.10*edgeFilm+.47*pooled+.25*jointWater)*(.58+.42*sm(.05,.83,n));
     pixels[index]=Math.round(255*unit(reflection));pixels[index+1]=Math.round(255*unit(film));
-    pixels[index+2]=Math.round(255*unit(pooled));pixels[index+3]=255;
+    pixels[index+2]=Math.round(255*unit(pooled));
   }
   const mask=new T.DataTexture(pixels,res,res,T.RGBAFormat);mask.minFilter=mask.magFilter=T.LinearFilter;mask.needsUpdate=true;
   const coordinates='vec2((vWetWorld.x+10.8)/21.6,(vWetWorld.z-14.2)/21.6)';
