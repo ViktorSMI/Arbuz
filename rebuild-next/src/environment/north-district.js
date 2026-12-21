@@ -7,6 +7,7 @@ import {installGroundSurface} from './ground-surface.js';
 import {createWaystationCache} from './waystation-cache.js';
 import {createForkBreach} from './fork-breach.js';
 import {createTarnSignal} from './tarn-signal.js';
+import {createWindSaddleSurveyRemnant} from './wind-saddle-survey-remnant.js';
 import {WIND_SADDLE_TRAIL,WIND_SADDLE_LOOKOUT,gradeWindSaddle,windSaddleCover,createWindSaddle} from './wind-saddle.js';
 import {createMeridianWaystation} from './meridian-waystation.js';
 import {MERIDIAN_WAYSTATION_TRAIL,meridianWaystationCover} from './meridian-waystation-layout.js';
@@ -222,6 +223,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const waystationCache=createWaystationCache(T,basinSector,{height,grain});
   const windSaddle=new T.Group();windSaddle.name='Eighth sector: wind saddle pass';root.add(windSaddle);
   createWindSaddle(T,windSaddle,{height,grain});
+  createWindSaddleSurveyRemnant(T,windSaddle,{height,grain});
   const windGusts=createWindGusts(T,windSaddle,{height,grain});
   const market=new T.Group();market.name='Village: Well Market Square';root.add(market);
   createVillageMarket(T,market,{height,grain});
