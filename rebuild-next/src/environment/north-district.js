@@ -1,3 +1,4 @@
+import {installNorthForkMineralFace,installNorthForkBedrock} from './north-fork-mineral-face.js';
 import {createNorthTarnRoadCanopy,fitsNorthTarnRoadCanopy} from './north-tarn-road-canopy.js';
 import {createWestTerrace,westTerraceCover} from './west-terrace.js';
 import {createWindGusts} from './wind-gusts.js';
@@ -200,6 +201,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const tarnSignal=createTarnSignal(T,tarn,{height,grain});
   const cairn=new T.Group();cairn.name='Fourth sector: north slate cut';root.add(cairn);
   createCairnCut(T,cairn,{height,grain});
+  installNorthForkBedrock(cairn);
   createCairnDrainageRemnant(T,cairn,{height,grain});
   createSlateQuarry(T,cairn,{height,grain});
   const farFork=new T.Group();farFork.name='Fifth sector: windfall and watch post';root.add(farFork);
@@ -304,6 +306,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   }
   const terrainMaterial=installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro),ridgeMicro);
   if(groundSurface)installGroundSurface(terrainMaterial,groundSurface,'terrain');
+  installNorthForkMineralFace(terrainMaterial);
   const terrain=createTerrainTiles(T,statics,{
     left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:NORTH_TERRAIN_ROWS,height,material:terrainMaterial,shade:shadeTerrain
   });

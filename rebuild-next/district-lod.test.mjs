@@ -1447,3 +1447,20 @@ test('western village crown profiles reuse only their existing rooted trees',asy
   }
   assert.deepEqual(seen,want);
 });
+
+test('mineral bedding stays off both northern roads and their playable connectors',async()=>{
+  const {northForkFaceMask}=await import('./src/environment/north-fork-mineral-face.js');
+  const {FORK_PORTAGE}=await import('./src/environment/fork-portage.js');
+  const {FORK_CUT}=await import('./src/environment/fork-breach.js');
+  for(const road of [CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,FORK_PORTAGE,FORK_CUT])for(let i=1;i<road.length;i++){
+    const [x,z]=road[i-1],[a,b]=road[i],dx=a-x,dz=b-z,n=Math.hypot(dx,dz),samples=Math.ceil(n*12);
+    for(let j=0;j<=samples;j++)for(const offset of [-2.1,-1.05,0,1.05,2.1]){
+      const px=x+dx*j/samples+dz*offset/n,pz=z+dz*j/samples-dx*offset/n;
+      assert.equal(northForkFaceMask(px,pz),0,{px,pz});
+    }
+  }
+  let strength=0;
+  for(let x=10;x<=21;x+=.25)for(let z=252;z<=267;z+=.25)strength=Math.max(strength,northForkFaceMask(x,z));
+  assert.ok(strength>.38,'the bedding should still show in at least part of its intended rock footprint');
+  assert.equal(northForkFaceMask(-31.3,106),0);
+});
