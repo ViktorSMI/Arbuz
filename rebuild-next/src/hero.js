@@ -554,9 +554,9 @@ export function createHero(T) {
     }
   }
   let turnClearance=0, rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
-  let rollBrace=0,strikeBrace=0,priorBrace=0;
+  let rollBrace=0,strikeBrace=0,priorBrace=0,rollGuardPending=0,rollGuardAge=0,rollGuardVisual=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
-  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,guardBreak=-1,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false,wind=0}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,guardCatch=false,guardBreak=-1,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false,wind=0}={}) {
     move=cap(move);
     // The simulation already owns guard, stamina and parry timing. This
     // blend only shows its held stance; it cannot queue or extend a block.
@@ -569,7 +569,33 @@ export function createHero(T) {
     // On a failed catch, the blade yields before ordinary guard recovery.
     // A confirmed catch still owns the contact frame if hits share a render.
     const crush=guardBreak<0||guardImpact?0:rise(guardBreak/.042)*(1-rise((guardBreak-.075)/.125));
-    const brace=state.guard*(1-.68*crush);
+    // A dodge can finish one fixed tick before held guard is eligible.
+    // Accelerate the visible raise out of the opening pose. The original
+    // guard clock still owns contact and a confirmed catch stays immediate.
+    const poseDt=Math.min(dt,.065);
+    if(dodge<0&&cloakCycle.lastDodge>=0)rollGuardPending=.058;
+    if(!guardable||guardImpact||guardCatch||hit>=0){
+      rollGuardPending=0;rollGuardAge=0;rollGuardVisual=-1;
+    }else if(!guard){
+      rollGuardPending=Math.max(0,rollGuardPending-poseDt);
+    }else if(rollGuardPending>0){
+      rollGuardVisual=0;rollGuardAge=0;rollGuardPending=0;
+    }
+    if(rollGuardVisual>=0){
+      if(guard){
+        // Integrate the eased raise rate so the acceleration is not tied
+        // to presentation rate. Do not catch up in one late frame.
+        const tau=.055,next=rollGuardAge+poseDt;
+        const advance=poseDt-tau*(Math.exp(-rollGuardAge/tau)-Math.exp(-next/tau));
+        rollGuardVisual=lerp(rollGuardVisual,1,1-Math.exp(-17*advance));
+        rollGuardAge=next;
+      }else{
+        rollGuardVisual*=Math.exp(-21*poseDt);
+        rollGuardAge=0;
+      }
+      if(Math.abs(state.guard-rollGuardVisual)<.001)rollGuardVisual=-1;
+    }
+    const brace=(rollGuardVisual<0?state.guard:Math.min(state.guard,rollGuardVisual))*(1-.68*crush);
     // Starting a roll already releases the gameplay block. Let the last
     // visible brace fold into the roll instead of snapping the raised blade.
     if(dodge>=0&&cloakCycle.lastDodge<0)rollBrace=priorBrace;

@@ -271,6 +271,7 @@ function gameInput(){
   pressed.clear();pointerPressed.clear();return i;
 }
 const guardClashes=[],guardClashPoint=new T.Vector3();
+let guardCatchThisFrame=false;
 let lastGuardClash=null;
 function guardSparks(kind,x,y,z){
   if(kind==='parry')particles.burst(x,y,z,[1,.82,.46],37,5.2);
@@ -319,6 +320,7 @@ function effect(ev){
   if(id==='ember-rest')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.20,ev.z,[1,.61,.28],14,1.25);
   if(id==='hurt'){flash=.86;bump=.28;particles.burst(p.x,groundAt(p.x,p.z)+.83,p.z,[1,.14,.07],18,3.3);}
   if(id==='parry'||id==='block'){
+    guardCatchThisFrame=true;
     if(id==='parry')bump=.14;
     const y=groundAt(p.x,p.z)+(id==='parry'?1.1:1);
     // Compose the stance first so a clean parry flashes on the drawn sword.
@@ -430,7 +432,7 @@ function updateView(dt){
   bossShadow.position.set(b.x,by+.028,b.z);bossShadow.visible=guardian.root.visible;
   const sprintPose=p.sprinting&&p.sprintTravel>5.65
     &&p.sprintAxisX*Math.sin(p.face)+p.sprintAxisZ*Math.cos(p.face)>.70;
-  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:inside?cryptHeight:mode==='explore'?terrainHeight:undefined,dt,move:heroTravelWeight(mode,p),attack:p.attack,airCut:p.attackKind==='air',runCut:p.attackKind==='run',guard:p.block,guardImpact:guardClashes.some(hit=>hit.mode===mode),guardBreak:p.guardBrokenAt<0?-1:state.t-p.guardBrokenAt,sprint:sprintPose,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,jump:p.airTime,verticalSpeed:p.airV,land:p.landTime,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death',wind});
+  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:inside?cryptHeight:mode==='explore'?terrainHeight:undefined,dt,move:heroTravelWeight(mode,p),attack:p.attack,airCut:p.attackKind==='air',runCut:p.attackKind==='run',guard:p.block,guardImpact:guardClashes.some(hit=>hit.mode===mode),guardCatch:guardCatchThisFrame,guardBreak:p.guardBrokenAt<0?-1:state.t-p.guardBrokenAt,sprint:sprintPose,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,jump:p.airTime,verticalSpeed:p.airV,land:p.landTime,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death',wind});
   guardian.update({...bossPose(b),time:state.t,hit:b.hit,blockedAge:b.closeBlockAt<0?-1:state.t-b.closeBlockAt});
   slash.visible=p.attack>.28&&p.attack<.68;slash.position.set(p.x,y+.88+(p.attackKind==='air'?rise:0),p.z);
   bladeArc.rotation.x=p.attackKind==='air'?-Math.PI*.37:-Math.PI*.43;
@@ -468,6 +470,7 @@ function warmTerrain(){
   requestIdleCallback(prepare);
 }
 function loop(now){
+  guardCatchThisFrame=false;
   const elapsed=clamp((now-last)*.001,.001,.175),dt=Math.min(elapsed,.065);last=now;time+=dt;carry=Math.min(.18,carry+elapsed);
   flash=Math.max(0,flash-dt*2.8);bump=Math.max(0,bump-dt*.8);
   if(state.mode!=='title'&&state.mode!=='death'&&state.mode!=='ending'){

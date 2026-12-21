@@ -788,3 +788,41 @@ test('the knight sword submits two opaque finishes without changing any blade fa
   assert.deepEqual(g.attributes.normal.array,stock.attributes.normal.array);
   assert.equal(g.attributes.uv.count,positions.count);
 });
+
+test('held guard after dodge accelerates smoothly without delaying a confirmed catch',()=>{
+  const simulate=(hz,blocked,catchNow)=>{
+    const dt=1/hz,{hero}=fixture(),s=createGame('explore'),p=s.player;
+    Object.assign(p,blocked?{x:-29.42959,z:81.84268,face:.25}:{x:0,z:48,face:0});
+    s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+    const dx=Math.sin(p.face),dz=Math.cos(p.face),rows=[];
+    let blade,prev=null,seenRoll=false,caught=false;
+    hero.root.traverse(o=>{if(o.isMesh&&Array.isArray(o.material))blade=o;});
+    for(let i=-5;i<Math.ceil(.9*hz);i++){
+      for(let j=0;j<120/hz;j++)tick(s,i===0?{dx,dz,roll:j===0}:{guard:i>0},STEP);
+      seenRoll||=p.roll>=0;
+      const guardCatch=catchNow&&seenRoll&&p.block&&!caught;
+      caught||=guardCatch;
+      hero.root.position.set(p.x,terrainHeight(p.x,p.z),p.z);
+      hero.root.rotation.y=p.face;
+      hero.update({time:s.t,dt,distance:p.distance,move:heroTravelWeight(s.mode,p),ground:terrainHeight,
+        dodge:p.roll,rollAngle:p.rollAngle,guard:p.block,guardCatch});
+      hero.root.updateMatrixWorld(true);
+      const tip=blade.localToWorld(new T.Vector3(.045,1.12,.001)).sub(hero.root.position);
+      if(seenRoll&&p.block&&prev)rows.push({step:tip.distanceTo(prev),guardCatch});
+      prev=tip;
+    }
+    assert.equal(s.rolls,1);assert.equal(p.hp,100);
+    assert.ok(rows.length>=.35*hz);
+    assert.ok(hero.guardContact(new T.Vector3()));
+    return {rows,x:p.x,z:p.z,stamina:p.stamina};
+  };
+  for(const hz of [30,60,120])for(const blocked of [false,true]){
+    const eased=simulate(hz,blocked,false),catching=simulate(hz,blocked,true);
+    assert.deepEqual([eased.x,eased.z,eased.stamina],[catching.x,catching.z,catching.stamina]);
+    const first=eased.rows[0].step,max=Math.max(...eased.rows.map(q=>q.step));
+    assert.ok(first<(hz===30?.23:hz===60?.09:.04),{hz,blocked,first});
+    assert.ok(max<(hz===30?.57:hz===60?.29:.15),{hz,blocked,max});
+    assert.ok(catching.rows[0].guardCatch);
+    assert.ok(catching.rows[0].step>first*2);
+  }
+});
