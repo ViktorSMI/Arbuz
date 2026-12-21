@@ -50,9 +50,14 @@ const fill=new T.DirectionalLight(0xadc3cf,.56);fill.position.set(14,7,-15);
 const portrait=new T.PointLight(0xa9cbed,12,6.4,2);portrait.position.set(-2.6,3.54,4.90);
 scene.add(dusk,sun,sun.target,fill,portrait);
 const sunDir=sun.position.clone().sub(sun.target.position).normalize();
-const skyData=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{sun:{value:sunDir}},vertexShader:`
+const skyData=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{sun:{value:sunDir},lateSky:{value:false}},vertexShader:`
+uniform bool lateSky;
 varying vec3 vDir;
-void main(){vDir=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}
+void main(){
+ vDir=normalize(position);
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+ if(lateSky)gl_Position.z=gl_Position.w;
+}
 `,fragmentShader:`
 uniform vec3 sun; varying vec3 vDir;
 float h(vec2 v){return fract(sin(dot(v,vec2(21.17,89.63)))*43758.55);}
@@ -149,6 +154,18 @@ puddles.getRenderTarget().texture.type=T.UnsignedByteType;
 puddles.material.transparent=true;puddles.material.depthWrite=false;
 puddles.position.y=.050;puddles.rotation.x=-Math.PI*.5;scene.add(puddles);
 world.water.configureReflection(puddles,scene);
+const beforeSkyPass=scene.onBeforeRender;
+scene.onBeforeRender=function(r,s,c,target){
+  beforeSkyPass.call(this,r,s,c,target);
+  // Opaque depth rejects sky fragments; the transparent queue still draws
+  // afterward. An oblique mirror camera keeps the original clip-space dome.
+  const mainView=c===camera&&target===null&&!r.xr.isPresenting;
+  sky.renderOrder=mainView?1000:-99;
+  if(skyData.uniforms.lateSky.value!==mainView){
+    skyData.uniforms.lateSky.value=mainView;
+    skyData.uniformsNeedUpdate=true;
+  }
+};
 const gl=renderer.getContext();
 const review=location.hash==='#review';
 
