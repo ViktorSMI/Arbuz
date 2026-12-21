@@ -1,3 +1,4 @@
+import {createMarketCanopyFrame,fitsMarketCanopyFrame} from './market-canopy-frame.js';
 import {installMeridianMasonryWeathering} from './meridian-masonry-weathering.js';
 import {installNorthForkMineralFace,installNorthForkBedrock} from './north-fork-mineral-face.js';
 import {createNorthTarnRoadCanopy,fitsNorthTarnRoadCanopy} from './north-tarn-road-canopy.js';
@@ -397,6 +398,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const villageCanopy=createVillageCanopy(T,villageCrownGroup,boughs.material);
   const northTarnGroup=new T.Group();northTarnGroup.name='North tarn road: feathered fir crowns';tarn.add(northTarnGroup);
   const northTarnCanopy=createNorthTarnRoadCanopy(T,northTarnGroup,boughs.material);
+  const marketCrownGroup=new T.Group();marketCrownGroup.name='Market north: windswept fir frame';zones.lodge.add(marketCrownGroup);
+  const marketCrown=createMarketCanopyFrame(T,marketCrownGroup,boughs.material);
   const batches=new Map();
   function add(zone,key,g,mat,x,y,z,sx,sy,sz,color=0xffffff,ry=0,rx=0,rz=0){
     let k=zone+':'+key,b=batches.get(k);if(!b){b={zone,key,g,mat,a:[]};batches.set(k,b);}
@@ -413,6 +416,11 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
         northTarnCanopy.add(x,y,z,H,turn,index,d);
         return;
       }
+    }
+    if(zone==='lodge'&&z>=123.35&&z<=131.7&&fitsMarketCanopyFrame(x,z,districtRoadDistance(x,z))){
+      for(let i=0;i<4;i++)plantRng();
+      marketCrown.add(x,y,z,H,turn,index);
+      return;
     }
     // Keep the kiln's existing boughs and every already-authored trunk.
     const kilnFrame=zone==='saddle'&&x>-.4&&x<10.5&&z>156.8&&z<168.7;
@@ -495,6 +503,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     if(priorForkRoads.near(x,z).d>4.9)frostPine('farFork',x,z,H,x-z+100);
   }
   villageCanopy.finish();
+  marketCrown.finish();
   function house(x,z,w,d,h,col,turn=0){
     const y=height(x,z), V=(u,v)=>[x+Math.cos(turn)*u+Math.sin(turn)*v,z-Math.sin(turn)*u+Math.cos(turn)*v];
     const [X,Z]=V(0,-d*.5-.024);

@@ -450,10 +450,15 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   const feathered=feeder.children.reduce((count,mesh)=>count+mesh.count,0);
   assert.equal(feathered,10);
   const converted=pass.children.reduce((count,mesh)=>count+mesh.count,0);
+  const market=world.district.group.getObjectByName('Market north: windswept fir frame');
+  assert.ok(market?.parent===pass.parent);
+  assert.ok(market.children.length>1&&market.children.length<=3);
+  const marketCount=market.children.reduce((count,mesh)=>count+mesh.count,0);
+  assert.equal(marketCount,14);
   world.district.group.traverse(o=>{
     if(!o.isInstancedMesh)return;
     // The shoreline grove has its own batching and path-visibility contract.
-    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove||parent===basin||parent===ford||parent===pass||parent===feeder)return;
+    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove||parent===basin||parent===ford||parent===pass||parent===feeder||parent===market)return;
     if(o.name==='Pine trunks')trunks.push(o);
     if(o.name==='Pine branches')(o.geometry.name==='Seven folded needle boughs'?changed:stock).push(o);
   });
@@ -468,7 +473,7 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   assert.equal(saddle.count+kiln.count+replaced*4,saddleStem.count*4);
   for(const branches of [...changed,...stock].filter(o=>o!==kiln&&o!==saddle)){
     const stem=trunks.find(o=>o.parent===branches.parent);
-    const swapped=branches.parent===pass.parent?converted:branches.parent===feeder.parent?feathered:0;
+    const swapped=branches.parent===pass.parent?converted+marketCount:branches.parent===feeder.parent?feathered:0;
     assert.equal(branches.count+swapped*4,stem.count*4);
   }
   assert.ok(stock.every(o=>o.geometry.index.count/3===33));
@@ -507,6 +512,33 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   }
   assert.equal(paired.size,feathered);
   assert.ok(feederTris<=4200);
+  // The market profiles share the original cutout and every rooted stem.
+  const marketStem=trunks.find(o=>o.parent===market.parent);
+  const marketRoots=new Set();
+  const marketPaired=new Set();
+  let marketTris=0;
+  for(let i=0;i<marketStem.count;i++){
+    marketStem.getMatrixAt(i,M);v.setFromMatrixPosition(M);marketRoots.add(tag());
+  }
+  for(const o of market.children){
+    assert.ok(o.isInstancedMesh&&o.name==='Pine branches'&&o.material===material);
+    marketTris+=o.geometry.index.count/3*o.count;
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,M);v.setFromMatrixPosition(M);
+      assert.ok(marketRoots.has(tag())&&!marketPaired.has(tag()));
+      marketPaired.add(tag());
+      assert.ok(v.z>=123.35&&v.z<=131.7&&districtRoadDistance(v.x,v.z)>=4.8);
+      assert.ok(Math.abs(v.y-terrainHeight(v.x,v.z))<.0001);
+      const pts=o.geometry.attributes.position;
+      for(let j=0;j<pts.count;j++){
+        v.fromBufferAttribute(pts,j).applyMatrix4(M);
+        if(v.y-terrainHeight(v.x,v.z)<1.70)assert.ok(districtRoadDistance(v.x,v.z)>2.05);
+      }
+    }
+  }
+  assert.equal(marketPaired.size,marketCount);
+  assert.ok(marketTris<=4500);
+
   assert.equal(material.transparent,false);
   assert.equal(material.depthWrite,true);
   assert.ok(material.alphaTest>0&&material.map.isDataTexture);
