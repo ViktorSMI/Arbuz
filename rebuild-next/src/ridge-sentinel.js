@@ -85,6 +85,13 @@ export function stepRidgeSentinel(s,h,dt,e=s.ridgeSentinel){
 // Gameplay resolves the hit at strike entry. The last part of the windup
 // covers the downswing, so the club is already in front of the body then.
 const CONTACT_SWING=.245, DOWNSWING_START=.80;
+const smooth01=x=>{const u=Math.max(0,Math.min(1,x));return u*u*(3-2*u);};
+function swingAt(u){
+  const raise=1-Math.min(1,u*3),arc=Math.sin(Math.PI*u);
+  return {pitch:.18*arc-.16*Math.max(0,1-u/CONTACT_SWING),
+    armPitch:-1.48*raise+.65*arc,armYaw:.53*raise};
+}
+const CONTACT_POSE=swingAt(CONTACT_SWING);
 export function ridgeSentinelSwing(e){
   const t=sentinelProgress(e);
   if(e.phase==='windup'&&t<DOWNSWING_START){
@@ -94,9 +101,15 @@ export function ridgeSentinelSwing(e){
   if(e.phase==='windup'||e.phase==='strike'){
     const f=e.phase==='windup'?(t-DOWNSWING_START)/(1-DOWNSWING_START):t;
     const u=e.phase==='windup'?CONTACT_SWING*f:CONTACT_SWING+(1-CONTACT_SWING)*f;
-    const raise=1-Math.min(1,u*3),arc=Math.sin(Math.PI*u);
-    return {pitch:.18*arc-.16*Math.max(0,1-u/CONTACT_SWING),
-      armPitch:-1.48*raise+.65*arc,armYaw:.53*raise};
+    return swingAt(u);
+  }
+  // A parry branches at contact, not at the resting pose. The club
+  // rebounds first, then settles before the existing punish window ends.
+  if(e.phase==='stagger'&&e.age<.425){
+    const kick=smooth01(e.age/.125),settle=1-smooth01((e.age-.125)/.30);
+    return {pitch:(CONTACT_POSE.pitch+(-.145-CONTACT_POSE.pitch)*kick)*settle,
+      armPitch:(CONTACT_POSE.armPitch+(-.235-CONTACT_POSE.armPitch)*kick)*settle,
+      armYaw:(CONTACT_POSE.armYaw+(.255-CONTACT_POSE.armYaw)*kick)*settle};
   }
   return {pitch:0,armPitch:0,armYaw:0};
 }

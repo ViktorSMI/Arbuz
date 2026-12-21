@@ -1345,3 +1345,28 @@ test('the crypt warden walks only as far as solved chase movement carries it',as
   foe.phase='pursue';assert.equal(stride.sample(foe,prior),0);
   stride.reset();assert.equal(stride.sample(foe,prior),0);
 });
+
+test('either outdoor ward recoils from its real strike contact when parried, not from rest',async()=>{
+  const {ridgeSentinelSwing,stepRidgeSentinel,createRidgeSentinel,createSlateWard}
+    =await import('./src/ridge-sentinel.js');
+  const rest={pitch:0,armPitch:0,armYaw:0},h=()=>0;
+  for(const factory of [createRidgeSentinel,createSlateWard]){
+    const s=createGame('explore'),e=factory(),p=s.player;
+    s.gateOpen=true;
+    Object.assign(p,{x:e.x-2,z:e.z,face:Math.PI/2,block:true,guardAge:.10});
+    Object.assign(e,{phase:'windup',age:(e.ward?1.22:.82)-STEP*.5,face:-Math.PI/2});
+    const contact=ridgeSentinelSwing({...e,phase:'strike',age:0});
+    const before=ridgeSentinelSwing(e);
+    stepRidgeSentinel(s,h,STEP,e);
+    assert.equal(e.phase,'stagger');assert.equal(s.parries,1);
+    assert.equal(p.hp,100);assert.equal(p.stamina,88);
+    assert.deepEqual(ridgeSentinelSwing(e),contact);
+    assert.ok(Math.abs(before.armPitch-contact.armPitch)<.051);
+    const first=ridgeSentinelSwing({...e,age:1/60});
+    assert.ok(first.armPitch<contact.armPitch&&contact.armPitch-first.armPitch<.022);
+    const crest=ridgeSentinelSwing({...e,age:.125});
+    assert.ok(crest.armPitch<-.22&&crest.pitch<-.13);
+    assert.deepEqual(ridgeSentinelSwing({...e,age:.425}),rest);
+    assert.deepEqual(ridgeSentinelSwing({...e,phase:'recover',age:.2}),rest);
+  }
+});
