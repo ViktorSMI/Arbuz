@@ -1952,3 +1952,37 @@ test('additional rigid ridge and kiln details are culled only outside the wet pi
  mask.version++;fail=false;mirror.onBeforeRender(r,scene,main);
  assert.deepEqual(seen.at(-1),{visible:[true,true,true,true,true],scissor:false});
 });
+
+test('tarn depth and sky sheen keep the original plane, topology and a map-free material',async()=>{
+ const {SLATE_TARN,createSlateTarn}=await import('./src/environment/slate-tarn.js');
+ const zone=new T.Group(),{x,z,rx,rz,level}=SLATE_TARN,n=34,m=42;
+ const lake=createSlateTarn(T,zone,{height:terrainHeight,grain:null});
+ const water=zone.getObjectByName('Slate tarn: water under the banks'),g=water.geometry;
+ const P=g.attributes.position,C=g.attributes.color,N=g.attributes.normal,uv=g.attributes.uv;
+ assert.equal(P.count,(n+1)*(m+1));
+ assert.equal(g.index.count,6*n*m);
+ const I=[];
+ for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
+  const k=j*(n+1)+i,px=x+(2*i/n-1)*rx,pz=z+(2*j/m-1)*rz;
+  assert.deepEqual([P.getX(k),P.getY(k),P.getZ(k)],[px,level+.009*Math.sin(px*2.71+pz*1.83),pz].map(Math.fround));
+  assert.deepEqual([uv.getX(k),uv.getY(k)],[i/n,j/m].map(Math.fround));
+  assert.ok([C.getX(k),C.getY(k),C.getZ(k)].every(v=>v>0&&v<1));
+  assert.ok(N.getY(k)>.99&&Math.abs(Math.hypot(N.getX(k),N.getY(k),N.getZ(k))-1)<1e-6);
+  if(i<n&&j<m){const b=k+n+1;I.push(k,b,k+1,k+1,b,b+1);}
+ }
+ assert.deepEqual(g.index.array,Uint16Array.from(I));
+ assert.ok(water.material.isMeshStandardMaterial&&water.material.vertexColors&&!water.material.transparent);
+ assert.equal(water.material.map,null);
+ assert.equal(water.material.normalMap,null);
+ assert.equal(water.material.customProgramCacheKey(),'arbuz-tarn-sky-sheen-1');
+ const shader={uniforms:{},vertexShader:'#include <common>\n#include <worldpos_vertex>',
+   fragmentShader:'#include <common>\n#include <opaque_fragment>'};
+ water.material.onBeforeCompile(shader);
+ assert.ok(shader.fragmentShader.includes('arbuzTarnTime')&&!/texture(?:2D)?\(/.test(shader.fragmentShader));
+ const versions=[P,C,N,uv,g.index].map(a=>a.version);
+ lake.update(3.125);
+ assert.equal(shader.uniforms.arbuzTarnTime.value,3.125);
+ assert.deepEqual([P,C,N,uv,g.index].map(a=>a.version),versions);
+ assert.equal(water.receiveShadow,false);
+ assert.equal(water.castShadow,false);
+});

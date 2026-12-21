@@ -203,7 +203,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const kiln=new T.Group();kiln.name='Wooded saddle: abandoned charcoal kiln';sector.add(kiln);
   createCharcoalKiln(T,kiln,{height,grain,roadDistance});
   const tarn=new T.Group();tarn.name='Third sector: slate tarn and aqueduct';root.add(tarn);
-  createSlateTarn(T,tarn,{height,grain});
+  const tarnWater=createSlateTarn(T,tarn,{height,grain});
   createTarnRoadCart(T,tarn,{height,grain});
   createTarnSlateShoulder(T,tarn,{height,grain,distance:roadDistance});
   const landing=new T.Group();landing.name='Slate tarn: north-bank landing';tarn.add(landing);
@@ -628,6 +628,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     sector.visible=z>=103;
     if(sector.visible)creek.update(t);
     tarn.visible=z>=155;
+    if(tarn.visible)tarnWater.update(t);
     cairn.visible=z>=190;
     farFork.visible=z>=231;
     ridgeLookout.visible=z>=255;
