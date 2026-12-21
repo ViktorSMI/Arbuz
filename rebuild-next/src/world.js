@@ -23,7 +23,7 @@ export function createWorld({THREE:T,scene,renderer}) {
   const p=new T.Vector3(),q=new T.Quaternion(),s=new T.Vector3(),m=new T.Matrix4(), c=new T.Color();
   const up=new T.Vector3(0,1,0);
   
-  const batch=(name,g,material,{cast=true,receive=true}={})=>{
+  const batch=(name,g,material,{cast=true,receive=true,cell=0}={})=>{
     const instances=[];
     return {add(x,y,z,sx,sy,sz,ry=0,col,rx=0,rz=0) {
       q.setFromEuler(new T.Euler(rx,ry,rz)); m.compose(p.set(x,y,z),q,s.set(sx,sy,sz));
@@ -35,9 +35,19 @@ export function createWorld({THREE:T,scene,renderer}) {
       m.compose(A.addScaledVector(d,.5),q,s.set(r,d.length(),r*foot));
       instances.push([m.clone(),col==null?null:new T.Color(col)]);
     }, finish(){if(!instances.length)return;
-      const mesh=new T.InstancedMesh(g,material,instances.length);mesh.name=name;mesh.castShadow=cast;mesh.receiveShadow=receive;
-      for(let i=0;i<instances.length;i++){mesh.setMatrixAt(i,instances[i][0]);if(instances[i][1])mesh.setColorAt(i,instances[i][1]);}
-      group.add(mesh);return mesh;
+      const side=cell?cell:Infinity,tiles=new Map();
+      for(const item of instances){
+        const e=item[0].elements,key=Math.floor(e[12]/side)+':'+Math.floor(e[14]/side);
+        if(!tiles.has(key))tiles.set(key,[]);
+        tiles.get(key).push(item);
+      }
+      let first;
+      for(const items of tiles.values()){
+        const mesh=new T.InstancedMesh(g,material,items.length);mesh.name=name;mesh.castShadow=cast;mesh.receiveShadow=receive;
+        for(let i=0;i<items.length;i++){mesh.setMatrixAt(i,items[i][0]);if(items[i][1])mesh.setColorAt(i,items[i][1]);}
+        group.add(mesh);first??=mesh;
+      }
+      return first;
     }};
   };
   const mat=(props)=>new T.MeshStandardMaterial(props);
@@ -106,11 +116,11 @@ export function createWorld({THREE:T,scene,renderer}) {
     const i=q<.25?0:q<.48?1:q<.60?2:3;
     ashlar[i].add(x,y,z,w,h,d,ry,dampCast,rx,rz);
   },finish(){for(const b of ashlar)b.finish();}};
-  const slab=batch('Wet stone setts',stoneShape(),installGroundSurface(mat({color:0xffffff,map:grain,bumpMap:grain,bumpScale:.024,roughness:.42}),groundSurface,'setts'),{cast:false});
+  const slab=batch('Wet stone setts',stoneShape(),installGroundSurface(mat({color:0xffffff,map:grain,bumpMap:grain,bumpScale:.024,roughness:.42}),groundSurface,'setts'),{cast:false,cell:11});
   const arenaMat=mat({color:0xffffff,map:grain,bumpMap:grain,bumpScale:.023,roughness:.58});
-  const arenaSlab=batch('Rain-stained arena paving',stoneShape(),arenaMat,{cast:false}), floorTiles=[];
+  const arenaSlab=batch('Rain-stained arena paving',stoneShape(),arenaMat,{cast:false,cell:11}), floorTiles=[];
   const rubble=batch('Slate and fallen stone',new T.DodecahedronGeometry(1,0),mat({color:0xffffff,map:grain,roughness:.89}));
-  const timber=batch('Gnarled orchard limbs',new T.CylinderGeometry(.57,1,1,7),mat({color:0xffffff,map:grain,roughness:.92}));
+  const timber=batch('Gnarled orchard limbs',new T.CylinderGeometry(.57,1,1,7),mat({color:0xffffff,map:grain,roughness:.92}), {cell:11});
   const iron=batch('Wrought iron ribs',new T.CylinderGeometry(.94,1,1,6),mat({color:0x333d38,metalness:.56,roughness:.47}));
   const glass=batch('Remnant glazing',new T.BoxGeometry(1,1,1),mat({color:0xffffff,roughness:.25,metalness:.22,opacity:.55,transparent:true,depthWrite:false}),{cast:false});
   // Alpha-tested foliage cards are physical, crossed twig planes. No solid crown mesh
@@ -201,16 +211,16 @@ export function createWorld({THREE:T,scene,renderer}) {
   };
   const canopyMat=mat({color:0xffffff,map:canopyMap,vertexColors:true,side:T.DoubleSide,alphaTest:.40,roughness:.81});
   canopyMat.emissive.setHex(0x243220);canopyMat.emissiveMap=canopyMap;canopyMat.emissiveIntensity=.34;
-  const crownLeaves=batch('Layered orchard boughs',twigGeometry(),canopyMat);
+  const crownLeaves=batch('Layered orchard boughs',twigGeometry(),canopyMat, {cell:11});
   const farMat=canopyMat.clone();farMat.alphaTest=.31;
-  const crownFar=batch('Distant orchard boughs',twigGeometry(true),farMat,{cast:false});
+  const crownFar=batch('Distant orchard boughs',twigGeometry(true),farMat,{cast:false,cell:11});
   // An asymmetric folded lamina with serrations, used for clinging broadleaf ivy.
   const leafGeom=new T.BufferGeometry(), lp=[0,.09,.47], li=[];
   const leafSides=[[-.39,0,.21],[-.38,.05,.40],[-.26,.04,.49],[-.22,.01,.72],[-.12,-.01,.83],[0,-.12,1],[.16,.02,.78],[.24,.05,.70],[.27,.02,.51],[.43,0,.42],[.36,-.04,.24],[.16,.04,.19],[-.04,.0,0],[-.16,.03,.12]];
   for(const pt of leafSides)lp.push(...pt);
   for(let i=1;i<=leafSides.length;i++)li.push(0,i,i===leafSides.length?1:i+1);
   leafGeom.setAttribute('position',new T.Float32BufferAttribute(lp,3));leafGeom.setIndex(li);leafGeom.computeVertexNormals();
-  const leavesFine=batch('Ivy and wet leaves',leafGeom,mat({color:0xffffff,side:T.DoubleSide,roughness:.77}),{cast:false});
+  const leavesFine=batch('Ivy and wet leaves',leafGeom,mat({color:0xffffff,side:T.DoubleSide,roughness:.77}),{cast:false,cell:11});
   // Articulated, differently curved blades per clump, tapering to rain-heavy tips.
   const grassGeom=new T.BufferGeometry(),gb=[],gi=[];
   for(let i=0;i<7;i++){
@@ -224,7 +234,7 @@ export function createWorld({THREE:T,scene,renderer}) {
   }
   grassGeom.setAttribute('position',new T.Float32BufferAttribute(gb,3));grassGeom.setIndex(gi);
   grassGeom.computeVertexNormals();
-  const grass=batch('Arcing sedges',grassGeom,mat({color:0xffffff,side:T.DoubleSide,roughness:.74}),{cast:false});
+  const grass=batch('Arcing sedges',grassGeom,mat({color:0xffffff,side:T.DoubleSide,roughness:.74}),{cast:false,cell:11});
   const fernGeom=new T.BufferGeometry(),fp=[],fi=[];
   const fernLeaf=(u,a,L,W,h)=>{
     const dir=[Math.sin(a),Math.cos(a)],acr=[dir[1],-dir[0]],i=fp.length/3;
@@ -240,7 +250,7 @@ export function createWorld({THREE:T,scene,renderer}) {
     }
   }
   fernGeom.setAttribute('position',new T.Float32BufferAttribute(fp,3));fernGeom.setIndex(fi);fernGeom.computeVertexNormals();
-  const ferns=batch('Damp understory ferns',fernGeom,mat({color:0xffffff,side:T.DoubleSide,roughness:.67}),{cast:false});
+  const ferns=batch('Damp understory ferns',fernGeom,mat({color:0xffffff,side:T.DoubleSide,roughness:.67}),{cast:false,cell:11});
   const mossPal=[0x324133,0x53613a,0x273e34,0x48543a],stonePal=[0x6b7169,0x606d67,0x74726a,0x7f7869,0x4c5852];
   const woodPal=[0x41382d,0x513d33,0x392c29],crownPal=[0x193737,0x294039,0x435339,0x626447,0x394f43,0x4a6343];
   const pick=a=>a[Math.floor(rng()*a.length)];

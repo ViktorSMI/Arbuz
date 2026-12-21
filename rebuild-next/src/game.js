@@ -434,6 +434,18 @@ function updateHud(){
   $('enemy').hidden=!inFight&&!showCrypt;$('enemy').querySelector('span').textContent=showCrypt?'Страж склепа':'Хранитель плотины';
   $('bossbar').style.transform='scaleX('+(showCrypt?e.hp/e.maxHp:b.hp/b.maxHp)+')';$('flash').style.opacity=flash.toFixed(3);
 }
+let terrainWarmPending=false;
+function warmTerrain(){
+  if(typeof requestIdleCallback!=='function'||terrainWarmPending||state.crypt.inside||!['won','explore'].includes(state.mode)||state.player.z<42)return;
+  terrainWarmPending=true;
+  const prepare=deadline=>{
+    terrainWarmPending=false;
+    if(state.crypt.inside||!['won','explore'].includes(state.mode))return;
+    if(deadline.timeRemaining()>=3)world.district.terrain.prepare(state.player);
+  };
+  // No timeout on the idle API: a loaded renderer must not be interrupted.
+  requestIdleCallback(prepare);
+}
 function loop(now){
   const elapsed=clamp((now-last)*.001,.001,.175),dt=Math.min(elapsed,.065);last=now;time+=dt;carry=Math.min(.18,carry+elapsed);
   flash=Math.max(0,flash-dt*2.8);bump=Math.max(0,bump-dt*.8);
@@ -449,7 +461,7 @@ function loop(now){
     nextFoot=state.player.distance+.66;
     if(Math.hypot(state.player.vx,state.player.vz)>.65)footstep();
   }
-  updateView(dt);flushGuardClashes();updateHud();particles.update(dt);tarnContacts.update(dt);renderer.render(scene,camera);frame++;
+  updateView(dt);flushGuardClashes();updateHud();particles.update(dt);tarnContacts.update(dt);renderer.render(scene,camera);frame++;warmTerrain();
   requestAnimationFrame(loop);
 }
 function resize(){

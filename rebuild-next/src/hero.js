@@ -350,6 +350,13 @@ export function createHero(T) {
     for(let j=1;j<attackPose.length;j++)attackPose[j]=lerp(l[j],r[j],f);
     return attackPose;
   }
+  // Collision/ground pose only reads the sole chains. The renderer later
+  // updates the whole knight once; there is no need to traverse the cape,
+  // weapon and armor on every IK pass.
+  function updateSoleMatrices(){
+    soles[0].updateWorldMatrix(true,false);
+    soles[1].updateWorldMatrix(true,false);
+  }
   const legIntent=[{},{}], ankleWorld=new T.Vector3(), solePoint=new T.Vector3();
   const heelA=new T.Vector3(),heelB=new T.Vector3();
   const bound=(x,abs)=>Math.max(-abs,Math.min(abs,x));
@@ -462,7 +469,7 @@ export function createHero(T) {
     body.position.y-=initialDrop;
     body.rotation.x+=bound(df*.29,.13)*strength;
     body.rotation.z-=bound(dc*.22,.09)*strength;
-    body.updateWorldMatrix(true,true);
+    updateSoleMatrices();
     for(let i=0;i<2;i++){
       const intent=legIntent[i];
       ankleWorld.setFromMatrixPosition(boots[i].matrixWorld);
@@ -478,7 +485,7 @@ export function createHero(T) {
     for(let pass=0;pass<passes;pass++){
       for(let i=0;i<2;i++)solveTerrainLeg(i,legIntent[i]);
       if(pass===passes-1)break;
-      body.updateWorldMatrix(true,true);
+      updateSoleMatrices();
       let extraDrop=0;
       for(let i=0;i<2;i++){
         const intent=legIntent[i],mesh=soles[i],v=mesh.geometry.attributes.position;
@@ -516,7 +523,7 @@ export function createHero(T) {
   // The planted heel owns its world-space anchor. When the boots pass
   // close together on a fast pivot, lift only the swinging one over it.
   function clearPivotBoot(){
-    body.updateWorldMatrix(true,true);
+    updateSoleMatrices();
     heelA.fromBufferAttribute(soles[0].geometry.attributes.position,0).applyMatrix4(soles[0].matrixWorld);
     heelB.fromBufferAttribute(soles[1].geometry.attributes.position,0).applyMatrix4(soles[1].matrixWorld);
     const a=legIntent[0],b=legIntent[1];
@@ -681,7 +688,7 @@ export function createHero(T) {
       arms[i].userData.elbow.rotation.set(-.28-Math.max(0,p)*.43*weight-.92*blend,-sign*.03,sign*.04);
     }
     if(body.visible&&!dead&&!airborne) {
-      body.updateWorldMatrix(true,true);
+      updateSoleMatrices();
       let bottom=Infinity;
       for (const mesh of soles) {
         const mat=mesh.matrixWorld.elements, pos=mesh.geometry.attributes.position;

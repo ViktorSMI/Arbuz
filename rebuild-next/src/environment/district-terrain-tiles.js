@@ -29,13 +29,33 @@ export function createTerrainTiles(T, group, config) {
     g.setAttribute('uv',new T.Float32BufferAttribute(out.uvs,2));
     return g;
   }
-  function high(t){
+  function sampleFine(t){
     const out=mk(),nx=t.w,nz=t.h;
     for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++)vertexAt(out,t,i,j);
     for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
       const a=j*(nx+1)+i,b=a+nx+1;out.indices.push(a,b,a+1,a+1,b,b+1);
     }
-    const g=geom(T,out);g.setIndex(out.indices);g.name='Fine terrain '+t.key;
+    return {position:new Float32Array(out.positions),normal:new Float32Array(out.normals),
+      color:new Float32Array(out.colors),uv:new Float32Array(out.uvs),index:out.positions.length/3>65535?new Uint32Array(out.indices):new Uint16Array(out.indices)};
+  }
+  // Keep immutable *CPU* samples, not resident render meshes. An inactive
+  // slot still disposes its GPU buffers; a return trip skips resampling.
+  const fineCache=new Map(),fineLimit=32;
+  let fineSamples=0;
+  function fineData(t){
+    let data=fineCache.get(t.key);
+    if(data)fineCache.delete(t.key);
+    else{data=sampleFine(t);fineSamples++;}
+    fineCache.set(t.key,data);
+    if(fineCache.size>fineLimit)fineCache.delete(fineCache.keys().next().value);
+    return data;
+  }
+  function high(t){
+    const d=fineData(t),g=new T.BufferGeometry();
+    for(const name of ['position','normal','color','uv'])
+      g.setAttribute(name,new T.BufferAttribute(d[name],name==='uv'?2:3));
+    g.setIndex(new T.BufferAttribute(d.index,1));
+    g.name='Fine terrain '+t.key;
     return g;
   }
   const coarseArrays=mk();
@@ -125,10 +145,29 @@ export function createTerrainTiles(T, group, config) {
     }
     active=next;setCoarse();
   }
+  // Warm one nearby tile outside the render callback. Sort by the player's
+  // projected movement; no effect on the active tile set or coarse indices.
+  function prepare(player){
+    if(!player||player.z<top-14)return false;
+    const tx=tilesXStep*dx,tz=tilesZStep*dz;
+    const rawX=Math.max(0,Math.min(columns-1,Math.floor((player.x-left)/tx)));
+    const rawZ=Math.max(0,Math.min(rows-1,Math.floor((player.z-top)/tz)));
+    const px=player.x+Math.max(-tx,Math.min(tx,(player.vx||0)*.8));
+    const pz=player.z+Math.max(-tz,Math.min(tz,(player.vz||0)*.8));
+    let next=null,best=Infinity;
+    for(let i=Math.max(0,rawX-2);i<=Math.min(columns-1,rawX+2);i++)for(let j=Math.max(0,rawZ-2);j<=Math.min(rows-1,rawZ+2);j++){
+      const t=lookup.get(i+':'+j);
+      if(!t||fineCache.has(t.key))continue;
+      const d=(left+(t.x+t.w*.5)*dx-px)**2+(top+(t.z+t.h*.5)*dz-pz)**2;
+      if(d<best){best=d;next=t;}
+    }
+    if(!next)return false;
+    fineData(next);return true;
+  }
   function stats(){
     const activeMeshes=pool.filter(slot=>slot.tile);
     return {
-      totalTiles:tiles.length,maxDetail,createdMeshObjects:pool.length+1,
+      totalTiles:tiles.length,maxDetail,fineSamples,cachedFineTiles:fineCache.size,createdMeshObjects:pool.length+1,
       activeDetail:activeMeshes.length,farMeshObjects:1,
       builtDetailGeometries:built,disposedDetailGeometries:disposed,
       residentDetailGeometries:built-disposed,
@@ -136,6 +175,6 @@ export function createTerrainTiles(T, group, config) {
       activeKeys:[...active]
     };
   }
-  return {update,stats,coarseMesh,detailMeshes:pool.map(s=>s.mesh)};
+  return {update,prepare,stats,coarseMesh,detailMeshes:pool.map(s=>s.mesh)};
 }
 

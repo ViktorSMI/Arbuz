@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
+import {createTerrainTiles} from './src/environment/district-terrain-tiles.js';
 import {createRidgeMicrotexture} from './src/environment/ridge-ground-material.js';
 import {createTerrainContactShadow} from './src/terrain-contact-shadow.js';
 import {TARN_LANDING_TRAIL,TARN_LANDING_INTERIOR,TARN_SHELTER_SOLIDS,gradeTarnLanding,tarnLandingCover} from './src/environment/tarn-landing-layout.js';
@@ -12,6 +13,33 @@ import {CHARCOAL_SPUR,CHARCOAL_KILN_WALLS,charcoalCover,gradeCharcoalSpur} from 
 import {VILLAGE_SHORTCUT,VILLAGE_YARDS,VILLAGE_WORKBENCH,gradeShortcut,shortcutDistance,yardCover} from './src/environment/village-yard-layout.js';
 import {createRidgeScree} from './src/environment/ridge-scree.js';
 import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,RIDGE_LOOP,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
+test('terrain prefetch and return visits reuse exact vertices without retaining inactive GPU slots',()=>{
+ const make=()=>createTerrainTiles(T,new T.Group(),{left:0,top:50,dx:1,dz:1,xSegments:54,zSegments:72,
+   columns:9,rows:12,tilesXStep:6,tilesZStep:6,material:new T.MeshStandardMaterial(),
+   height:(x,z)=>.2*Math.sin(x*.5+z*.6),shade:(x,z,y,c)=>c.setRGB(.2+y,.45+Math.sin(x)*.1,.6+Math.cos(z)*.07)});
+ const cold=make(),warm=make(),p={x:24,z:66,vx:0,vz:4};
+ const meshData=t=>t.detailMeshes.filter(m=>m.visible).map(({geometry:g})=>[g.name,...Object.keys(g.attributes).map(k=>g.attributes[k].array),g.index.array]);
+ const before=warm.stats();
+ while(warm.prepare(p)){}
+ const prepared=warm.stats();
+ assert.equal(prepared.activeDetail,0);
+ assert.equal(prepared.residentDetailGeometries,0);
+ assert.equal(prepared.far,before.far);
+ assert.ok(prepared.cachedFineTiles>9&&prepared.cachedFineTiles<=25);
+ cold.update(p);warm.update(p);
+ assert.deepEqual(meshData(warm),meshData(cold));
+ assert.equal(warm.stats().fineSamples,prepared.fineSamples);
+ const old=warm.detailMeshes.find(m=>m.visible).geometry;
+ let disposed=false;old.addEventListener('dispose',()=>{disposed=true;});
+ warm.update({x:24,z:32});assert.ok(disposed);
+ assert.equal(warm.stats().residentDetailGeometries,0);
+ const count=warm.stats().fineSamples;
+ warm.update(p);
+ assert.equal(warm.stats().fineSamples,count);
+ assert.deepEqual(meshData(warm),meshData(cold));
+ for(let j=0;j<12;j++)for(let i=0;i<9;i++)warm.update({x:i*6,z:50+j*6});
+ assert.ok(warm.stats().cachedFineTiles<=32);
+});
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
 const trace=[];
