@@ -446,6 +446,9 @@ function updateView(dt){
   const close=mode==='fight'?clamp((state.t-state.fightAt)*1.9,0,1):0;
   southSeal.visible=close>0;southSeal.position.y=-2.25*(1-close);
   exitLight.intensity=8*open;
+  // The closed gate emits nothing on the title screen. Keep the same
+  // number of active point lights across Play without adding a game light.
+  exitLight.visible=mode!=='title'||open>0;
   puddles.visible=!inside&&mode!=='title'&&p.z>15.5&&p.z<34.8;
   puddles.material.uniforms.elapsed.value=time;
   if(!inside)world.update?.(dt,time,p);
