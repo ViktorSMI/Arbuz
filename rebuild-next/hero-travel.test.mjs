@@ -624,3 +624,31 @@ test('a failed catch lowers the blade after contact but does not alter a confirm
   assert.ok(old.reaction.y-broken.reaction.y>.23,[...old.reaction,...broken.reaction]);
   assert.ok(sample(true,true).reaction.distanceTo(sample(false,true).reaction)<1e-7);
 });
+
+test('saddle wind pulls only the cape hem toward world west while the knight braces',async()=>{
+  const {saddleWind}=await import('./src/saddle-wind.js');
+  const peak=5.77,exposed=saddleWind(peak,1.1,404.8),lee=saddleWind(peak,4.9,406.8);
+  const before=saddleWind(peak,1.1,380);
+  assert.ok(exposed>.9&&lee<exposed*.08&&before===0);
+  function pose(yaw,wind,action={}){
+    const {hero,soles}=fixture();
+    hero.root.rotation.y=yaw;
+    for(let i=0;i<20;i++)hero.update({time:peak,guard:true,wind,...action});
+    hero.root.updateMatrixWorld(true);
+    const cape=hero.root.getObjectByName('Knight cape'),p=cape.geometry.attributes.position;
+    const world=i=>cape.localToWorld(new T.Vector3().fromBufferAttribute(p,i));
+    return {fastened:Array.from({length:19},(_,i)=>world(i).toArray()),
+      hem:world(p.count-10),feet:soles.map(s=>s.matrixWorld.toArray())};
+  }
+  for(const yaw of [0,Math.PI,Math.PI/2]){
+    const calm=pose(yaw,0),shelter=pose(yaw,lee),wind=pose(yaw,exposed);
+    assert.deepEqual(wind.fastened,calm.fastened);
+    assert.deepEqual(wind.feet,calm.feet);
+    const drift=wind.hem.x-calm.hem.x;
+    assert.ok(drift<-.22&&Math.abs(shelter.hem.x-calm.hem.x)<.028,JSON.stringify({yaw,drift}));
+    assert.deepEqual(pose(yaw,before),calm);
+    assert.deepEqual(pose(yaw,exposed,{dead:true}),pose(yaw,0,{dead:true}));
+  }
+  // The head-on force cannot blow the tail forward into the torso.
+  assert.ok(pose(-Math.PI/2,exposed).hem.distanceTo(pose(-Math.PI/2,0).hem)<1e-6);
+});

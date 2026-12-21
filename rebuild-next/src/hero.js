@@ -251,14 +251,19 @@ export function createHero(T) {
     capeDrift.side=lerp(capeDrift.side,lateral,1-Math.exp(-h/.043));
     return capeDrift.side;
   }
-  function clothPose(a,motion,strike,trail=0) {
+  function clothPose(a,motion,strike,trail=0,gust=0) {
+    const yaw=root.rotation.y;
+    // The saddle pushes along world -X. A headwind must not push the
+    // cape through the torso: only side and rear projections bend the hem.
+    const side=-Math.cos(yaw)*.33*gust,back=-Math.max(0,Math.sin(yaw))*.24*gust;
+    const lift=.18*Math.abs(side)+.24*Math.abs(back);
     for(let i=0;i<cp.count;i++) {
       const u=(i%19)/18-.5,v=Math.floor(i/19)/20;
       const w=lerp(.34,.53,rise(v))*u;
       cp.setXYZ(i,
-        w-.077*v+v*v*(.053*Math.sin(a*3.8+u*4.3-v*4.9)+trail),
-        .195-v*(.79+.16*u)+.047*v*v*u*Math.sin(a*3.8-v*3.2)+.032*v**4*Math.cos(u*15),
-        -.141-.197*v-.092*Math.sin(Math.PI*v) + .042*Math.sin(u*17)*v + v*v*(Math.sin(a*4.1-v*7.0+u*3.1)*.061-.18*motion-.105*strike));
+        w-.077*v+v*v*(.053*Math.sin(a*3.8+u*4.3-v*4.9)+trail+side),
+        .195-v*(.79+.16*u)+.047*v*v*u*Math.sin(a*3.8-v*3.2)+.032*v**4*Math.cos(u*15)+lift*v*v,
+        -.141-.197*v-.092*Math.sin(Math.PI*v) + .042*Math.sin(u*17)*v + v*v*(Math.sin(a*4.1-v*7.0+u*3.1)*.061-.18*motion-.105*strike+back));
     }
     cp.needsUpdate=true;capeGeo.computeVertexNormals();
   }
@@ -509,7 +514,7 @@ export function createHero(T) {
   }
   let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
-  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,guardBreak=-1,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,guardBreak=-1,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false,wind=0}={}) {
     move=cap(move);
     // The simulation already owns guard, stamina and parry timing. This
     // blend only shows its held stance; it cannot queue or extend a block.
@@ -750,7 +755,7 @@ export function createHero(T) {
       }
     }
     const trail=capeTurn(dt,weight,tuckUp,dead);
-    if(body.visible)clothPose(time,weight,sweep,trail*(1-blend));
+    if(body.visible)clothPose(time,weight,sweep,trail*(1-blend),dead?0:Math.max(0,Math.min(1,wind))*(1-blend));
   }
   update();
   function guardContact(out){
