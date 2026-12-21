@@ -261,3 +261,23 @@ test('the full slam ring retains its exact stock tessellation and seam',()=>{
   for(const name of ['position','normal','uv'])assert.deepEqual(actual.getAttribute(name).array,stock.getAttribute(name).array);
   actual.dispose();stock.dispose();
 });
+
+test('the rush folds low over planted heels only after aim lock and releases into contact',()=>{
+  const {root,update,rig,claws}=fixture(),pattern=PATTERNS[0],heels=[];
+  root.traverse(o=>{if(o.name==='Keeper heel')heels.push(o);});
+  const pose=(phase,progress)=>{
+    update({phase,progress,pattern,time:9});root.updateMatrixWorld(true);
+    return {height:rig.position.y,depth:rig.position.z,
+      heels:heels.map(o=>o.getWorldPosition(new THREE.Vector3()).toArray()),
+      claws:claws.map(o=>o.position.toArray())};
+  };
+  const lock=pose('windup',.55),loaded=pose('windup',1),start=pose('strike',0);
+  assert.ok(loaded.height<lock.height-.20&&loaded.depth<lock.depth-.30);
+  assert.deepEqual(start,loaded);
+  const floor=frame=>frame.heels.filter((_,i)=>i%3!==0);
+  assert.ok([lock,loaded].every(frame=>floor(frame).every(([,y])=>y===.071)));
+  const contact=pose('strike',.075/pattern.strike);
+  assert.deepEqual(floor(contact).map(([x,y])=>[x,y]),floor(loaded).map(([x,y])=>[x,y]));
+  assert.ok(Math.abs(contact.height+.055)<1e-12);
+  assert.ok(Math.abs(contact.depth-.14)<1e-12);
+});

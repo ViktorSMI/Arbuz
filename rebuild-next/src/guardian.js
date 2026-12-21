@@ -311,9 +311,12 @@ export function createGuardian(THREE) {
     const knock=phase==='stagger'?1-rise(.065,.285):0;
     const fallen=phase==='dead'?ease(p):0;
     const walk=phase==='idle'?gaitWeight:phase==='windup'?braceWeight*(1-rise(0,.175)):0;
+    // The rush coils low onto planted feet once its heading locks, then
+    // unloads before the normal contact pose. No change to reach or timing.
+    const coil=pattern?.id==='rush'?(phase==='windup'?rise(.55,.94):phase==='strike'?wind:0):0;
     const sweep=pattern?.id==='sweep', slam=pattern?.id==='slam';
     const sweepAngle=sweep?-.44*wind+.56*weight:0;
-    rig.position.set(Math.sin(time*8)*recoil*.043,.045+walk*.028*Math.sin(gaitPhase*4*Math.PI)-fallen*.245-.10*brace-.10*weight,-.12*wind+.14*weight-.14*recoil-.31*knock);
+    rig.position.set(Math.sin(time*8)*recoil*.043,.045+walk*.028*Math.sin(gaitPhase*4*Math.PI)-fallen*.245-.10*brace-.10*weight-.23*coil,-.12*wind+.14*weight-.29*coil-.14*recoil-.31*knock);
     rig.rotation.set(-wind*(slam?.42:.28)+weight*(slam?.49:.33)+fallen*.09-.22*knock,
       sweepAngle+Math.sin(gaitPhase*2*Math.PI)*.033*walk,fallen*.33+Math.sin(time*30)*recoil*.045);
     // The collision lands first. Let the upper chitin give a little against
@@ -324,7 +327,7 @@ export function createGuardian(THREE) {
       rig.rotation.x-=.22*deflect;
     }
     head.position.y=1.72-fallen*.28;
-    head.rotation.set(.06+.09*wind+.19*weight,-.075*Math.sin(time*.81)*(1-wind)*(1-weight),recoil*.11);
+    head.rotation.set(.06+.09*wind+.19*weight+.22*coil,-.075*Math.sin(time*.81)*(1-wind)*(1-weight),recoil*.11);
     for(let i=0;i<2;i++){
       const sign=i*2-1;
       jaws[i].rotation.y=sign*(.04+.22*wind-.15*weight);
