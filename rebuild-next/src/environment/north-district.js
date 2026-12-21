@@ -1,3 +1,4 @@
+import {createNorthTarnRoadCanopy,fitsNorthTarnRoadCanopy} from './north-tarn-road-canopy.js';
 import {createWestTerrace,westTerraceCover} from './west-terrace.js';
 import {createWindGusts} from './wind-gusts.js';
 import {installGroundSurface} from './ground-surface.js';
@@ -383,6 +384,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   for(const z of Object.values(zones))if(z!==sector&&z!==tarn&&z!==cairn&&z!==farFork&&z!==kilnPines)root.add(z);
   const villageCrownGroup=new T.Group();villageCrownGroup.name='Village approach: feathered fir canopy';zones.lodge.add(villageCrownGroup);
   const villageCanopy=createVillageCanopy(T,villageCrownGroup,boughs.material);
+  const northTarnGroup=new T.Group();northTarnGroup.name='North tarn road: feathered fir crowns';tarn.add(northTarnGroup);
+  const northTarnCanopy=createNorthTarnRoadCanopy(T,northTarnGroup,boughs.material);
   const batches=new Map();
   function add(zone,key,g,mat,x,y,z,sx,sy,sz,color=0xffffff,ry=0,rx=0,rz=0){
     let k=zone+':'+key,b=batches.get(k);if(!b){b={zone,key,g,mat,a:[]};batches.set(k,b);}
@@ -392,6 +395,14 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   function frostPine(zone,x,z,H,index){
     const y=height(x,z),r=.12+H*.027,turn=plantRng()*6.28;
     add(zone,'Pine trunks',stem,natural,x,y+H*.43,z,r,H*.86,r,0x493d33,turn,.035*Math.sin(index));
+    if(zone==='tarn'&&fitsNorthTarnRoadCanopy(x,z,0)){
+      const d=districtRoadDistance(x,z);
+      if(fitsNorthTarnRoadCanopy(x,z,d)){
+        for(let i=0;i<4;i++)plantRng();
+        northTarnCanopy.add(x,y,z,H,turn,index,d);
+        return;
+      }
+    }
     // Keep the kiln's existing boughs and every already-authored trunk.
     const kilnFrame=zone==='saddle'&&x>-.4&&x<10.5&&z>156.8&&z<168.7;
     if(zone==='lodge'&&fitsVillageCanopy(x,z,roadDistance(x,z))){
@@ -456,6 +467,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     }else frostPine('tarn',x,z,h,334+i);
   }
   grove.finish();
+  northTarnCanopy.finish();
   for(const [x,z,w,h,d] of [[-22,181,5,2.8,3.6],[16.5,185,3.3,3.1,3.4],[-25.9,195,4.2,1.9,4.1],[3,207,3.5,2.6,4.0],[-36.5,214,5.7,3.8,4.7],[-14.3,227,6.9,4.2,4.6],[7.7,219,4.2,2.7,3.1]]){
     const y=height(x,z);
     add('tarn','Slate tarn: shore outcrops',boulder,stone,x,y+h*.19,z,w,h,d,0x68746e,z*.121,.29,-.26);

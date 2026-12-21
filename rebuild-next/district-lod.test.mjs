@@ -445,11 +445,15 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   const ford=world.district.group.getObjectByName('Ford: open layered bank crowns');
   const pass=world.district.group.getObjectByName('Village approach: feathered fir canopy');
   assert.ok(pass?.children.length===3);
+  const feeder=world.district.group.getObjectByName('North tarn road: feathered fir crowns');
+  assert.equal(feeder?.children.length,3);
+  const feathered=feeder.children.reduce((count,mesh)=>count+mesh.count,0);
+  assert.equal(feathered,10);
   const converted=pass.children.reduce((count,mesh)=>count+mesh.count,0);
   world.district.group.traverse(o=>{
     if(!o.isInstancedMesh)return;
     // The shoreline grove has its own batching and path-visibility contract.
-    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove||parent===basin||parent===ford||parent===pass)return;
+    for(let parent=o.parent;parent;parent=parent.parent)if(parent===grove||parent===basin||parent===ford||parent===pass||parent===feeder)return;
     if(o.name==='Pine trunks')trunks.push(o);
     if(o.name==='Pine branches')(o.geometry.name==='Seven folded needle boughs'?changed:stock).push(o);
   });
@@ -464,7 +468,8 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
   assert.equal(saddle.count+kiln.count+replaced*4,saddleStem.count*4);
   for(const branches of [...changed,...stock].filter(o=>o!==kiln&&o!==saddle)){
     const stem=trunks.find(o=>o.parent===branches.parent);
-    assert.equal(branches.count+(branches.parent===pass.parent?converted*4:0),stem.count*4);
+    const swapped=branches.parent===pass.parent?converted:branches.parent===feeder.parent?feathered:0;
+    assert.equal(branches.count+swapped*4,stem.count*4);
   }
   assert.ok(stock.every(o=>o.geometry.index.count/3===33));
   const {geometry,material}=changed[0];
@@ -475,6 +480,33 @@ test('fork pines keep their instanced batches and leave the low travel lane clea
     assert.ok(Math.hypot(pos.getX(j),pos.getZ(j))<1.06);
     assert.ok(pos.getY(j)>-.06&&pos.getY(j)<1.06);
   }
+  // Keep the new profiles on the same cutout material and budget the extra
+  // triangles within this small band, not across every tree in the world.
+  let feederTris=0;
+  const knownStems=new Set();
+  const feederStem=feeder.parent.children.find(o=>o.name==='Pine trunks');
+  const M=new T.Matrix4(),v=new T.Vector3(),tag=()=>v.x.toFixed(3)+':'+v.z.toFixed(3),paired=new Set();
+  for(let i=0;i<feederStem.count;i++){
+    feederStem.getMatrixAt(i,M);v.setFromMatrixPosition(M);knownStems.add(tag());
+  }
+  for(const o of feeder.children){
+    assert.ok(o.isInstancedMesh&&o.name==='Pine branches'&&o.material===material);
+    feederTris+=o.geometry.index.count/3*o.count;
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,M);v.setFromMatrixPosition(M);
+      assert.ok(knownStems.has(tag())&&!paired.has(tag()));
+      paired.add(tag());
+      assert.ok(Math.abs(v.y-terrainHeight(v.x,v.z))<.0001);
+      const pts=o.geometry.attributes.position;
+      for(let j=0;j<pts.count;j++){
+        v.fromBufferAttribute(pts,j).applyMatrix4(M);
+        if(v.y-terrainHeight(v.x,v.z)<1.70)
+          assert.ok(districtRoadDistance(v.x,v.z)>2.05);
+      }
+    }
+  }
+  assert.equal(paired.size,feathered);
+  assert.ok(feederTris<=4200);
   assert.equal(material.transparent,false);
   assert.equal(material.depthWrite,true);
   assert.ok(material.alphaTest>0&&material.map.isDataTexture);
