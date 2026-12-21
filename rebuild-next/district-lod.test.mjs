@@ -1583,3 +1583,40 @@ test('waystation weathering changes only its three masonry batches',async()=>{
   });
   assert.deepEqual(altered.sort(),['A','B','C'].map(id=>'Waystation: fractured masonry '+id));
 });
+
+test('coarse terrain submits only potentially visible rows and resets the shared draw range',()=>{
+ const scene=new T.Scene(),material=new T.MeshStandardMaterial();
+ const t=createTerrainTiles(T,scene,{left:-48,top:0,dx:1,dz:1,xSegments:96,zSegments:204,
+   columns:8,rows:12,tilesXStep:12,tilesZStep:17,material,
+   height:(x,z)=>3*Math.sin(x*.12)+4*Math.cos(z*.049),shade:(x,z,y,c)=>c.setRGB(.3,.42,.47)});
+ const mesh=t.coarseMesh,g=mesh.geometry,list=g.index.array,p=g.attributes.position;
+ const clip=new T.Matrix4(),f=new T.Frustum(),box=new T.Box3(),pt=new T.Vector3();
+ const cam=new T.PerspectiveCamera(48,1.6,.12,76);
+ let excluded=0,retained=0;
+ for(const [x,z] of [[0,7],[6,74],[-10,182]]){
+   t.update({x,z});scene.updateMatrixWorld(true);
+   const entire=g.drawRange.count, version=g.index.version;
+   for(const aspect of [1,2.4,3.2])for(const [yaw,pitch] of [[0,0],[.93,.25],[2.4,-.33],[-2.7,.48]]){
+     cam.position.set(x+3,12,z);cam.aspect=aspect;
+     cam.lookAt(x+3+Math.sin(yaw)*10,12+Math.sin(pitch)*10,z+Math.cos(yaw)*10);
+     cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
+     clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).multiply(mesh.matrixWorld);
+     f.setFromProjectionMatrix(clip,cam.coordinateSystem,cam.reversedDepth);
+     mesh.onBeforeRender({},scene,cam,g,material,null);
+     const {start,count}=g.drawRange;
+     assert.ok(start>=0&&count>=0&&count+start<=entire);
+     assert.equal(g.index.version,version);
+     retained+=count;
+     for(let i=0;i<entire;i+=3){
+       if(i>=start&&i<start+count)continue;
+       box.makeEmpty();
+       for(let k=0;k<3;k++)box.expandByPoint(pt.fromBufferAttribute(p,list[i+k]));
+       assert.equal(f.intersectsBox(box),false,{x,z,aspect,yaw,pitch,i});
+       excluded+=3;
+     }
+     mesh.onAfterRender({},scene,cam,g,material,null);
+     assert.equal(g.drawRange.start,0);assert.equal(g.drawRange.count,entire);
+   }
+ }
+ assert.ok(excluded>1000&&retained>1000);
+});

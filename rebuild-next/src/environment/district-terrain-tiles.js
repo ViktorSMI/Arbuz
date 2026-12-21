@@ -86,6 +86,16 @@ export function createTerrainTiles(T, group, config) {
     if(t.w<=0||t.h<=0)continue;
     tiles.push(t);lookup.set(key,t);low(t);
   }
+  // Contiguous draw ranges by longitudinal row. Boxes are derived from the
+  // actual vertices (including sampled midpoints and visible edge profile).
+  const farRows=Array.from({length:rows},()=>({box:new T.Box3(),tiles:[],start:0,end:0}));
+  const vertexForRow=new T.Vector3();
+  for(const t of tiles){
+    const strip=farRows[t.iz];strip.tiles.push(t);
+    for(const i of t.coarse)
+      strip.box.expandByPoint(vertexForRow.fromArray(coarseArrays.positions,i*3));
+  }
+  for(const row of farRows)if(!row.box.isEmpty())row.box.expandByScalar(.035);
   const coarseGeometry=geom(T,coarseArrays);
   const activeIndices=new T.BufferAttribute(new Uint32Array(coarseArrays.indices.length),1);
   activeIndices.setUsage(T.DynamicDrawUsage);coarseGeometry.setIndex(activeIndices);
@@ -110,14 +120,37 @@ export function createTerrainTiles(T, group, config) {
   };
   function setCoarse(){
     let first=0;
-    for(const t of tiles)if(!active.has(t.key)){
-      activeIndices.array.set(t.coarse,first);
-      first+=t.coarse.length;
+    for(const row of farRows){
+      row.start=first;
+      for(const t of row.tiles)if(!active.has(t.key)){
+        activeIndices.array.set(t.coarse,first);
+        first+=t.coarse.length;
+      }
+      row.end=first;
     }
     coarseGeometry.setDrawRange(0,first);
     activeIndices.needsUpdate=true;
     capacity=first/3;
   }
+  // Receive-only terrain: restrict this color draw just before submit, using
+  // the current camera's actual clip projection (including reflector
+  // oblique clipping). No second mesh or per-frame index-buffer upload.
+  const clip=new T.Matrix4(),frustum=new T.Frustum();
+  coarseMesh.onBeforeRender=function(_renderer,_scene,camera){
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(this.matrixWorld);
+    frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+    for(const p of frustum.planes){
+      if(!Number.isFinite(p.normal.x+p.normal.y+p.normal.z+p.constant))return;
+    }
+    let first=-1,last=0;
+    for(const row of farRows){
+      if(row.start===row.end||row.box.isEmpty()||!frustum.intersectsBox(row.box))continue;
+      if(first<0)first=row.start;
+      last=row.end;
+    }
+    coarseGeometry.setDrawRange(Math.max(first,0),first<0?0:last-first);
+  };
+  coarseMesh.onAfterRender=()=>{coarseGeometry.setDrawRange(0,capacity*3);};
   setCoarse();
   function update(player){
     let key='off',ix=-10,iz=-10;
