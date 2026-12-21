@@ -1,3 +1,4 @@
+import {westVillageStand} from './west-village-stand.js';
 import {installDistrictStaticBounds} from './district-static-bounds.js';
 import {installRoadRibbonClip} from './road-ribbon-clip.js';
 import {installLodgeCrownSubsets} from './lodge-crown-subsets.js';
@@ -411,8 +412,12 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     b.a.push([m.clone(),new T.Color(color)]);
   }
   function frostPine(zone,x,z,H,index){
-    const y=height(x,z),r=.12+H*.027,turn=plantRng()*6.28;
-    add(zone,'Pine trunks',stem,natural,x,y+H*.43,z,r,H*.86,r,0x493d33,turn,.035*Math.sin(index));
+    const stand=zone==='forest'||zone==='lodge'?westVillageStand(x,z):null;
+    // Preserve original batch/canopy membership at its generated site.
+    const stockVillage=stand&&zone==='lodge'?fitsVillageCanopy(x,z,roadDistance(x,z)):null;
+    if(stand){x=stand[2];z=stand[3];H*=stand[4];}
+    const y=height(x,z),r=.12+H*.027,turn=plantRng()*6.28+(stand?.[7]??0);
+    add(zone,'Pine trunks',stem,natural,x,y+H*.43-(stand ? .032 : 0),z,r,H*.86,r,0x493d33,turn,.035*Math.sin(index));
     if(zone==='tarn'&&fitsNorthTarnRoadCanopy(x,z,0)){
       const d=districtRoadDistance(x,z);
       if(fitsNorthTarnRoadCanopy(x,z,d)){
@@ -428,7 +433,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     }
     // Keep the kiln's existing boughs and every already-authored trunk.
     const kilnFrame=zone==='saddle'&&x>-.4&&x<10.5&&z>156.8&&z<168.7;
-    if(zone==='lodge'&&fitsVillageCanopy(x,z,roadDistance(x,z))){
+    if(zone==='lodge'&&(stockVillage??fitsVillageCanopy(x,z,roadDistance(x,z)))){
       for(let i=0;i<4;i++)plantRng();
       villageCanopy.add(x,y,z,H,turn,index);
       return;
@@ -441,7 +446,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     const nearer=kilnFrame||zone==='forest'||zone==='lodge'||zone==='ridge'||zone==='cairn'||zone==='farFork';
     for(let i=0;i<4;i++){
       const f=i/4,rad=H*(.298-.172*f)*(1+plantRng()*.16),py=y+H*(.30+.162*i);
-      add(kilnFrame?'kilnPines':zone,'Pine branches',nearer?boughs.geometry:pineGeometry,nearer?boughs.material:natural,x+Math.sin(i+index)*.095*H,py,z+Math.sin(i*2.1+index)*.06*H,rad,H*(.34-.083*f),rad, [0x324b42,0x40594c,0x47614f,0x527058][i],turn+i*.81);
+      add(kilnFrame?'kilnPines':zone,'Pine branches',nearer?boughs.geometry:pineGeometry,nearer?boughs.material:natural,x+Math.sin(i+index)*.095*H,py,z+Math.sin(i*2.1+index)*.06*H,rad*(stand?.[5]??1),H*(.34-.083*f),rad*(stand?.[6]??1), [0x324b42,0x40594c,0x47614f,0x527058][i],turn+i*.81);
     }
   }
   const nearestSettlement=(x,z)=>Math.hypot(x+25,z-87);

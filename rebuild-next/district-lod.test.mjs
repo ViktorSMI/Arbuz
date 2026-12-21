@@ -1524,14 +1524,21 @@ test('western village crown profiles reuse only their existing rooted trees',asy
   const trunk=roots.parent.children.find(o=>o.name==='Pine trunks');
   const v=new T.Vector3(),m=new T.Matrix4(),want=new Set(),seen=new Set();
   const tag=()=>v.x.toFixed(3)+':'+v.z.toFixed(3);
+  // The setback tree kept its original crown even after its root moved
+  // beyond the generator's 8m selection horizon. Pin both sites so the
+  // membership check still rejects any unrelated tree with this profile.
+  const setback='-8.550:84.600',original=[-12.101,81.475];
+  let moved=0;
   for(let i=0;i<trunk.count;i++){
     trunk.getMatrixAt(i,m);v.setFromMatrixPosition(m);
-    // The painter uses the bounded 8m road query; the exact query here also
-    // finds trees beyond that horizon, which retain their standard crowns.
-    const d=districtRoadDistance(v.x,v.z);
-    if(d<=8&&fitsVillageCanopy(v.x,v.z,d))want.add(tag());
+    const isSetback=tag()===setback;
+    if(isSetback){moved++;assert.ok(districtRoadDistance(v.x,v.z)>8);}
+    const [x,z]=isSetback?original:[v.x,v.z];
+    const d=districtRoadDistance(x,z);
+    if(d<=8&&fitsVillageCanopy(x,z,d))want.add(tag());
   }
-  assert.ok(want.size>=8&&want.size<=36);
+  assert.equal(moved,1);
+  assert.equal(want.size,19);
   assert.equal(roots.children.length,3);
   for(const mesh of roots.children){
     assert.ok(mesh.isInstancedMesh&&mesh.material.alphaTest>.2&&!mesh.material.transparent);
