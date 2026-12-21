@@ -35,6 +35,7 @@ import {createTerrainTiles} from './district-terrain-tiles.js';
 import {createRoadIndex} from './road-index.js';
 import {createForestSeep,forestSeepCover} from './forest-seep.js';
 import {createEasternRoadCut} from './eastern-road-cut.js';
+import {createEastPassShelf} from './east-pass-shelf.js';
 import {createCreek} from './wooded-saddle.js';
 import {createFordPines,fitsFordPines} from './ford-pines.js';
 import {createVillageCanopy,fitsVillageCanopy} from './village-canopy.js';
@@ -501,6 +502,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   // The pass has a different silhouette from the farm: layered grey faults,
   // a standing waystone and a clearly visible gap between the rocky flanks.
   for(const [x,z,w,h,l,face=-1] of [[33.0,90.7,2.78,5.15,2.2,1],[18.5,92.7,2.88,4.35,2.8],[36.5,95.2,2.2,6.4,3.3,1],[23.5,98.8,3.1,5.6,3.0],[44.7,103,5.9,10,5.5,1],[52.3,119,7.1,15,8.9,1],[54.3,109,8.4,17,9.4,1]]){
+    if(x===18.5&&z===92.7){createEastPassShelf(T,zones.ridge,{height,grain});continue;}
     const y=height(x,z);
     add('ridge','Layered pass crags',boulder,stone,x,y+h*.43,z,w,h*.62,l,0x536268,.35,.12,-.33);
     // East-facing splinters open away from the path, leaving room for
