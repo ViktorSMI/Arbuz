@@ -1,3 +1,5 @@
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
 const TAU = Math.PI * 2;
 const cap = x => Math.max(0, Math.min(1, x));
 const rise = x => { x = cap(x); return x*x*(3-2*x); };
@@ -90,9 +92,10 @@ export function createHero(T) {
   function node(p,x=0,y=0,z=0) { const g=new T.Group();g.position.set(x,y,z);p.add(g);return g; }
   const dotGeo=new T.SphereGeometry(1,10,8);
   function dot(p,m,x,y,z,sx,sy=sx,sz=sx) {const o=part(p,dotGeo,m,x,y,z);o.scale.set(sx,sy,sz);return o;}
-  function cord(p,m,points,r=.018,seg=15) {
-    return part(p,new T.TubeGeometry(new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v))),seg,r,6),m);
+  function cordGeometry(points,r=.018,seg=15) {
+    return new T.TubeGeometry(new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v))),seg,r,6);
   }
+  function cord(p,m,points,r,seg) { return part(p,cordGeometry(points,r,seg),m); }
   // Elliptical loft. Each authored station sets elevation, half-width,
   // half-depth, section centre and (optional) left/right shift.
   function loft(rows,{sides=36,wrinkle=0,bias=0,section=2,wobble=0}={}) {
@@ -154,13 +157,18 @@ export function createHero(T) {
   cuirass.name='Tempered-steel cuirass';
   // Raised center ridge and brass bindings follow the curved steel instead
   // of a flat decal. Upper flare leaves a black gap below the melon.
-  cord(rib,edge,[[0,-.165,.129],[0,-.057,.155],[0,.045,.172],[0,.139,.171],[0,.210,.142]],.010,18);
+  // The six tubes are already authored in rib-local coordinates. Keep
+  // their original indexed surfaces and combine only matching materials.
+  const edgeTubes=[cordGeometry([[0,-.165,.129],[0,-.057,.155],[0,.045,.172],[0,.139,.171],[0,.210,.142]],.010,18)];
+  const brassTubes=[];
   for(const sign of [-1,1]){
-    cord(rib,brass,[[0,.197,.151],[sign*.095,.218,.135],[sign*.161,.246,.094],[sign*.199,.239,.052]],.012,13);
-    cord(rib,edge,[[sign*.062,-.175,-.126],[sign*.157,-.088,-.114],[sign*.197,.070,-.120],[sign*.205,.190,-.105]],.010,13);
+    brassTubes.push(cordGeometry([[0,.197,.151],[sign*.095,.218,.135],[sign*.161,.246,.094],[sign*.199,.239,.052]],.012,13));
+    edgeTubes.push(cordGeometry([[sign*.062,-.175,-.126],[sign*.157,-.088,-.114],[sign*.197,.070,-.120],[sign*.205,.190,-.105]],.010,13));
   }
+  edgeTubes.push(cordGeometry([[-.104,.318,.048],[-.064,.328,.084],[0,.329,.096],[.064,.328,.084],[.104,.318,.048]],.009,13));
+  part(rib,mergeGeometries(edgeTubes,false),edge);
+  part(rib,mergeGeometries(brassTubes,false),brass);
   part(rib,loft([[.251,.127,.107],[.273,.143,.114],[.313,.127,.101],[.339,.092,.085]],{sides:30,section:2.15}),darkSteel);
-  cord(rib,edge,[[-.104,.318,.048],[-.064,.328,.084],[0,.329,.096],[.064,.328,.084],[.104,.318,.048]],.009,13);
   const fauld=loft([[-.393,.213,.158],[-.368,.213,.152],[-.342,.200,.145],[-.298,.192,.135]],{sides:38,section:2.28});
   part(rib,fauld,darkSteel,0,.045,0);
   part(rib,fauld,steel,0,.083,0);
