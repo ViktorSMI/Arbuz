@@ -1986,3 +1986,32 @@ test('tarn depth and sky sheen keep the original plane, topology and a map-free 
  assert.equal(water.receiveShadow,false);
  assert.equal(water.castShadow,false);
 });
+
+test('the back road sheet keeps the transparent draw order and the original front material inputs',()=>{
+ const scene=new T.Scene(),w=createWorld({THREE:T,scene});
+ const front=w.district.group.getObjectByName('District: road ribbons');
+ const back=w.district.group.getObjectByName('District: road ribbon back faces');
+ assert.ok(back&&back.id<front.id);
+ assert.equal(back.renderOrder,front.renderOrder);
+ assert.equal(back.material,front.material);
+ assert.equal(back.material.side,T.FrontSide);
+ assert.ok(back.material.transparent&&!back.material.depthWrite);
+ assert.equal(back.receiveShadow,front.receiveShadow);
+ assert.equal(back.castShadow,front.castShadow);
+ const g=front.geometry,r=back.geometry;
+ for(const key of ['position','color','uv'])assert.equal(r.attributes[key],g.attributes[key]);
+ for(let i=0;i<g.attributes.normal.array.length;i++)assert.ok(Object.is(r.attributes.normal.array[i],-g.attributes.normal.array[i]));
+ assert.equal(r.index.count,g.index.count);
+ for(let i=0;i<g.index.count;i+=3){
+  assert.equal(r.index.getX(i),g.index.getX(i));
+  assert.equal(r.index.getX(i+1),g.index.getX(i+2));
+  assert.equal(r.index.getX(i+2),g.index.getX(i+1));
+ }
+ const c=new T.PerspectiveCamera(48,2,.12,145);
+ c.position.set(-.69,3.04,25.6);c.lookAt(0,1.03,33.5);c.updateMatrixWorld(true);
+ scene.updateMatrixWorld(true);
+ for(const m of [back,front])m.onBeforeRender({},scene,c,m.geometry,m.material,null);
+ assert.deepEqual(r.drawRange,g.drawRange);
+ for(const m of [back,front])m.onAfterRender({},scene,c,m.geometry,m.material,null);
+ assert.deepEqual(r.drawRange,g.drawRange);
+});
