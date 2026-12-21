@@ -766,6 +766,20 @@ test('a fast sprint reversal clears the crossing boot on the flat orchard road',
   assert.ok(movingForward&&movingBack);
 });
 
+test('rigid suit batches retain all triangles and original shadow flags',()=>{
+  const {hero}=fixture();
+  const suit=hero.root.getObjectByName('Knight suit');
+  let draws=0,triangles=0;
+  suit.traverse(mesh=>{
+    if(!mesh.isMesh)return;
+    assert.ok(mesh.castShadow&&mesh.receiveShadow);
+    draws+=Array.isArray(mesh.material)?mesh.geometry.groups.length:1;
+    triangles+=(mesh.geometry.index?.count??mesh.geometry.attributes.position.count)/3;
+  });
+  assert.equal(draws,45);
+  assert.equal(triangles,11208);
+});
+
 test('the knight sword submits two opaque finishes without changing any blade face or normal',()=>{
   const {root}=createHero(T),blades=[];
   root.traverse(o=>{if(o.isMesh&&Array.isArray(o.material)&&o.geometry.attributes.position.count===24)blades.push(o);});

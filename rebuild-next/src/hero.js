@@ -89,6 +89,22 @@ export function createHero(T) {
   function part(p,geo,mat,x=0,y=0,z=0) {
     const o=new T.Mesh(geo,mat);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o;
   }
+  // All listed parts are rigid relative to their shared animated joint.
+  // Keep the first part's pivot and draw state; bake once, not per frame.
+  function joinRigid(first,...rest) {
+    first.updateMatrix();
+    const inverse=first.matrix.clone().invert();
+    const local=new T.Matrix4();
+    const copies=rest.map(o=>{
+      o.updateMatrix();
+      return o.geometry.clone().applyMatrix4(local.multiplyMatrices(inverse,o.matrix));
+    });
+    const merged=mergeGeometries([first.geometry,...copies],false);
+    for(const g of copies)g.dispose();
+    if(!merged)return;
+    first.geometry=merged;
+    for(const o of rest)o.removeFromParent();
+  }
   function node(p,x=0,y=0,z=0) { const g=new T.Group();g.position.set(x,y,z);p.add(g);return g; }
   const dotGeo=new T.SphereGeometry(1,10,8);
   function dot(p,m,x,y,z,sx,sy=sx,sz=sx) {const o=part(p,dotGeo,m,x,y,z);o.scale.set(sx,sy,sz);return o;}
@@ -167,27 +183,27 @@ export function createHero(T) {
   }
   edgeTubes.push(cordGeometry([[-.104,.318,.048],[-.064,.328,.084],[0,.329,.096],[.064,.328,.084],[.104,.318,.048]],.009,13));
   part(rib,mergeGeometries(edgeTubes,false),edge);
-  part(rib,mergeGeometries(brassTubes,false),brass);
-  part(rib,loft([[.251,.127,.107],[.273,.143,.114],[.313,.127,.101],[.339,.092,.085]],{sides:30,section:2.15}),darkSteel);
+  const chestBands=part(rib,mergeGeometries(brassTubes,false),brass);
+  const collar=part(rib,loft([[.251,.127,.107],[.273,.143,.114],[.313,.127,.101],[.339,.092,.085]],{sides:30,section:2.15}),darkSteel);
   const fauld=loft([[-.393,.213,.158],[-.368,.213,.152],[-.342,.200,.145],[-.298,.192,.135]],{sides:38,section:2.28});
-  part(rib,fauld,darkSteel,0,.045,0);
-  part(rib,fauld,steel,0,.083,0);
+  joinRigid(collar,part(rib,fauld,darkSteel,0,.045,0));
+  joinRigid(cuirass,part(rib,fauld,steel,0,.083,0));
   part(rib,loft([[-.257,.191,.138],[-.224,.182,.132],[-.198,.177,.125]],{sides:34,section:2.28}),leather);
   plate(rib,brass,[[-.5,-.42],[-.49,.4],[.5,.4],[.49,-.42]],.100,.083,.023,[0,-.224,.139]);
   const flared=[[-.42,-.49],[-.56,.10],[-.48,.45],[.48,.45],[.55,.1],[.41,-.49],[0,-.58]];
   const shoulderCap=loft([[-.127,.103,.107],[-.075,.133,.131],[-.012,.144,.146],[.054,.121,.129],[.090,.062,.080],[.099,.004,.004]],{sides:28,section:2.35});
   const shoulderLame=loft([[-.071,.101,.100],[-.047,.123,.114],[-.010,.132,.118],[.035,.115,.108]],{sides:24,section:2.20});
-  for(const sign of [-1,1])
-    plate(rib,steel,flared,.148,.179,.022,[sign*.104,-.337,.125],[-.20,sign*.35,sign*.09]);
+  joinRigid(...[-1,1].map(sign=>plate(rib,steel,flared,.148,.179,.022,[sign*.104,-.337,.125],[-.20,sign*.35,sign*.09])));
 
   const arms=[],feet=[],shins=[],boots=[],soles=[];
   for(const sign of [-1,1]) {
     const sh=node(rib,sign*.249,.225,0);arms.push(sh);
     const capPlate=part(sh,shoulderCap,steel,sign*.038,-.005,0);
     capPlate.rotation.z=sign*.19;
-    for(let l=0;l<2;l++)part(sh,shoulderLame,l?darkSteel:steel,sign*(.048-l*.012),-.095-l*.044,.004);
+    joinRigid(capPlate,part(sh,shoulderLame,steel,sign*.048,-.095,.004));
+    const lowerLame=part(sh,shoulderLame,darkSteel,sign*.036,-.139,.004);
     cord(sh,edge,[[sign*.129,-.057,-.085],[sign*.148,-.062,0],[sign*.120,-.059,.096],[sign*.056,-.071,.127]],.008,14);
-    part(sh,loft([[-.274,.042,.050],[-.231,.073,.066,.009],[-.135,.084,.078],[-.027,.062,.061]],{sides:20,section:2.15}),darkSteel);
+    joinRigid(lowerLame,part(sh,loft([[-.274,.042,.050],[-.231,.073,.066,.009],[-.135,.084,.078],[-.027,.062,.061]],{sides:20,section:2.15}),darkSteel));
     const fore=node(sh,sign*.016,-.268,.008);sh.userData.elbow=fore;
     dot(fore,steel,sign*.022,.003,.040,.078,.069,.069);
     const vambrace=part(fore,loft([[-.218,.054,.052,.014],[-.174,.062,.065,.006],[-.087,.078,.081],[-.036,.077,.077], [.009,.057,.056]],{sides:24,section:2.25}),closedPlate);
@@ -212,8 +228,9 @@ export function createHero(T) {
   const hand=node(arms[1].userData.elbow,.012,-.236,.028);
   const sword=node(hand);
   part(sword,new T.CylinderGeometry(.031,.036,.22,12),leather,0,.018,0);
-  dot(sword,brass,0,-.103,0,.052,.043,.046);
-  cord(sword,brass,[[-.143,.183,-.007],[-.069,.147,0],[.012,.135,0],[.084,.149,0],[.143,.202,-.007]],.034,14);
+  const swordPommel=dot(sword,brass,0,-.103,0,.052,.043,.046);
+  const crossguard=cord(sword,brass,[[-.143,.183,-.007],[-.069,.147,0],[.012,.135,0],[.084,.149,0],[.143,.202,-.007]],.034,14);
+  joinRigid(crossguard,swordPommel);
   const bladeRows=[[.146,-.049,.049,.027],[.31,-.083,.076,.035],[.57,-.083,.080,.028],[.80,-.062,.075,.021],[1.00,-.027,.075,.015],[1.12,.045,.045,.001]];
   const bladeGeo=new T.BufferGeometry(),bp=[],buv=[],bi=[],bladeFaces=[[],[]];
   for(let i=0;i<bladeRows.length;i++){
@@ -240,7 +257,6 @@ export function createHero(T) {
 
   const capeGeo=new T.PlaneGeometry(1,1,18,20), cp=capeGeo.attributes.position;
   const cape=part(rib,capeGeo,cloth,-.088,0,0);cape.frustumCulled=false;cape.name='Knight cape';
-  const pins=[];
   const capeDrift={yaw:NaN,x:NaN,z:NaN,side:0};
   function capeTurn(dt,weight,tucked,dead){
     const {x,z}=root.position,yaw=root.rotation.y;
@@ -281,9 +297,7 @@ export function createHero(T) {
     }
     cp.needsUpdate=true;capeGeo.computeVertexNormals();
   }
-  for(const s of [-1,1]){
-    pins.push(dot(rib,brass,s*.151,.185,-.139,.034,.035,.016));
-  }
+  joinRigid(chestBands,...[-1,1].map(s=>dot(rib,brass,s*.151,.185,-.139,.034,.035,.016)));
   
   // The tucked pose is actually modeled, including guard folds and brass ribs.
   // Dissimilar radii and an intentional asymmetry make contact change as it rolls.
