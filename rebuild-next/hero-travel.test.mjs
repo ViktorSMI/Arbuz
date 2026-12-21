@@ -582,3 +582,26 @@ test('a confirmed guard contact lands on the current blade even when a fast tap 
     assert.equal(hero.guardContact(point),null,JSON.stringify(pose));
   }
 });
+
+test('releasing sprint and movement does not snap a swinging boot into stance',()=>{
+  for(const [hz,sprintFrames,x,z,limit] of [[60,24,25,90,.35],[30,28,5.9,302,.50]]){
+    const {hero,soles}=fixture(),s=createGame('explore'),p=s.player;
+    s.gateOpen=true;s.boss.hp=0;p.x=x;p.z=z;
+    const heels=soles.map(()=>new T.Vector3());
+    let peak=0;
+    for(let i=-15;i<sprintFrames+20;i++){
+      const sprint=i>=0&&i<sprintFrames;
+      for(let j=0;j<120/hz;j++)tick(s,sprint?{dz:1,sprint:true}:{},STEP);
+      hero.root.position.set(p.x,terrainHeight(p.x,p.z),p.z);hero.root.rotation.y=p.face;
+      hero.update({dt:1/hz,time:(i+15)/hz,move:heroTravelWeight('explore',p),
+        ground:terrainHeight,distance:p.distance,sprint:p.sprinting&&p.sprintTravel>5.65});
+      hero.root.updateMatrixWorld(true);
+      for(let j=0;j<soles.length;j++){
+        const heel=new T.Vector3().fromBufferAttribute(soles[j].geometry.attributes.position,0).applyMatrix4(soles[j].matrixWorld);
+        if(i>=sprintFrames)peak=Math.max(peak,Math.hypot(heel.x-heels[j].x,heel.z-heels[j].z));
+        heels[j].copy(heel);
+      }
+    }
+    assert.ok(peak<limit,JSON.stringify({hz,x,z,peak,limit}));
+  }
+});

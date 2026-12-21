@@ -376,7 +376,7 @@ export function createHero(T) {
     if(delta>.001){travel.dx=dx/delta;travel.dz=dz/delta;}
     if(travel.blend<.001)for(const shoe of travel.feet)shoe.phase=undefined;
   }
-  function planTravel(i,phase,planted,intent){
+  function planTravel(i,phase,duty,planted,intent){
     const foot=travel.feet[i],sign=i?1:-1,x=root.position.x,z=root.position.z,a=root.rotation.y;
     const c=Math.cos(a),s=Math.sin(a),side=sign*.136,lead=lerp(.205,.277,rise(travel.speed/5.55));
     const targetX=x+side*c+travel.dx*lead,targetZ=z-side*s+travel.dz*lead;
@@ -400,10 +400,10 @@ export function createHero(T) {
       intent.swingPitch=.10*Math.sin(turnProgress*TAU);
     }
     intent.planted=planted;
-    const start=foot.earlyAt??travel.duty;
+    const start=foot.earlyAt??duty;
     const easing=rise((phase-start)/(1-start));
     if(foot.phase===undefined){
-      const drift=planted?lead-phase/travel.duty*lead*2:-lead;
+      const drift=planted?lead-phase/duty*lead*2:-lead;
       foot.fromX=foot.x=x+side*c+travel.dx*drift;
       foot.fromZ=foot.z=z-side*s+travel.dz*drift;
       foot.landX=targetX;
@@ -616,8 +616,11 @@ export function createHero(T) {
       const sign=i?1:-1,p=sign*cycle;
       // A planted phase moves the contact straight back; the swing
       // accelerates forward above it. Solve the two links to that target.
-      const duty=walkingDistrict?travel.duty:.57;
-      const phase=(stride/TAU+i*.5)%1, planted=phase<duty;
+      const phase=(stride/TAU+i*.5)%1, shoe=travel.feet[i];
+      // Deceleration widens the next stance; it must not plant a boot
+      // already in swing. Use one boundary for both lift and contact.
+      if(shoe.phase===undefined||phase<shoe.phase)shoe.cycleDuty=travel.duty;
+      const duty=walkingDistrict?shoe.cycleDuty:.57, planted=phase<duty;
       const walkT=planted?phase/duty:(phase-duty)/(1-duty);
       const groundStepZ=weight*(planted?lerp(.25,-.25,walkT):lerp(-.25,.25,rise(walkT)))*(1-.9*attackBlend)
         -sign*(.06*draw+.135*sweep+.085*runLean);
@@ -635,7 +638,7 @@ export function createHero(T) {
       const intent=legIntent[i];
       intent.z=stepZ;intent.y=targetY;intent.lift=lift;intent.planted=planted;intent.lateral=0;
       intent.swingPitch=planted?0:.19*Math.sin(walkT*TAU)*weight;
-      if(walkingDistrict&&travel.blend>.001)planTravel(i,phase,planted,intent);
+      if(walkingDistrict&&travel.blend>.001)planTravel(i,phase,duty,planted,intent);
       soles[i].userData.travelSupport=walkingDistrict&&travel.blend>.95&&intent.planted;
       arms[i].rotation.set(-p*.34*weight-.46*blend+(i===0?-.38:.26)*tuckKnees,sign*.10,sign*(.18+.03*weight+.28*tuckKnees));
       arms[i].userData.elbow.rotation.set(-.28-Math.max(0,p)*.43*weight-.92*blend,-sign*.03,sign*.04);
