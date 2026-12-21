@@ -138,3 +138,38 @@ test('confirmed parry pulls the Keeper shell back without moving the six feet',(
   assert.deepEqual(heels.map(h=>h.position.toArray()),contacts);
   assert.ok(rig.position.z>idleChest-.13);
 });
+
+test('a clean close block recoils the shell only after contact, with all six feet and both scythes fixed',()=>{
+  const a=fixture(),b=fixture(),args={phase:'strike',progress:.52,time:4,pattern:PATTERNS[0]};
+  for(const age of [0,.033,.083,.117,.225,.325]){
+    a.update(args);b.update({...args,blockedAge:age});
+    a.root.updateMatrixWorld(true);b.root.updateMatrixWorld(true);
+    for(let i=0;i<2;i++)assert.deepEqual(a.claws[i].matrixWorld.elements,b.claws[i].matrixWorld.elements);
+    const heels=g=>{
+      const list=[];g.root.traverse(o=>{if(o.name==='Keeper heel')list.push(o.matrixWorld.elements);});return list;
+    };
+    assert.deepEqual(heels(a),heels(b));
+    if(age===0||age===.325)assert.deepEqual(a.rig.matrix.elements,b.rig.matrix.elements);
+    if(age===.083)assert.ok(b.rig.position.z<a.rig.position.z-.39&&b.rig.rotation.x<a.rig.rotation.x-.21);
+  }
+  for(const phase of ['idle','windup','stagger','dead']){
+    a.update({...args,phase});b.update({...args,phase,blockedAge:.083});
+    assert.deepEqual(a.rig.matrix.elements,b.rig.matrix.elements);
+  }
+});
+
+test('only a successful close block triggers the Keeper recoil clock',()=>{
+  const s=createGame('approach'),p=s.player;
+  while(p.z<22.90)tick(s,{dz:1},STEP);
+  const marks=[];
+  for(let i=0;i<2400&&p.hp===100;i++){
+    tick(s,{guard:true},STEP);
+    for(const {id} of s.events)if(id==='block'||id==='hurt')
+      marks.push([id,s.boss.closeBlockAt===s.t]);
+  }
+  assert.deepEqual(marks,[['block',true],['block',true],['block',true],['block',true],['hurt',false]]);
+  const open=createGame('approach');while(open.player.z<22.90)tick(open,{dz:1},STEP);
+  for(let i=0;i<2400&&open.player.hp===100;i++)tick(open,{},STEP);
+  assert.ok(open.player.hp<100);
+  assert.equal(open.boss.closeBlockAt,-1);
+});

@@ -204,7 +204,7 @@ export function createGuardian(THREE) {
   const strideLength=1.02,stance=.60;
   let sampleX=NaN,sampleZ=NaN,sampleTime=NaN,previousPhase='idle';
   let gaitPhase=0,gaitWeight=0,braceWeight=0;
-  function update({time=0,phase='idle',progress=0,hit=0,pattern=null}={}) {
+  function update({time=0,phase='idle',progress=0,hit=0,pattern=null,blockedAge=-1}={}) {
     const {x,z}=root.position,dt=time-sampleTime,d=Math.hypot(x-sampleX,z-sampleZ);
     if(!Number.isFinite(d)||!Number.isFinite(dt)||dt<0||d>1.4){
       gaitPhase=0;gaitWeight=0;braceWeight=0;
@@ -240,6 +240,13 @@ export function createGuardian(THREE) {
     rig.position.set(Math.sin(time*8)*recoil*.043,.045+walk*.028*Math.sin(gaitPhase*4*Math.PI)-fallen*.245-.10*brace-.10*weight,-.12*wind+.14*weight-.14*recoil-.31*knock);
     rig.rotation.set(-wind*(slam?.42:.28)+weight*(slam?.49:.33)+fallen*.09-.22*knock,
       sweepAngle+Math.sin(gaitPhase*2*Math.PI)*.033*walk,fallen*.33+Math.sin(time*30)*recoil*.045);
+    // The collision lands first. Let the upper chitin give a little against
+    // the sword, without moving the encounter root or the scythe contact.
+    if(blockedAge>=0&&(phase==='strike'||phase==='recover')){
+      const deflect=ease(clamp(blockedAge/.083,0,1))*(1-ease(clamp((blockedAge-.115)/.18,0,1)));
+      rig.position.z-=.40*deflect;
+      rig.rotation.x-=.22*deflect;
+    }
     head.position.y=1.72-fallen*.28;
     head.rotation.set(.06+.09*wind+.19*weight,-.075*Math.sin(time*.81)*(1-wind)*(1-weight),recoil*.11);
     for(let i=0;i<2;i++){

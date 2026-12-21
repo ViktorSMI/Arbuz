@@ -38,7 +38,7 @@ export function createGame(mode='title'){
     airTime:-1,airY:0,airV:0,airSpeed:0,landTime:-1,
     block:false,guardAge:1,guardBrokenAt:-1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
-    pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
+    pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0,closeBlockAt:-1},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
     gateOpen:false,crypt:createCrypt(),waystationCacheOpened:false,waystationCacheOpenedAt:0,waystationCacheClaimed:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),slateWard:createSlateWard(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
 }
 // A real orchard victory opens the first safe return. The later, optional
@@ -245,7 +245,12 @@ function strikePlayer(s,pattern){
       p.stamina-=12;s.parries++;phase(s,'stagger');emit(s,'parry',{x:b.x,z:b.z});return;
     }
     const cost=guardBlockCost(s);
-    if(p.stamina>=cost){p.stamina-=cost;s.blockedHits++;emit(s,'block',{x:p.x,z:p.z});return;}
+    if(p.stamina>=cost){
+      p.stamina-=cost;s.blockedHits++;
+      // At point-blank range only, show the Keeper absorbing a clean block.
+      if(d<1.95)b.closeBlockAt=s.t;
+      emit(s,'block',{x:p.x,z:p.z});return;
+    }
     exhaustGuard(s);
   }
   p.hp=Math.max(0,p.hp-pattern.damage);p.hit=1;s.damageTaken+=pattern.damage;emit(s,'hurt',{x:p.x,z:p.z});
