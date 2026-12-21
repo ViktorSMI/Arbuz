@@ -1914,7 +1914,7 @@ test('east pass bedding is confined to the terrain receiver and reuses its slate
  }
 });
 
-test('additional rigid ridge and kiln details are culled only outside the wet pixel window',async()=>{
+test('rigid detail skips the wet pixel window without changing the shadow pass',async()=>{
  const {installWetReflectionWindow}=await import('./src/environment/reflection-window.js');
  const scene=new T.Scene(),main=new T.PerspectiveCamera(48,1,.1,50),mirror=new T.Object3D();
  main.position.z=4;main.lookAt(0,0,0);main.updateMatrixWorld(true);
@@ -1934,9 +1934,12 @@ test('additional rigid ridge and kiln details are culled only outside the wet pi
  const horizon=rock(scene,'North: joined distant mountain terrain',0);
  const coal=rock(group,'rigid coals',-1.3),sigil=rock(group,'animated signal',-1.3,new T.MeshBasicMaterial());
  const caster=rock(group,'caster',-1.3);caster.castShadow=true;
+ const orchard=new T.Group();orchard.name='The drowned conservatory';scene.add(orchard);
+ const limbs=new T.InstancedMesh(new T.BoxGeometry(.2,.2,.2),new T.MeshStandardMaterial(),1);
+ limbs.name='Gnarled orchard limbs';limbs.castShadow=true;limbs.position.x=1.3;orchard.add(limbs);
  scene.updateMatrixWorld(true);
- const all=[ridge,horizon,coal,sigil,caster],seen=[];
- let fail=false;const r={xr:{isPresenting:false},getRenderTarget:()=>null,setRenderTarget:()=>{}};
+ const all=[ridge,horizon,coal,sigil,caster,limbs],seen=[];
+ let fail=false;const r={xr:{isPresenting:false},shadowMap:{autoUpdate:false,needsUpdate:false},getRenderTarget:()=>null,setRenderTarget:()=>{}};
  mirror.onBeforeRender=()=>{
   scene.onBeforeRender(r,scene,mirror.camera,target);
   seen.push({visible:all.map(m=>m.visible),scissor:target.scissorTest});
@@ -1945,12 +1948,16 @@ test('additional rigid ridge and kiln details are culled only outside the wet pi
  };
  installWetReflectionWindow(T,scene,mirror,[new T.Box3(new T.Vector3(-.5,-.5,0),new T.Vector3(.5,.5,0))],main);
  mirror.onBeforeRender(r,scene,main);
- assert.deepEqual(seen[0],{visible:[false,true,false,true,true],scissor:true});
+ assert.deepEqual(seen[0],{visible:[false,true,false,true,true,false],scissor:true});
  assert.ok(all.every(m=>m.visible));assert.equal(target.scissorTest,false);
  fail=true;assert.throws(()=>mirror.onBeforeRender(r,scene,main),/reflect failure/);
  assert.ok(all.every(m=>m.visible));assert.equal(target.scissorTest,false);
- mask.version++;fail=false;mirror.onBeforeRender(r,scene,main);
- assert.deepEqual(seen.at(-1),{visible:[true,true,true,true,true],scissor:false});
+ fail=false;r.shadowMap.needsUpdate=true;
+ mirror.onBeforeRender(r,scene,main);assert.equal(seen.at(-1).visible.at(-1),true);
+ r.shadowMap.needsUpdate=false;r.shadowMap.autoUpdate=true;
+ mirror.onBeforeRender(r,scene,main);assert.equal(seen.at(-1).visible.at(-1),true);
+ mask.version++;mirror.onBeforeRender(r,scene,main);
+ assert.deepEqual(seen.at(-1),{visible:[true,true,true,true,true,true],scissor:false});
 });
 
 test('tarn depth and sky sheen keep the original plane, topology and a map-free material',async()=>{

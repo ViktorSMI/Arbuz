@@ -28,14 +28,22 @@ export function installWetReflectionWindow(T,scene,mirror,patches,mainCamera){
   const visible=[],vp=new T.Matrix4(),frustum=new T.Frustum(),worldBox=new T.Box3();
   const q=new T.Vector4(),oldScissor=new T.Vector4();
   // Limit this first pass to authored, rigid detail. Instanced boxes
-  // include every piece. Dynamic wind cloth, grit, lights and shadows never
+  // include every piece. Dynamic wind cloth, grit and lights never
   // participate. The unchanged view frustum still handles depth clipping.
   const staticDetails=[];
-  const candidateGroups=['Eighth sector: wind saddle pass','Village: connected working yards','Old kiln: ember refuge'];
+  const candidateGroups=['Eighth sector: wind saddle pass','Village: connected working yards','Old kiln: ember refuge','West village: crypt entry'];
   // Only authored position-preserving surfaces are eligible. Use
   // their current world bounds for the mirror's existing pixel window.
   const exactNames=['North: joined distant mountain terrain','East bend ironstone: laminated shelves, talus and bracken'];
   const candidateMeshes=candidateGroups.flatMap(name=>scene.getObjectByName(name)?.children??[]);
+  const orchardNames=new Set(['Gnarled orchard limbs','Arcing sedges','Distant orchard boughs']);
+  const orchard=scene.getObjectByName('The drowned conservatory');
+  const orchardMeshes=orchard?.children.filter(mesh=>mesh.isInstancedMesh&&orchardNames.has(mesh.name))??[];
+  const orchardSet=new Set(orchardMeshes);
+  candidateMeshes.push(...orchardMeshes);
+  scene.getObjectByName('First north district')?.traverse(mesh=>{
+    if(mesh.name==='Pine trunks'||mesh.name==='Pine branches')candidateMeshes.push(mesh);
+  });
   for(const name of exactNames){
     const mesh=scene.getObjectByName(name);
     if(mesh)candidateMeshes.push(mesh);
@@ -43,13 +51,13 @@ export function installWetReflectionWindow(T,scene,mirror,patches,mainCamera){
   for(const mesh of candidateMeshes){
     const g=mesh.geometry,p=g?.attributes.position,m=mesh.material;
     if(!mesh.isMesh||!p||!m?.isMeshStandardMaterial||m.displacementMap||
-      mesh.children.length||mesh.castShadow||p.usage!==T.StaticDrawUsage||
+      mesh.children.length||(mesh.castShadow&&!orchardSet.has(mesh))||p.usage!==T.StaticDrawUsage||
       Object.keys(g.morphAttributes).length)continue;
     if(mesh.isInstancedMesh){if(!mesh.boundingBox)mesh.computeBoundingBox();}
     else if(!g.boundingBox)g.computeBoundingBox();
     const box=(mesh.isInstancedMesh?mesh.boundingBox:g.boundingBox).clone();
     if(box.isEmpty())continue;
-    staticDetails.push({mesh,g,p,m,box,version:p.version,count:mesh.count,instance:mesh.instanceMatrix?.version});
+    staticDetails.push({mesh,g,p,m,box,orchardCaster:orchardSet.has(mesh),version:p.version,count:mesh.count,instance:mesh.instanceMatrix?.version});
   }
   const crop=new T.Matrix4(),narrow=new T.Matrix4(),cut=new T.Frustum(),hidden=[];
   function restore(){for(const mesh of hidden)mesh.visible=true;hidden.length=0;}
@@ -123,8 +131,11 @@ export function installWetReflectionWindow(T,scene,mirror,patches,mainCamera){
       0,0,1,0,0,0,0,1);
     narrow.copy(crop).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse);
     cut.setFromProjectionMatrix(narrow,camera.coordinateSystem,camera.reversedDepth);
-    for(const {mesh,g,p,m,box,version,count,instance} of staticDetails){
-      if(!mesh.visible||mesh.castShadow||mesh.geometry!==g||g.attributes.position!==p||
+    // Reflector stops updating shadows while it draws. If the renderer
+    // must rebuild a shadow map anyway, don't hide any of its casters.
+    const reuseShadows=renderer.shadowMap?.autoUpdate===false&&renderer.shadowMap?.needsUpdate===false;
+    for(const {mesh,g,p,m,box,orchardCaster,version,count,instance} of staticDetails){
+      if(!mesh.visible||(mesh.castShadow&&!(orchardCaster&&reuseShadows))||mesh.geometry!==g||g.attributes.position!==p||
         p.version!==version||mesh.count!==count||mesh.instanceMatrix?.version!==instance||
         mesh.material!==m||m.displacementMap)continue;
       worldBox.copy(box).applyMatrix4(mesh.matrixWorld).expandByScalar(.04);
