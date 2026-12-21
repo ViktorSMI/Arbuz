@@ -1696,3 +1696,44 @@ test('lodge crown variants keep one exact instance subset in the main view and u
   }
   assert.ok(reduced>0);
 });
+
+test('road ribbons only trim original index ends outside each camera frustum',()=>{
+ const scene=new T.Scene(),world=createWorld({THREE:T,scene});
+ const road=world.district.group.getObjectByName('District: road ribbons'),g=road.geometry;
+ const {array:index,version}=g.index,pos=g.attributes.position;
+ const full={...g.drawRange},clip=new T.Matrix4(),f=new T.Frustum();
+ const box=new T.Box3(),point=new T.Vector3();
+ const camera=new T.PerspectiveCamera(48,1.6,.12,145);
+ const probes=[[0,35,0,0],[-34.4,115,.13,0],[18,144,-.59,0],[5,230,.5,-.12],[20,342,0,.22],[15,401,Math.PI,-.2]];
+ const imageIndex=index.slice();let skipped=0,kept=0;
+ scene.updateMatrixWorld(true);
+ for(const [x,z,yaw,pitch] of probes)for(const aspect of [1.6,3440/1440])for(const mirror of [false,true]){
+   const y=terrainHeight(x,z)+4;
+   camera.position.set(x,mirror?-y:y,z);
+   camera.lookAt(x+Math.sin(yaw)*10,(mirror?-y:y)+Math.sin(pitch)*10,z+Math.cos(yaw)*10);
+   camera.aspect=aspect;camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+   if(mirror){
+     // An oblique near plane changes only the third projection row.
+     const m=camera.projectionMatrix.elements;m[2]+=.12;m[6]-=.23;
+   }
+   clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(road.matrixWorld);
+   f.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+   road.onBeforeRender({},scene,camera,g,road.material,null);
+   const {start,count}=g.drawRange;
+   assert.equal(start%3,0);assert.equal(count%3,0);assert.ok(start>=0&&count>=0&&start+count<=index.length);
+   kept+=count;
+   for(let i=0;i<index.length;i+=3){
+     if(i>=start&&i<start+count)continue;
+     box.makeEmpty();
+     for(let k=0;k<3;k++)box.expandByPoint(point.fromBufferAttribute(pos,index[i+k]));
+     assert.equal(f.intersectsBox(box),false,{x,z,aspect,mirror,i});
+     skipped+=3;
+   }
+   // Both transparent face passes use the same range before it is restored.
+   assert.equal(g.index.version,version);
+   road.onAfterRender({},scene,camera,g,road.material,null);
+   assert.deepEqual(g.drawRange,full);
+ }
+ assert.deepEqual(index,imageIndex);
+ assert.ok(skipped>10000&&kept>1000);
+});

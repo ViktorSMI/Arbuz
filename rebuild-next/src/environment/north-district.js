@@ -1,3 +1,4 @@
+import {installRoadRibbonClip} from './road-ribbon-clip.js';
 import {installLodgeCrownSubsets} from './lodge-crown-subsets.js';
 import {createMarketCanopyFrame,fitsMarketCanopyFrame} from './market-canopy-frame.js';
 import {installMeridianMasonryWeathering} from './meridian-masonry-weathering.js';
@@ -354,7 +355,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     }
   }
   const roadG=new T.BufferGeometry();roadG.setAttribute('position',new T.Float32BufferAttribute(rp,3));roadG.setAttribute('color',new T.Float32BufferAttribute(rc,4));roadG.setAttribute('uv',new T.Float32BufferAttribute(ruv,2));roadG.setIndex(ri);roadG.computeVertexNormals();
-  const road=new T.Mesh(roadG,installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,transparent:true,depthWrite:false,side:T.DoubleSide,roughness:.94,polygonOffset:true,polygonOffsetFactor:-1}),ridgeMicro,true),ridgeMicro,true));road.name='District: road ribbons';if(groundSurface)installGroundSurface(road.material,groundSurface,'road');road.receiveShadow=true;road.renderOrder=1;statics.add(road);
+  const road=new T.Mesh(roadG,installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,transparent:true,depthWrite:false,side:T.DoubleSide,roughness:.94,polygonOffset:true,polygonOffsetFactor:-1}),ridgeMicro,true),ridgeMicro,true));road.name='District: road ribbons';if(groundSurface)installGroundSurface(road.material,groundSurface,'road');road.receiveShadow=true;road.renderOrder=1;statics.add(road);installRoadRibbonClip(T,road);
   const box=new T.BoxGeometry(1,1,1),stem=new T.CylinderGeometry(.60,1,1,7),boulder=new T.IcosahedronGeometry(1,1);
   const sample=(seed)=>{let a=seed;return()=>((a=Math.imul(1664525,a)+1013904223|0)>>>0)/4294967296;};
   const plantRng=sample(0x462100);
