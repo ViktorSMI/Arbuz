@@ -1775,3 +1775,29 @@ test('tight static world bounds preserve visibility across nested passes and cha
  assert.deepEqual(visible(),[true,true,false,true]);
  scene.onAfterRender(render,scene,main);
 });
+
+test('saddle gusts are dormant in the gate reflection and activate only in explore range',async()=>{
+  const {createWindGusts}=await import('./src/environment/wind-gusts.js');
+  const parent=new T.Group();
+  const gusts=createWindGusts(T,parent,{height:()=>12,grain:null});
+  const cloth=gusts.root.getObjectByName('Wind saddle: slack lee cloth').geometry.attributes.position;
+  assert.equal(gusts.root.visible,false,'initializing positions cannot expose a distant effect');
+  const resting=new Float32Array(cloth.array);
+  gusts.update(5,{z:31.322},false);
+  assert.equal(gusts.root.visible,false);
+  assert.deepEqual(cloth.array,resting);
+  gusts.update(5,{z:365},true);
+  assert.equal(gusts.root.visible,false);
+  gusts.update(5,{z:400},true);
+  assert.equal(gusts.root.visible,true);
+  assert.notDeepEqual(cloth.array,resting,'cloth still moves in the saddle');
+  const active=new Float32Array(cloth.array);
+  gusts.update(10,{z:400},false);
+  assert.equal(gusts.root.visible,false);
+  assert.deepEqual(cloth.array,active);
+  gusts.update(10,{z:400},true);
+  assert.equal(gusts.root.visible,true);
+  assert.notDeepEqual(cloth.array,active);
+  gusts.update(10,{z:421.4},true);
+  assert.equal(gusts.root.visible,false);
+});

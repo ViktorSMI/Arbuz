@@ -405,7 +405,7 @@ function updateView(dt){
   cameraYaw=camInputYaw;
   const wind=mode==='explore'&&state.gateOpen?saddleWind(state.t,p.x,p.z):0;
   heroAudio.environment(p.x,p.z,cameraYaw,mode==='explore',wind);
-  if(mode==='explore')world.district.windGusts.update(state.t,p);
+  world.district.windGusts.update(state.t,p,mode==='explore');
   kilnEmber.update(time,state.kilnEmberUsed);
   world.district.tarnSignal.update(state.t,state.tarnSignalLit,state.tarnSignalLitAt);
   world.district.forkBreach.update(state.t,state.forkBreachBroken,state.forkBreachAt,state.forkBreachDirection);

@@ -98,7 +98,8 @@ export function createWindGusts(T,group,{height,grain}){
   });
   const grit=new T.Points(dust,mDust);grit.name='Wind saddle: ground-skimming grit';root.add(grit);
 
-  function update(t,player){
+  function update(t,player,exploring=true){
+    if(!exploring){root.visible=false;return;}
     if(player){root.visible=player.z>365&&player.z<421.4;if(!root.visible)return;}
     const gust=windSaddleGust(t);
     for(const {g,X,Y,z,length,span,lee,N,V} of flags){
@@ -128,5 +129,8 @@ export function createWindGusts(T,group,{height,grain}){
     dust.attributes.position.needsUpdate=true;dust.attributes.aGrit.needsUpdate=true;
   }
   update(0);
+  // Preparing buffers must not turn a distant effect on before the first
+  // exploration tick. The arena mirror can see farther than the main view.
+  root.visible=false;
   return {root,update};
 }
