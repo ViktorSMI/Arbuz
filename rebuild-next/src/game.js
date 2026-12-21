@@ -87,6 +87,10 @@ const groundAt=(x,z)=>state.crypt.inside?cryptHeight(x,z):terrainHeight(x,z);
 const targetAt=()=>cryptTarget(state)||combatTarget(state);
 const kilnEmber=createKilnEmber(T,world.district.group,terrainHeight);
 const hero=createHero(T),guardian=createGuardian(T);
+for(const actor of [hero.root,guardian.root])actor.traverse(object=>{
+  const materials=Array.isArray(object.material)?object.material:[object.material];
+  for(const material of materials)if(material?.isMeshStandardMaterial)material.userData.arbuzWetActor=true;
+});
 const cryptKnightReveal=createCryptKnightReveal(hero.root);
 const ridgeSentinel=createRidgeSentinelMesh(T),slateWard=createRidgeSentinelMesh(T,true);
 scene.add(hero.root,guardian.root,ridgeSentinel.root,slateWard.root);
@@ -155,6 +159,7 @@ const puddles=new Reflector(puddleGeo,{textureWidth:570,textureHeight:380,multis
   }`
 }});
 puddles.getRenderTarget().texture.type=T.UnsignedByteType;
+renderer.arbuzWetTarget=puddles.getRenderTarget();
 puddles.material.transparent=true;puddles.material.depthWrite=false;
 puddles.position.y=.050;puddles.rotation.x=-Math.PI*.5;scene.add(puddles);
 const exploreCamera=createExploreCamera(T,[world.group,world.district.group],southSeal,cryptPortal);
