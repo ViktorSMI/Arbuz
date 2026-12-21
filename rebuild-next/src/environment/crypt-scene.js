@@ -1,3 +1,4 @@
+import {packCryptRigidBoxes} from './crypt-rigid-boxes.js';
 import {CRYPT_ENTRY,CRYPT_ROOMS,CRYPT_GATE,CRYPT_LOOT,cryptInterior,cryptHeight,cryptPose} from '../crypt.js';
 import {createCryptPortalMasonry} from './crypt-portal-masonry.js';
 
@@ -176,6 +177,9 @@ export function createCryptScene(T,scene){
   block(T,root,iron,loot.x+.08,yy+.41,loot.z,.73,.13,.90);
   const gem=new T.Mesh(new T.OctahedronGeometry(.25,0),pearl);gem.scale.set(.85,1.30,.66);rune.add(gem);
   const foes=createCryptWarden(T,{portalWood,iron,agedBronze,bone,ruby,coal});root.add(foes.root);
+  packCryptRigidBoxes(T,root,'Crypt: rigid room trim',o=>
+    o.position.x>=126?[128,0,85]:o.position.z<72?[121,0,66]:[121,0,81]);
+  packCryptRigidBoxes(T,gate,'Crypt: rigid gate elements');
   function update(s,t){
     const d=s.crypt,e=d.foe,k=cryptPose(e);
     root.visible=d.inside;if(!root.visible){foes.stride.reset();return;}
@@ -274,6 +278,8 @@ function createCryptWarden(T,m){
     blk(g,m.bone,0,-.45,.018,.118,.234,.142);
     blk(g,m.iron,0,-.55,.065,.202,.139,.316);
   }
+  for(const joint of [body,strike,arm,...legs])
+    packCryptRigidBoxes(T,joint,'Crypt Warden: rigid joint plates');
   const pose=new Float32Array(11);
   let lastPattern=-1;const stride=createCryptWardenStride();
   strike.rotation.order='YXZ';
