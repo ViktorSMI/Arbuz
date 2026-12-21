@@ -255,7 +255,44 @@ export function createHero(T) {
   bladeGeo.addGroup(bladeFaces[0].length,bladeFaces[1].length,1);
   part(sword,bladeGeo,[iron,edge]);
 
-  const capeGeo=new T.PlaneGeometry(1,1,18,20), cp=capeGeo.attributes.position;
+  const capeColumns=19,capeRows=21;
+  const capeGeo=new T.PlaneGeometry(1,1,capeColumns-1,capeRows-1), cp=capeGeo.attributes.position;
+  // Precompute only the time-independent factors in the cloth field. Use
+  // doubles until writing each vertex, just as in the original pose formula.
+  const capeGrid=new Float64Array(cp.count*5);
+  const capeU=Array.from({length:capeColumns},(_,i)=>i/(capeColumns-1)-.5);
+  const capeV=Array.from({length:capeRows},(_,j)=>j/(capeRows-1));
+  for(let j=0;j<capeRows;j++)for(let i=0;i<capeColumns;i++) {
+    const k=5*(j*capeColumns+i),u=capeU[i],v=capeV[j];
+    capeGrid[k]=lerp(.34,.53,rise(v))*u-.077*v;
+    capeGrid[k+1]=.195-v*(.79+.16*u);
+    capeGrid[k+2]=.047*v*v*u;
+    capeGrid[k+3]=.032*v**4*Math.cos(u*15);
+    capeGrid[k+4]=-.141-.197*v-.092*Math.sin(Math.PI*v)+.042*Math.sin(u*17)*v;
+  }
+  const capeNormal=capeGeo.attributes.normal;
+  const capeFaces=capeGeo.index.array.map(index=>index*3);
+  function capeNormals() {
+    const p=cp.array,n=capeNormal.array;
+    n.fill(0);
+    // Same ordered, area-weighted triangle sums and Float32 rounding as
+    // BufferGeometry.computeVertexNormals, directly on this fixed grid.
+    for(let i=0;i<capeFaces.length;i+=3) {
+      const a=capeFaces[i],b=capeFaces[i+1],c=capeFaces[i+2];
+      const ux=p[c]-p[b],uy=p[c+1]-p[b+1],uz=p[c+2]-p[b+2];
+      const vx=p[a]-p[b],vy=p[a+1]-p[b+1],vz=p[a+2]-p[b+2];
+      const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+      n[a]+=x;n[a+1]+=y;n[a+2]+=z;
+      n[b]+=x;n[b+1]+=y;n[b+2]+=z;
+      n[c]+=x;n[c+1]+=y;n[c+2]+=z;
+    }
+    for(let i=0;i<n.length;i+=3) {
+      const x=n[i],y=n[i+1],z=n[i+2];
+      const inv=1/(Math.sqrt(x*x+y*y+z*z)||1);
+      n[i]=x*inv;n[i+1]=y*inv;n[i+2]=z*inv;
+    }
+    capeNormal.needsUpdate=true;
+  }
   const cape=part(rib,capeGeo,cloth,-.088,0,0);cape.frustumCulled=false;cape.name='Knight cape';
   const capeDrift={yaw:NaN,x:NaN,z:NaN,side:0};
   function capeTurn(dt,weight,tucked,dead){
@@ -287,15 +324,18 @@ export function createHero(T) {
     // cape through the torso: only side and rear projections bend the hem.
     const side=-Math.cos(yaw)*.33*gust,back=-Math.max(0,Math.sin(yaw))*.24*gust;
     const lift=.18*Math.abs(side)+.24*Math.abs(back);
-    for(let i=0;i<cp.count;i++) {
-      const u=(i%19)/18-.5,v=Math.floor(i/19)/20;
-      const w=lerp(.34,.53,rise(v))*u;
-      cp.setXYZ(i,
-        w-.077*v+v*v*(.053*Math.sin(a*3.8+u*4.3-v*4.9)+trail+side),
-        .195-v*(.79+.16*u)+.047*v*v*u*Math.sin(a*3.8-v*3.2)+.032*v**4*Math.cos(u*15)+lift*v*v,
-        -.141-.197*v-.092*Math.sin(Math.PI*v) + .042*Math.sin(u*17)*v + v*v*(Math.sin(a*4.1-v*7.0+u*3.1)*.061-.18*motion-.105*strike+back));
+    const phaseX=a*3.8,phaseZ=a*4.1,travelBend=.18*motion,strikeBend=.105*strike;
+    for(let j=0,i=0,k=0;j<capeRows;j++) {
+      const v=capeV[j],vv=v*v,vertical=Math.sin(phaseX-v*3.2),zPhase=phaseZ-v*7.0;
+      for(let c=0;c<capeColumns;c++,i++,k+=5) {
+        const u=capeU[c];
+        cp.setXYZ(i,
+          capeGrid[k]+vv*(.053*Math.sin(phaseX+u*4.3-v*4.9)+trail+side),
+          capeGrid[k+1]+capeGrid[k+2]*vertical+capeGrid[k+3]+lift*v*v,
+          capeGrid[k+4]+vv*(Math.sin(zPhase+u*3.1)*.061-travelBend-strikeBend+back));
+      }
     }
-    cp.needsUpdate=true;capeGeo.computeVertexNormals();
+    cp.needsUpdate=true;capeNormals();
   }
   joinRigid(chestBands,...[-1,1].map(s=>dot(rib,brass,s*.151,.185,-.139,.034,.035,.016)));
   

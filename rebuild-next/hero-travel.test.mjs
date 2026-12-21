@@ -692,6 +692,25 @@ test('a failed catch lowers the blade after contact but does not alter a confirm
   assert.ok(sample(true,true).reaction.distanceTo(sample(false,true).reaction)<1e-7);
 });
 
+test('cape grid normals match the standard indexed normal pass through wind and dodge',()=>{
+  const {hero}=fixture(),cape=hero.root.getObjectByName('Knight cape').geometry;
+  const reference=new T.BufferGeometry();
+  reference.setAttribute('position',cape.attributes.position);
+  reference.setIndex(cape.index);
+  let poses=0;
+  for(let i=0;i<150;i++){
+    const d=i%50,j=i/60;
+    hero.root.rotation.y=-1.5+.041*i;
+    hero.update({time:j,dt:1/60,move:.8,wind:.6+.4*Math.sin(j),distance:i*.04,
+      attack:d<15?d/15:-1,dodge:d>=25?((d-25)/25):-1,rollAngle:i*.19,guard:d>=15&&d<23});
+    if(i%3!==0)continue;
+    reference.computeVertexNormals();
+    assert.deepEqual(cape.attributes.normal.array,reference.attributes.normal.array,{i});
+    poses++;
+  }
+  assert.equal(poses,50);
+});
+
 test('saddle wind pulls only the cape hem toward world west while the knight braces',async()=>{
   const {saddleWind}=await import('./src/saddle-wind.js');
   const peak=5.77,exposed=saddleWind(peak,1.1,404.8),lee=saddleWind(peak,4.9,406.8);
