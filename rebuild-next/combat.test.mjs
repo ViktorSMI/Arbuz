@@ -1321,3 +1321,27 @@ test('the fork breach latches the impact side once without changing the axial ro
     assert.equal(diagonal.forkBreachDirection,0);
   }
 });
+
+test('the crypt warden walks only as far as solved chase movement carries it',async()=>{
+  const {createCryptWardenStride}=await import('./src/environment/crypt-scene.js');
+  const {stepCrypt}=await import('./src/crypt.js');
+  const s=createGame('dungeon'),{player:p,crypt:{foe}}=s;
+  p.x=121;p.z=74.2;p.face=0;foe.phase='pursue';
+  const stride=createCryptWardenStride();
+  const step=()=>{s.t+=STEP;stepCrypt(s,STEP);return stride.sample(foe,s.t);};
+  let moving=0;
+  while(foe.z>77.1&&s.t<3){moving=Math.max(moving,Math.abs(step()));}
+  assert.ok(foe.z<=77.1&&moving>.65,JSON.stringify({moving,z:foe.z}));
+  p.z=72.6;
+  while(foe.z>75.25&&s.t<5)step();
+  assert.equal(foe.phase,'pursue');assert.equal(foe.z,75.25);
+  // At first it can still slide sideways along the threshold.
+  for(let j=0;j<440;j++)step();
+  const x=foe.x;
+  for(let j=0;j<130;j++){assert.ok(Math.abs(step())<1e-9);assert.equal(foe.z,75.25);}
+  assert.ok(Math.abs(foe.x-x)<.004);
+  const prior=s.t;
+  foe.phase='windup';assert.equal(stride.sample(foe,prior),0);
+  foe.phase='pursue';assert.equal(stride.sample(foe,prior),0);
+  stride.reset();assert.equal(stride.sample(foe,prior),0);
+});

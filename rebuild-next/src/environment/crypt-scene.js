@@ -177,14 +177,14 @@ export function createCryptScene(T,scene){
   const gem=new T.Mesh(new T.OctahedronGeometry(.25,0),pearl);gem.scale.set(.85,1.30,.66);rune.add(gem);
   const foes=createCryptWarden(T,{portalWood,iron,agedBronze,bone,ruby,coal});root.add(foes.root);
   function update(s,t){
-    const d=s.crypt,e=d.foe,k=cryptPose(e),p=s.player;
-    root.visible=d.inside;if(!root.visible)return;
+    const d=s.crypt,e=d.foe,k=cryptPose(e);
+    root.visible=d.inside;if(!root.visible){foes.stride.reset();return;}
     const fall=d.cleared?smooth(clamp((s.t-d.clearedAt)/.61,0,1)):0;
     gate.position.y=cryptHeight(gx,gz)+2.88*fall;
     rune.visible=d.cleared&&!d.claimed;rune.rotation.y=t*.58;rune.position.y=yy+.78+.048*Math.sin(t*3.3);
     for(const [light,shape,a] of lights){light.intensity=19+2.1*Math.sin(t*6.7+a)+1.2*Math.sin(t*13.4+a*3);shape.scale.y=1.5+.2*Math.sin(t*7+a);}
     foes.root.position.set(e.x,cryptHeight(e.x,e.z),e.z);foes.root.rotation.y=e.face;
-    foes.update(e,k,t,Math.hypot(p.x-e.x,p.z-e.z));
+    foes.update(e,k,s.t);
   }
   return {root,update};
 }
@@ -226,6 +226,28 @@ export function cryptWardenMotion(phase,pattern,progress,out=new Float32Array(11
   for(let j=0;j<out.length;j++)out[j]=from[j]+(to[j]-from[j])*blend;
   return out;
 }
+// Use solved travel rather than the chase label: the warden can want to
+// advance while pinned at the stairs or by solid masonry.
+export function createCryptWardenStride(){
+  let x=0,z=0,clock=NaN,phase=0,weight=0;
+  const reset=()=>{clock=NaN;phase=0;weight=0;};
+  return {reset,sample(e,t){
+    if(e.phase!=='pursue'||!e.hp){reset();return 0;}
+    const dt=t-clock,dist=Math.hypot(e.x-x,e.z-z);
+    if(!Number.isFinite(dt)||dt<0||dt>.30||dist>.95){
+      reset();x=e.x;z=e.z;clock=t;return 0;
+    }
+    if(dt>0){
+      const speed=dist/dt;
+      const drive=smooth(clamp((speed-.045)/1.55,0,1));
+      phase=(phase+dist*(9/2.83))%(Math.PI*2);
+      weight+=(drive-weight)*(1-Math.exp(-dt*(drive>weight?20:28)));
+      if(weight<.002)weight=0;
+      x=e.x;z=e.z;clock=t;
+    }
+    return Math.sin(phase)*weight;
+  }};
+}
 function createCryptWarden(T,m){
   const root=new T.Group(),body=new T.Group(),mark=new T.Group(),strike=new T.Group(),arm=new T.Group();
   root.name='Crypt warden';root.add(body,mark);body.add(strike,arm);strike.position.set(.35,1.15,.031);arm.position.set(-.34,1.15,.04);
@@ -253,11 +275,11 @@ function createCryptWarden(T,m){
     blk(g,m.iron,0,-.55,.065,.202,.139,.316);
   }
   const pose=new Float32Array(11);
-  let lastPattern=-1;
+  let lastPattern=-1;const stride=createCryptWardenStride();
   strike.rotation.order='YXZ';
   const warn=new T.Mesh(new T.RingGeometry(.98,1.035,30,1,-Math.PI*.5-.83,1.66),new T.MeshBasicMaterial({color:0xe3a669,transparent:true,opacity:.24,depthWrite:false,side:T.DoubleSide}));warn.rotation.x=-Math.PI*.5;mark.add(warn);
-  return {root,update(e,k,t,distance){
-    const q=e.phase,progress=k.progress,step=q==='pursue'&&distance>1.94?Math.sin(t*9):0;
+  return {root,stride,update(e,k,t){
+    const q=e.phase,progress=k.progress,step=stride.sample(e,t);
     const collapse=q==='dead'?smooth(progress):0;
     cryptWardenMotion(q,k.pattern,progress,pose);
     body.rotation.set(pose[3],pose[4],pose[5]+collapse*1.41+.12*(e.hit/.21));
