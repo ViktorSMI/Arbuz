@@ -1,3 +1,4 @@
+import {placeOrchardSettCourses,replantedSettRow} from './environment/orchard-sett-courses.js';
 import {createGroundSurface,installGroundSurface} from './environment/ground-surface.js';
 import {createNorthDistrict,northDistrictHeight,orchardFeederCenter,ORCHARD_SEAM_Z} from './environment/north-district.js';
 import {createArenaWater} from './environment/arena-water.js';
@@ -290,9 +291,12 @@ export function createWorld({THREE:T,scene,renderer}) {
     const z=-1+row*.62;
     for(let i=-2;i<=2;i++)if(rng()>.12){
       const x=route(z)+i*.68+(row%2?.27:0)+rnd(-.08,.08);
-      slab.add(x,terrainHeight(x,z)-.035,z,rnd(.49,.72),rnd(.08,.12),rnd(.47,.59),rnd(-.18,.18),pick(stonePal));
+      const sx=rnd(.49,.72),sy=rnd(.08,.12),sz=rnd(.47,.59),yaw=rnd(-.18,.18),stone=pick(stonePal);
+      // Preserve the original draws before replacing part of the sequence.
+      if(!replantedSettRow(row))slab.add(x,terrainHeight(x,z)-.035,z,sx,sy,sz,yaw,stone);
     }
   }
+  placeOrchardSettCourses(slab.add,terrainHeight,route);
   for(let row=-10;row<=10;row++)for(let col=-9;col<=9;col++){
     const z=25+row*.86,x=col*.98+(row%2?.46:0);
     if(Math.hypot(x,z-25)>9.95||rng()<.08)continue;
