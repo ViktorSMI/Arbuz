@@ -173,3 +173,32 @@ test('only a successful close block triggers the Keeper recoil clock',()=>{
   assert.ok(open.player.hp<100);
   assert.equal(open.boss.closeBlockAt,-1);
 });
+
+test('keeper leg batches preserve pose matrices, normals orientation and shadow material in every phase',()=>{
+  const {root,update}=fixture(),groups=[];
+  root.traverse(o=>{if(o.name.startsWith('Keeper leg batch: '))groups.push(o);});
+  assert.deepEqual(groups.map(o=>o.count),[6,2,4,6,6]);
+  const M=new THREE.Matrix4(),v=new THREE.Vector3();
+  for(const pattern of PATTERNS)for(const phase of ['idle','windup','strike','recover','stagger','dead']){
+    for(const progress of [0,.13,.25,.5,.77,1]){
+      update({time:progress,phase,progress,pattern,blockedAge:.083});
+      for(const batch of groups){
+        const parts=batch.parent.children.filter(o=>o!==batch&&!o.isInstancedMesh&&o.geometry===batch.geometry&&o.material===batch.material);
+        assert.equal(parts.length,batch.count);
+        parts.forEach((part,i)=>{
+          assert.equal(part.visible,false);
+          assert.equal(batch.castShadow,part.castShadow);
+          assert.equal(batch.receiveShadow,part.receiveShadow);
+          batch.getMatrixAt(i,M);
+          assert.deepEqual(M.elements,part.matrix.elements.map(Math.fround));
+          assert(M.determinant()>0);
+          const attr=batch.geometry.attributes.position;
+          for(let j=0;j<attr.count;j++){
+            v.fromBufferAttribute(attr,j).applyMatrix4(M);
+            assert(batch.boundingSphere.containsPoint(v),'animated leg must not clip at frustum edge');
+          }
+        });
+      }
+    }
+  }
+});

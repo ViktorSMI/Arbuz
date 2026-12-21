@@ -191,6 +191,41 @@ export function createGuardian(THREE) {
     }
     legs.push({side,i,inner,lower,joint,heel,blade});
   }
+  // Keep the pose nodes (including named heels) for animation and inspection.
+  // Submit only the five exact geometry/material groups in all render passes.
+  const legBatches=[
+    ['Inner links',legs.map(leg=>leg.inner)],
+    ['Front shins',legs.filter(leg=>leg.i===0).map(leg=>leg.lower)],
+    ['Rear shins',legs.filter(leg=>leg.i!==0).map(leg=>leg.lower)],
+    ['Joints',legs.map(leg=>leg.joint)],
+    ['Heels',legs.map(leg=>leg.heel)]
+  ].map(([name,parts])=>{
+    const {geometry,material,castShadow,receiveShadow}=parts[0];
+    const batch=new THREE.InstancedMesh(geometry,material,parts.length);
+    batch.name='Keeper leg batch: '+name;
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    batch.boundingSphere=new THREE.Sphere();
+    batch.castShadow=castShadow;batch.receiveShadow=receiveShadow;
+    if(!geometry.boundingSphere)geometry.computeBoundingSphere();
+    for(const part of parts)part.visible=false;
+    legSegments.add(batch);
+    return {batch,parts};
+  });
+  const legSphere=new THREE.Sphere();
+  function packLegs(){
+    for(const {batch,parts} of legBatches){
+      batch.boundingSphere.makeEmpty();
+      for(let i=0;i<parts.length;i++){
+        const part=parts[i];
+        part.updateMatrix();
+        batch.setMatrixAt(i,part.matrix);
+        batch.boundingSphere.union(legSphere.copy(batch.geometry.boundingSphere).applyMatrix4(part.matrix));
+      }
+      // Cover the Float32 matrix conversion, including clip edges.
+      batch.boundingSphere.radius+=.0001;
+      batch.instanceMatrix.needsUpdate=true;
+    }
+  }
   function link(o,a,b,thickness) {
     const axis=b.clone().sub(a);
     o.position.copy(a).addScaledVector(axis,.5);
@@ -288,6 +323,7 @@ export function createGuardian(THREE) {
         blade.rotation.set(-lifted*.77+.06*weight,side*(.18+.25*wind-.15*weight+.26*flare)+sweepAngle*.81,side*.08*wind);
       }
     }
+    if(root.visible)packLegs();
   }
   update();
   return {root,update};
