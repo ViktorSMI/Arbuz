@@ -350,14 +350,15 @@ export function tick(s,input,dt=STEP){
     if(p.roll>=1)p.roll=-1;
   } else {
     if(airborne&&input.attack&&!p.airAttackUsed&&p.attack<0&&p.hit<=0&&p.stamina>=18&&p.airTime>=.035){
-      if(lock)p.face=angle(b.x-p.x,b.z-p.z);
+      if(lock)p.face=angle(lock.x-p.x,lock.z-p.z);
       p.attack=0;p.attackKind='air';p.airAttackUsed=true;p.airAttackHeld=true;
       p.lastAttackStart=s.t;p.stamina-=18;s.attacks++;s.airAttacks++;s.attackLanded=false;emit(s,'swing',{air:true});
     }
     const buffered=p.attackBufferUntil>=s.t&&!breaksCombo;
     if(!airborne&&(input.attack||input.attackHeld&&!p.airAttackHeld||buffered)&&p.attack<0&&!p.block&&p.stamina>=12){
       p.attackBufferUntil=-1;
-      const heading=angle(dx,dz),targetHeading=angle(b.x-p.x,b.z-p.z);
+      const target=lock||b;
+      const heading=angle(dx,dz),targetHeading=angle(target.x-p.x,target.z-p.z);
       // Use executed sprint displacement, not just the held key or requested
       // velocity, so a stopped or abruptly turning knight cannot lunge.
       const running=input.attack&&input.sprint&&sprintTravel>5.55&&p.hit<=0

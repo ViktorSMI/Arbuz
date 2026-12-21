@@ -1228,3 +1228,46 @@ test('crypt parry deflects from either exact contact pose and settles before pur
   }
   assert.ok(recoil[1][1]-recoil[0][1]>1.5);
 });
+
+test('locked aerial cuts hit the selected enemy instead of facing the defeated orchard boss',()=>{
+  for(const [mode,enemy,distance,damage] of [
+    ['dungeon','crypt',1.9,29],['explore','ridgeSentinel',2.02,32],['explore','slateWard',2.02,32],
+  ]){
+    const s=createGame(mode),p=s.player,e=enemy==='crypt'?s.crypt.foe:s[enemy];
+    s.gateOpen=true;s.boss.hp=0;
+    if(mode==='dungeon'){s.crypt.inside=true;Object.assign(e,{x:122.5,z:83.6});}
+    Object.assign(e,{phase:'recover',age:0});
+    Object.assign(p,{x:e.x-distance,z:e.z,face:Math.PI/2});
+    const hp=e.hp;
+    tick(s,{lockTarget:true,jump:true});
+    for(let i=0;i<17;i++)tick(s,{lockTarget:true});
+    tick(s,{lockTarget:true,attack:true});
+    for(let i=0;i<52;i++)tick(s,{lockTarget:true});
+    assert.equal(s.airAttacks,1,enemy);
+    assert.equal(e.hp,hp-damage,enemy);
+  }
+});
+
+test('locked running cut lunges toward an active guard, not away from the defeated boss',()=>{
+  for(const [mode,enemy,caseName] of [
+    ['dungeon','crypt','toward'],['explore','ridgeSentinel','toward'],['explore','slateWard','toward'],
+    ['explore','slateWard','across'],
+  ]){
+    const s=createGame(mode),p=s.player,e=enemy==='crypt'?s.crypt.foe:s[enemy];
+    s.gateOpen=true;s.boss.hp=0;
+    if(mode==='dungeon'){s.crypt.inside=true;Object.assign(e,{x:122.5,z:83.6});}
+    Object.assign(e,{phase:'recover',age:0});
+    Object.assign(p,{x:e.x-3.9,z:e.z,face:Math.PI/2});
+    const dir=caseName==='across'?{dz:1}:{dx:1};
+    for(let i=0;i<13;i++)tick(s,{...dir,sprint:true,lockTarget:true});
+    assert.ok(p.sprintTravel>5.55,enemy);
+    const hp=e.hp;
+    tick(s,{...dir,sprint:true,lockTarget:true,attack:true});
+    assert.equal(p.attackKind,caseName==='across'?'ground':'run',enemy);
+    assert.equal(s.runAttacks,+(caseName==='toward'),enemy);
+    if(caseName==='toward'){
+      for(let i=0;i<45;i++)tick(s,{lockTarget:true});
+      assert.equal(e.hp,hp-(mode==='dungeon'?20:23),enemy);
+    }
+  }
+});
