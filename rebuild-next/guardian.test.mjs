@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as THREE from 'three';
-import {createGuardian} from './src/guardian.js';
+import {createGuardian,createKeeperGroundArc} from './src/guardian.js';
 import {PATTERNS,createGame,tick,STEP,bossPose} from './src/combat.js';
 
 const fixture=()=>{
@@ -224,4 +224,40 @@ test('Keeper hardware and leg joints share exact indexed rivet triangles',()=>{
   stock.computeBoundingSphere();g.computeBoundingSphere();
   assert.ok(stock.boundingBox.equals(g.boundingBox));
   assert.ok(stock.boundingSphere.equals(g.boundingSphere));
+});
+
+
+test('Keeper ground cues point along the actual rush and sweep damage arc',()=>{
+  const ray=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);
+  for(const [i,pattern] of PATTERNS.entries()){
+    const cue=new THREE.Mesh(createKeeperGroundArc(THREE,pattern),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+    cue.rotation.x=-Math.PI*.5;
+    const root=new THREE.Group();root.add(cue);
+    for(const yaw of [0,Math.PI*.5,Math.PI,-Math.PI*.5]){
+      root.rotation.y=yaw;root.updateMatrixWorld(true);
+      for(const sign of [1,-1]){
+        const x=Math.sin(yaw)*sign,z=Math.cos(yaw)*sign,radius=pattern.reach-.07;
+        ray.set(new THREE.Vector3(Math.sin(yaw+.012)*sign*radius,2,Math.cos(yaw+.012)*sign*radius),down);
+        const warned=ray.intersectObject(cue,false).length>0;
+        const game=createGame('fight'),{boss,player}=game;
+        Object.assign(boss,{x:0,z:26,phase:'windup',pattern:i,age:pattern.wind-STEP*.5,windAim:yaw,face:yaw});
+        Object.assign(player,{x:x*1.65,z:26+z*1.65,face:yaw+Math.PI});
+        for(let tickIndex=0;tickIndex<24;tickIndex++)tick(game,{},STEP);
+        const damaging=game.damageTaken===pattern.damage;
+        assert.equal(damaging,warningExpected(pattern,sign),`${pattern.id} ${yaw} ${sign}: combat`);
+        assert.equal(warned,damaging,`${pattern.id} ${yaw} ${sign}: ground direction`);
+      }
+    }
+    cue.geometry.dispose();cue.material.dispose();
+  }
+});
+function warningExpected(pattern,sign){return sign===1||pattern.arc===Math.PI;}
+
+test('the full slam ring retains its exact stock tessellation and seam',()=>{
+  const pattern=PATTERNS.find(p=>p.id==='slam');
+  const actual=createKeeperGroundArc(THREE,pattern);
+  const stock=new THREE.RingGeometry(pattern.reach-.14,pattern.reach,48,1,Math.PI*.5-pattern.arc,2*pattern.arc);
+  assert.deepEqual(actual.index.array,stock.index.array);
+  for(const name of ['position','normal','uv'])assert.deepEqual(actual.getAttribute(name).array,stock.getAttribute(name).array);
+  actual.dispose();stock.dispose();
 });

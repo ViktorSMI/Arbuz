@@ -1,3 +1,11 @@
+// A RingGeometry starts in XY. With the arena's -PI/2 X rotation,
+// its -Y half lies along the Keeper's local +Z combat direction.
+export function createKeeperGroundArc(T,pattern,segments=48,width=.14){
+  // A full ring has no heading. Keep the original seam and triangles.
+  const center=pattern.arc===Math.PI?Math.PI*.5:-Math.PI*.5;
+  return new T.RingGeometry(pattern.reach-width,pattern.reach,segments,1,center-pattern.arc,2*pattern.arc);
+}
+
 // The unindexed stock icosahedron repeats identical face corners. Reuse
 // only bit-identical full vertices; preserve the primitive order and seams.
 function createRivetGeometry(T){

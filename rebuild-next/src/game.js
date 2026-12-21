@@ -25,7 +25,7 @@ import {bindPlayPointer} from './play-pointer.js';
 import {createDodgeKey} from './dodge-key.js';
 import {DISTRICT_HOUSES} from './environment/north-district.js';
 import { createTarnContacts,shallowTarn } from './tarn-contact.js';
-import { createGuardian } from './guardian.js';
+import { createGuardian,createKeeperGroundArc } from './guardian.js';
 import { createGame,restartGame,tick,bossPose,STEP } from './combat.js';
 import { makeSound } from './audio.js';
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
@@ -197,12 +197,12 @@ const tarnContacts=createTarnContacts(T,scene,terrainHeight);
 const bladeArc=new T.Mesh(new T.RingGeometry(1.04,1.74,42,1,-Math.PI*.76,Math.PI*.8),new T.MeshBasicMaterial({color:0xffdb9b,transparent:true,depthWrite:false,opacity:.28,side:T.DoubleSide,blending:T.AdditiveBlending}));
 const slash=new T.Group();bladeArc.rotation.set(-Math.PI*.43,.1,.5);slash.add(bladeArc);scene.add(slash);
 const danger=new T.Group(),rim=new T.MeshBasicMaterial({color:0xdf8d47,transparent:true,opacity:.45,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending});
-const dangerMesh=new T.Mesh(new T.RingGeometry(2.67,2.82,36,1,Math.PI*.5-.96,1.92),rim);dangerMesh.rotation.x=-Math.PI*.5;danger.add(dangerMesh);scene.add(danger);
+const dangerMesh=new T.Mesh(createKeeperGroundArc(T,{reach:2.82,arc:.96},36,.15),rim);dangerMesh.rotation.x=-Math.PI*.5;danger.add(dangerMesh);scene.add(danger);
 let telegraphId='';
 function setTelegraph(pattern){
   if(pattern.id===telegraphId)return;
   telegraphId=pattern.id;dangerMesh.geometry.dispose();
-  dangerMesh.geometry=new T.RingGeometry(pattern.reach-.14,pattern.reach,48,1,Math.PI*.5-pattern.arc,2*pattern.arc);
+  dangerMesh.geometry=createKeeperGroundArc(T,pattern);
 }
 
 let state=createGame(),frame=0,held=new Set(),pressed=new Set(),cameraYaw=0,camInputYaw=0,camInputPitch=0,last=performance.now(),carry=0,time=0,ratio=1,flash=0,gateAnim=0,bump=0,nextFoot=0,evades=0;
