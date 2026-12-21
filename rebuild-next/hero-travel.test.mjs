@@ -482,6 +482,42 @@ test('a block released by a directional roll folds the blade without extending t
     }
   }
 });
+test('a ground cut eases out of a released guard before its hit frame',()=>{
+  const simulate=(hz,guard)=>{
+    const s=createGame('fight'),p=s.player,{hero}=fixture();
+    p.z=22.86;s.boss.z=25.15;s.boss.next=9;
+    let blade;hero.root.traverse(o=>{if(o.isMesh&&Array.isArray(o.material))blade=o;});
+    const contact=new T.Vector3(),dt=1/hz;
+    const frame=input=>{
+      for(let j=0;j<120/hz;j++)tick(s,j===0?input:{guard:input.guard},STEP);
+      hero.root.position.set(p.x,terrainHeight(p.x,p.z),p.z);hero.root.rotation.y=p.face;
+      hero.update({time:s.t,dt,move:heroTravelWeight(s.mode,p),attack:p.attack,guard:p.block,hit:p.hit>0?1-p.hit:-1});
+      hero.root.updateMatrixWorld(true);
+      return {tip:blade.localToWorld(new T.Vector3(.045,1.12,.001)).sub(hero.root.position),a:p.attack,
+        hp:s.boss.hp,stamina:p.stamina,block:p.block,contact:!!hero.guardContact(contact),attacks:s.attacks};
+    };
+    let before;
+    for(let i=0;i<Math.ceil(.55*hz);i++)before=frame({guard});
+    const samples=[];
+    for(let i=0;i<Math.ceil(.48*hz);i++)samples.push(frame(i===0?{attack:true,guard:false}:{}));
+    return {before,samples};
+  };
+  for(const hz of [30,60,120]){
+    const a=simulate(hz,true),b=simulate(hz,false),first=a.samples[0];
+    assert.ok(a.before.block&&a.before.contact);
+    assert.ok(first.tip.distanceTo(a.before.tip)<(hz===30?1.25:hz===60?.56:.25));
+    assert.ok(first.tip.distanceTo(b.samples[0].tip)>.55);
+    let hit=false;
+    for(let i=0;i<a.samples.length;i++){
+      const q=a.samples[i],r=b.samples[i];
+      assert.deepEqual([q.a,q.hp,q.stamina,q.attacks],[r.a,r.hp,r.stamina,r.attacks]);
+      assert.equal(q.block||q.contact,false);
+      if(q.a>=.18||q.a<0)assert.ok(q.tip.distanceTo(r.tip)<1e-7);
+      if(q.hp<174)hit=true;
+    }
+    assert.ok(hit);
+  }
+});
 test('forward sprint changes the upper silhouette without changing planted boots',()=>{
   const a=fixture(),b=fixture();
   const find=({hero})=>{

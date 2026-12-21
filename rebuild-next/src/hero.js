@@ -554,7 +554,7 @@ export function createHero(T) {
     }
   }
   let turnClearance=0, rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
-  let rollBrace=0,priorBrace=0;
+  let rollBrace=0,strikeBrace=0,priorBrace=0;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
   function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,guardBreak=-1,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false,wind=0}={}) {
     move=cap(move);
@@ -575,6 +575,11 @@ export function createHero(T) {
     if(dodge>=0&&cloakCycle.lastDodge<0)rollBrace=priorBrace;
     const carryGuard=dodge>=0&&!guard&&attack<0&&!dead&&jump<0?rollBrace*(1-rise(dodge/.17)):0;
     const bracing=Math.max(brace>.001?brace:0,carryGuard);
+    // A new cut (including a chained cut that wrapped between two renders)
+    // owns its own entry pose. Carry the released brace only during loading.
+    if(attack>=0&&(previousCut<0||attack<previousCut))strikeBrace=priorBrace;
+    const cutBrace=attack>=0&&!guard&&dodge<0&&hit<0&&!airCut&&!runCut&&!dead
+      ?strikeBrace*(1-rise(attack/.18)):0;
     priorBrace=dodge<0?brace:0;
     // Only actually moving forward at sprint speed should lean into a run.
     // Hard-priority gestures never inherit a residual sprint rotation.
@@ -750,17 +755,18 @@ export function createHero(T) {
       arms[0].rotation.x+=(-.11+.11*cycle)*running;
       arms[0].userData.elbow.rotation.x-=.27*running;
     }
-    if(bracing){
+    const armBrace=Math.max(bracing,cutBrace);
+    if(armBrace){
       // The weapon hand rises forward; the offhand supports the stance
       // without pretending to grip the blade. Feet keep their solved gait.
       for(const [i,x,y,z,ex,ey,ez] of [[0,-.55,-.15,-.22,-.85,.03,-.04],[1,-.38,.05,.12,-1.09,-.04,.025]]){
         const a=arms[i].rotation,e=arms[i].userData.elbow.rotation;
-        a.set(lerp(a.x,x,bracing),lerp(a.y,y,bracing),lerp(a.z,z,bracing));
-        e.set(lerp(e.x,ex,bracing),lerp(e.y,ey,bracing),lerp(e.z,ez,bracing));
+        a.set(lerp(a.x,x,armBrace),lerp(a.y,y,armBrace),lerp(a.z,z,armBrace));
+        e.set(lerp(e.x,ex,armBrace),lerp(e.y,ey,armBrace),lerp(e.z,ez,armBrace));
       }
     }
     sword.rotation.set(-.18-.33*weight,.58,-.80);
-    if(attackBlend>0||bracing||running){
+    if(attackBlend>0||bracing||running||cutBrace){
       // Aim the blade in player space so no compounded shoulder/wrist Euler
       // angle can pull the knife backward through the strike's contact lane.
       handInverse.copy(body.quaternion).multiply(rib.quaternion).multiply(arms[1].quaternion)
@@ -780,6 +786,7 @@ export function createHero(T) {
         swordAim.setFromUnitVectors(currentBlade,aimedBlade).multiply(sword.quaternion);
       }
       sword.quaternion.slerp(swordAim,bracing||attackBlend||running);
+      if(cutBrace)sword.quaternion.slerp(swordAim.copy(handInverse).multiply(guardBlade),cutBrace);
     }
     if(shell){
       const [r,support]=rollInterval(cloakCycle.rindDistance);
