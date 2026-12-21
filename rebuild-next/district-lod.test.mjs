@@ -745,7 +745,24 @@ test('both new north arms connect to different landmarks on a clear dry grade an
 test('the raised meridian road closes both north tracks without a new terrain pool',()=>{
   const scene=new T.Scene(),world=createWorld({THREE:T,scene}),d=world.district;
   const region=d.group.getObjectByName('Sixth sector: high meridian road');
-  assert.ok(region.getObjectByName('Ridge: broken meridian ring')?.count>=12);
+  const arch=region.getObjectByName('Ridge: fractured meridian arch');
+  assert.ok(arch?.isMesh&&arch.receiveShadow&&!arch.castShadow);
+  const shape=arch.geometry;
+  shape.computeBoundingBox();
+  const hull=shape.boundingBox;
+  assert.ok(hull.max.y-hull.min.y>3.4);
+  assert.equal(shape.attributes.position.count,shape.attributes.color.count);
+  // The lower span stays open and both ends are seated in real piers.
+  // Probe the actual masonry rather than its tessellation or instance count.
+  const X=1.20,Z=309.50;
+  arch.material.side=T.DoubleSide;
+  for(const dx of [-1.57,0,1.57]){
+    const Y=terrainHeight(X+dx,Z)+.73;
+    const ray=new T.Raycaster(new T.Vector3(X+dx,Y,Z-2),new T.Vector3(0,0,1),0,4);
+    assert.equal(ray.intersectObject(arch,false).length>0,dx!==0,{dx,Y});
+  }
+  const crown=new T.Raycaster(new T.Vector3(X,hull.max.y+.20,Z),new T.Vector3(0,-1,0),0,1.20);
+  assert.ok(crown.intersectObject(arch,false).length>0);
   assert.deepEqual(RIDGE_LOOP[0],WINDFALL_TRACK.at(-1));
   assert.deepEqual(RIDGE_LOOP.at(-1),WATCH_POST_TRACK.at(-1));
   const ribbon=d.group.getObjectByName('District: road ribbons');
@@ -763,7 +780,7 @@ test('the raised meridian road closes both north tracks without a new terrain po
   }
   const heights=RIDGE_LOOP.map(([x,z])=>terrainHeight(x,z));
   assert.ok(Math.max(...heights)-Math.max(heights[0],heights.at(-1))>2.3);
-  const blockers=[...region.children,...d.group.getObjectByName('Fifth sector: windfall and watch post').children].filter(o=>o.isInstancedMesh);
+  const blockers=[...region.children,...d.group.getObjectByName('Fifth sector: windfall and watch post').children].filter(o=>o.isInstancedMesh||o===arch);
   for(const o of blockers)o.material.side=T.DoubleSide;
   world.update(1/60,12,{x:6,z:302});scene.updateMatrixWorld(true);
   const route=[WINDFALL_TRACK.at(-2),...RIDGE_LOOP,WATCH_POST_TRACK.at(-2)];
