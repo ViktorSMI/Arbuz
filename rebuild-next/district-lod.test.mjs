@@ -13,6 +13,22 @@ import {CHARCOAL_SPUR,CHARCOAL_KILN_WALLS,charcoalCover,gradeCharcoalSpur} from 
 import {VILLAGE_SHORTCUT,VILLAGE_YARDS,VILLAGE_WORKBENCH,gradeShortcut,shortcutDistance,yardCover} from './src/environment/village-yard-layout.js';
 import {createRidgeScree} from './src/environment/ridge-scree.js';
 import {ORCHARD_SEAM_Z,PASS_EXTENSION,SADDLE_EXTENSION,TARN_EXTENSION,CAIRN_EXTENSION,WINDFALL_TRACK,WATCH_POST_TRACK,RIDGE_LOOP,VILLAGE_PATH,MARKET_APPROACH,MARKET_RETURN,DISTRICT_HOUSES,DISTRICT_BOUNDS,districtRoadDistance} from './src/environment/north-district.js';
+test('district support heights stay fixed across blend boundaries and active landmarks',()=>{
+  // Legacy support samples: orchard splice, conservative stream band,
+  // and active blends along both branches and the north route.
+  const samples=[
+    [2.7,54.78124999,.24727987229423437],
+    [2.7,54.78125,.24727987309778712],
+    [2.7,54.78125001,.2472798739013402],
+    [-29.43,81.84,1.195634523911022],[-29.6,118.25,2.88646411627251],
+    [17,148.649999,7.310864617404126],[17,148.650001,7.310864242505279],
+    [17,152.8,6.95646044562011],[17,156.949999,6.648689227165438],
+    [17,156.950001,6.6486888702515134],[-9,211,4.760861998677196],
+    [5.3,244.2,5.1513310706201105],[4,302,10.851247471859175],
+    [23,345,9.219398879834934],[3,402,12.31969503868912]
+  ];
+  for(const [x,z,height] of samples)assert.ok(Math.abs(terrainHeight(x,z)-height)<1e-10,{x,z,height});
+});
 test('terrain prefetch and return visits reuse exact vertices without retaining inactive GPU slots',()=>{
  const make=()=>createTerrainTiles(T,new T.Group(),{left:0,top:50,dx:1,dz:1,xSegments:54,zSegments:72,
    columns:9,rows:12,tilesXStep:6,tilesZStep:6,material:new T.MeshStandardMaterial(),

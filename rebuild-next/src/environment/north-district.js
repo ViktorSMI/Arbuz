@@ -135,9 +135,12 @@ const cairnGrade=z=>z<=tarnEnd?northGrade(z):
 const splitZ=CAIRN_EXTENSION.at(-1)[1];
 const forkGrade=(x,z)=>cairnGrade(z)+smooth(splitZ,283,z)*(-1.46+3.66*smooth(-9,19,x));
 const ridgeGrade=(x,z)=>forkGrade(x,z)+.195*slopeRamp(280.8,284.6,z);
-const streamHeight=(x)=>saddleGrade(152.8)-.98+.014*(x-17);
+const streamBase=saddleGrade(152.8)-.98;
+const streamHeight=(x)=>streamBase+.014*(x-17);
 const streamCourse=(x)=>152.8+.10*(x-17)+.54*Math.sin((x-17)*.21);
 const basinFall=(x,z)=>14.2*smooth(112,134,z)*smooth(7,33,x)*(1-smooth(43,58,x));
+
+const marketGrade=profile(MARKET_WELL.x,MARKET_WELL.z);
 
 export function northDistrictHeight(x,z){
   const tarnBank=(1-smooth(-13.8,-10.6,x))*smooth(198,201,z)*(1-smooth(226,229,z));
@@ -150,26 +153,43 @@ export function northDistrictHeight(x,z){
   // New side valley fades in beyond the lookout, while the route itself
   // meets the old endpoint at precisely its previous height.
   const inland=smooth(123.6,148,z)*smooth(-20,4,x)*(1-smooth(32,52,x));
-  const valley=5.4+1.15*Math.sin(x*.13+z*.15)+.64*Math.cos(z*.26-x*.19)+.019*(z-146);
-  ground+=(valley-ground)*inland;
+  // Most samples are outside these local blends. Preserve the active
+  // expressions and their order, but do not evaluate distant profiles.
+  if(inland!==0){
+    const valley=5.4+1.15*Math.sin(x*.13+z*.15)+.64*Math.cos(z*.26-x*.19)+.019*(z-146);
+    ground+=(valley-ground)*inland;
+  }
   const tarnReach=smooth(171,190,z)*smooth(-37,-11,x)*(1-smooth(20,45,x));
-  const tarnField=4.4+1.5*Math.sin(x*.122+z*.104)+.55*Math.cos(z*.307-x*.149)+.014*(z-177);
-  ground+=(tarnField-ground)*tarnReach;
+  if(tarnReach!==0){
+    const tarnField=4.4+1.5*Math.sin(x*.122+z*.104)+.55*Math.cos(z*.307-x*.149)+.014*(z-177);
+    ground+=(tarnField-ground)*tarnReach;
+  }
   ground=tarnGround(x,z,ground);
   const shoulder=smooth(239,247,z)*(1-smooth(23,48,Math.abs(x-3)));
-  const slate=5.1+.69*Math.cos(x*.34+z*.27)+.71*Math.sin(z*.20-x*.16)
-    +.74*smooth(239,250,z)+1.72*smooth(7,15,Math.abs(x-4));
-  ground+=(slate-ground)*shoulder;
+  if(shoulder!==0){
+    const slate=5.1+.69*Math.cos(x*.34+z*.27)+.71*Math.sin(z*.20-x*.16)
+      +.74*smooth(239,250,z)+1.72*smooth(7,15,Math.abs(x-4));
+    ground+=(slate-ground)*shoulder;
+  }
   const crest=smooth(285,294,z)*(1-smooth(26,49,Math.abs(x-3)));
-  const limestone=9.6+.19*Math.min(23,Math.max(0,z-289))+.84*Math.sin(x*.184+z*.24)
-    +.53*Math.cos(x*.34-z*.31);
-  ground+=(limestone-ground)*crest;
-  const marketDist=Math.hypot(x-MARKET_WELL.x,z-MARKET_WELL.z);
-  const square=1-smooth(3.70,6.15,marketDist);
-  ground+=(profile(MARKET_WELL.x,MARKET_WELL.z)-ground)*square*.84;
-  const stream=1-smooth(1.05,3.6,Math.abs(z-streamCourse(x)));
-  const bankReach=smooth(-6,0,x)*(1-smooth(33,41,x))*stream;
-  ground+=(streamHeight(x)-.36-ground)*bankReach;
+  if(crest!==0){
+    const limestone=9.6+.19*Math.min(23,Math.max(0,z-289))+.84*Math.sin(x*.184+z*.24)
+      +.53*Math.cos(x*.34-z*.31);
+    ground+=(limestone-ground)*crest;
+  }
+  if(Math.abs(z-MARKET_WELL.z)<6.15){
+    const marketDist=Math.hypot(x-MARKET_WELL.x,z-MARKET_WELL.z);
+    const square=1-smooth(3.70,6.15,marketDist);
+    ground+=(marketGrade-ground)*square*.84;
+  }
+  // The center is bounded by .54 m around its straight grade. Outside
+  // this conservative band the old smoothstep produces exactly zero.
+  const streamAxis=152.8+.10*(x-17);
+  if(Math.abs(z-streamAxis)<4.15){
+    const stream=1-smooth(1.05,3.6,Math.abs(z-streamCourse(x)));
+    const bankReach=smooth(-6,0,x)*(1-smooth(33,41,x))*stream;
+    ground+=(streamHeight(x)-.36-ground)*bankReach;
+  }
   // The analytic travel surface follows the deck, not the channel below it.
   let centerY=near.extension?ridgeGrade(near.x,near.z):profile(near.x,near.z);
   // The turn at the old boundary has no step between two projected stations.

@@ -6,6 +6,8 @@ import {installOrchardLighting} from './environment/orchard-lighting.js';
 import {createOrchardEdgeGround} from './environment/orchard-edge-ground.js';
 /* Procedural, offline orchard and ruined conservatory. */
 export function terrainHeight(x,z) {
+  // Beyond the seam the orchard weight is zero for every world query.
+  if(z>=ORCHARD_SEAM_Z)return northDistrictHeight(x,z);
   const radial=Math.hypot(x,z-25), blend=smooth(9.7,15.5,radial);
   const verge=smooth(2.1,7.0,Math.abs(x));
   const old=blend*(-.26+.10*Math.sin(z*.24)+verge*(.34*Math.sin(x*.33+z*.10)+.15*Math.sin(z*.37-x*.2)));
