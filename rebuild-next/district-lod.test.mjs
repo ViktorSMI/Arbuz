@@ -1834,3 +1834,33 @@ test('village slate courses stay inside the old chase hull and a single roof bat
   assert.ok(a.distanceTo(b)<1e-6);
  }
 });
+
+test('village timber and stone relief stays inside the old shell and a compact shared atlas',async()=>{
+ const {createVillageTimberShell}=await import('./src/environment/village-timber-shell.js');
+ const {walls,footing,map}=createVillageTimberShell(T),eps=1e-6;
+ assert.equal(map.image.width,128);
+ assert.equal(map.image.height,64);
+ assert.equal(map.image.data.byteLength,32768);
+ assert.equal(map.magFilter,T.LinearFilter);
+ assert.equal(map.minFilter,T.LinearMipmapLinearFilter);
+ assert.equal(map.colorSpace,T.NoColorSpace);
+ assert.ok(map.generateMipmaps);
+ for(const [m,budget] of [[walls,240],[footing,110]]){
+  const {position:p,normal:n,uv}=m.attributes;
+  assert.equal(p.count%3,0);
+  assert.ok(p.count/3>12&&p.count/3<=budget);
+  assert.equal(p.count,n.count);
+  assert.equal(p.count,uv.count);
+  m.computeBoundingBox();
+  assert.deepEqual(m.boundingBox.min.toArray(),[-.5,-.5,-.5]);
+  assert.deepEqual(m.boundingBox.max.toArray(),[.5,.5,.5]);
+  let inset=0;
+  for(let i=0;i<p.count;i++){
+   assert.ok(Math.max(Math.abs(p.getX(i)),Math.abs(p.getY(i)),Math.abs(p.getZ(i)))<=.5+eps);
+   assert.ok(Number.isFinite(n.getX(i)+n.getY(i)+n.getZ(i)));
+   assert.ok(uv.getX(i)>.02&&uv.getX(i)<.99&&uv.getY(i)>.05&&uv.getY(i)<.95);
+   if(Math.abs(p.getY(i))<.499&&Math.max(Math.abs(p.getX(i)),Math.abs(p.getZ(i)))<.498)inset++;
+  }
+  assert.ok(inset>0,'the joinery and stone courses are recessed, not a painted box');
+ }
+});

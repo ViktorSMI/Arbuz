@@ -1,3 +1,4 @@
+import {createVillageTimberShell} from './village-timber-shell.js';
 import {villageSlateRoof} from './village-slate-roofs.js';
 import {westVillageStand} from './west-village-stand.js';
 import {installDistrictStaticBounds} from './district-static-bounds.js';
@@ -368,6 +369,9 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const natural=terrainMat({color:0xffffff,map:grain,roughness:.94});
   const roofMat=terrainMat({color:0xffffff,map:grain,roughness:.85});
   const stone=terrainMat({color:0xffffff,map:grain,roughness:.94});
+  const timberShell=createVillageTimberShell(T);
+  const lodgeWalls=terrainMat({color:0xffffff,map:timberShell.map,roughness:natural.roughness});
+  const lodgeFooting=terrainMat({color:0xffffff,map:timberShell.map,roughness:stone.roughness});
   const warmGlow=terrainMat({color:0xffb368,emissive:0xf99738,emissiveIntensity:.67,roughness:.69});
   const boughs=createPineBoughs(T);
   const creekCrowns=new T.Group();creekCrowns.name='Ford: open layered bank crowns';sector.add(creekCrowns);
@@ -513,8 +517,8 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   function house(x,z,w,d,h,col,turn=0){
     const y=height(x,z), V=(u,v)=>[x+Math.cos(turn)*u+Math.sin(turn)*v,z-Math.sin(turn)*u+Math.cos(turn)*v];
     const [X,Z]=V(0,-d*.5-.024);
-    add('lodge','Farmstead footings',box,stone,x,y-.10,z,w*LODGE_FOOTING_SCALE[0],.58,d*LODGE_FOOTING_SCALE[1],0x585752,turn);
-    add('lodge','Timber lodges',box,natural,x,y+h*.5,z,w,h,d,col,turn);
+    add('lodge','Farmstead footings',timberShell.footing,lodgeFooting,x,y-.10,z,w*LODGE_FOOTING_SCALE[0],.58,d*LODGE_FOOTING_SCALE[1],0x585752,turn);
+    add('lodge','Timber lodges',timberShell.walls,lodgeWalls,x,y+h*.5,z,w,h,d,col,turn);
     add('lodge','Steep slate roofs',roofG,roofMat,x,y+h-.02,z,w,h*.88,d,
       x<-35.0?0x48504d:x<-27?0x465764:0x3f4e59,turn);
     const [cx,cz]=V(w*.21,d*.18);
