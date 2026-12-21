@@ -1913,3 +1913,42 @@ test('east pass bedding is confined to the terrain receiver and reuses its slate
   }
  }
 });
+
+test('additional rigid ridge and kiln details are culled only outside the wet pixel window',async()=>{
+ const {installWetReflectionWindow}=await import('./src/environment/reflection-window.js');
+ const scene=new T.Scene(),main=new T.PerspectiveCamera(48,1,.1,50),mirror=new T.Object3D();
+ main.position.z=4;main.lookAt(0,0,0);main.updateMatrixWorld(true);
+ mirror.camera=main.clone();mirror.camera.updateMatrixWorld(true);
+ const target={width:100,height:100,viewport:new T.Vector4(0,0,100,100),
+   scissorTest:false,scissor:new T.Vector4(0,0,100,100)};
+ const mask={version:0,generateMipmaps:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter,wrapS:T.ClampToEdgeWrapping,wrapT:T.ClampToEdgeWrapping,anisotropy:1};
+ const texMatrix=new T.Matrix4().makeScale(.1,.1,1);texMatrix.setPosition(.5,.5,0);
+ mirror.material={uniforms:{rainMask:{value:mask},textureMatrix:{value:texMatrix}}};
+ mirror.geometry=new T.PlaneGeometry(1,1);mirror.getRenderTarget=()=>target;
+ scene.add(mirror);
+ const group=new T.Group();group.name='Old kiln: ember refuge';scene.add(group);
+ const rock=(parent,name,x,material=new T.MeshStandardMaterial())=>{
+  const o=new T.Mesh(new T.BoxGeometry(.2,.2,.2),material);o.position.x=x;o.name=name;parent.add(o);return o;
+ };
+ const ridge=rock(scene,'East bend ironstone: laminated shelves, talus and bracken',1.3);
+ const horizon=rock(scene,'North: joined distant mountain terrain',0);
+ const coal=rock(group,'rigid coals',-1.3),sigil=rock(group,'animated signal',-1.3,new T.MeshBasicMaterial());
+ const caster=rock(group,'caster',-1.3);caster.castShadow=true;
+ scene.updateMatrixWorld(true);
+ const all=[ridge,horizon,coal,sigil,caster],seen=[];
+ let fail=false;const r={xr:{isPresenting:false},getRenderTarget:()=>null,setRenderTarget:()=>{}};
+ mirror.onBeforeRender=()=>{
+  scene.onBeforeRender(r,scene,mirror.camera,target);
+  seen.push({visible:all.map(m=>m.visible),scissor:target.scissorTest});
+  if(fail)throw Error('reflect failure');
+  scene.onAfterRender(r,scene,mirror.camera);
+ };
+ installWetReflectionWindow(T,scene,mirror,[new T.Box3(new T.Vector3(-.5,-.5,0),new T.Vector3(.5,.5,0))],main);
+ mirror.onBeforeRender(r,scene,main);
+ assert.deepEqual(seen[0],{visible:[false,true,false,true,true],scissor:true});
+ assert.ok(all.every(m=>m.visible));assert.equal(target.scissorTest,false);
+ fail=true;assert.throws(()=>mirror.onBeforeRender(r,scene,main),/reflect failure/);
+ assert.ok(all.every(m=>m.visible));assert.equal(target.scissorTest,false);
+ mask.version++;fail=false;mirror.onBeforeRender(r,scene,main);
+ assert.deepEqual(seen.at(-1),{visible:[true,true,true,true,true],scissor:false});
+});

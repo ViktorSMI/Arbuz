@@ -31,18 +31,25 @@ export function installWetReflectionWindow(T,scene,mirror,patches,mainCamera){
   // include every piece. Dynamic wind cloth, grit, lights and shadows never
   // participate. The unchanged view frustum still handles depth clipping.
   const staticDetails=[];
-  for(const name of ['Eighth sector: wind saddle pass','Village: connected working yards']){
-    for(const mesh of scene.getObjectByName(name)?.children??[]){
-      const g=mesh.geometry,p=g?.attributes.position,m=mesh.material;
-      if(!mesh.isMesh||!p||!m?.isMeshStandardMaterial||m.displacementMap||
-        mesh.children.length||mesh.castShadow||p.usage!==T.StaticDrawUsage||
-        Object.keys(g.morphAttributes).length)continue;
-      if(mesh.isInstancedMesh){if(!mesh.boundingBox)mesh.computeBoundingBox();}
-      else if(!g.boundingBox)g.computeBoundingBox();
-      const box=(mesh.isInstancedMesh?mesh.boundingBox:g.boundingBox).clone();
-      if(box.isEmpty())continue;
-      staticDetails.push({mesh,g,p,m,box,version:p.version,count:mesh.count,instance:mesh.instanceMatrix?.version});
-    }
+  const candidateGroups=['Eighth sector: wind saddle pass','Village: connected working yards','Old kiln: ember refuge'];
+  // Only authored position-preserving surfaces are eligible. Use
+  // their current world bounds for the mirror's existing pixel window.
+  const exactNames=['North: joined distant mountain terrain','East bend ironstone: laminated shelves, talus and bracken'];
+  const candidateMeshes=candidateGroups.flatMap(name=>scene.getObjectByName(name)?.children??[]);
+  for(const name of exactNames){
+    const mesh=scene.getObjectByName(name);
+    if(mesh)candidateMeshes.push(mesh);
+  }
+  for(const mesh of candidateMeshes){
+    const g=mesh.geometry,p=g?.attributes.position,m=mesh.material;
+    if(!mesh.isMesh||!p||!m?.isMeshStandardMaterial||m.displacementMap||
+      mesh.children.length||mesh.castShadow||p.usage!==T.StaticDrawUsage||
+      Object.keys(g.morphAttributes).length)continue;
+    if(mesh.isInstancedMesh){if(!mesh.boundingBox)mesh.computeBoundingBox();}
+    else if(!g.boundingBox)g.computeBoundingBox();
+    const box=(mesh.isInstancedMesh?mesh.boundingBox:g.boundingBox).clone();
+    if(box.isEmpty())continue;
+    staticDetails.push({mesh,g,p,m,box,version:p.version,count:mesh.count,instance:mesh.instanceMatrix?.version});
   }
   const crop=new T.Matrix4(),narrow=new T.Matrix4(),cut=new T.Frustum(),hidden=[];
   function restore(){for(const mesh of hidden)mesh.visible=true;hidden.length=0;}
