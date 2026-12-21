@@ -285,3 +285,45 @@ test('waystation sight cutout tags only structural stones and preserves the weat
   assert.equal(clear.update('dungeon',from,focus),0);
   assert.equal(clear.update('explore',from,focus.clone().setZ(357.8)),0);
 });
+
+test('sun depth reuse skips only an identical eligible shadow submission',async()=>{
+  const {installSunShadowReuse}=await import('./src/sun-shadow-reuse.js');
+  const scene=new T.Scene(),sun=new T.DirectionalLight(),camera=new T.PerspectiveCamera();
+  sun.position.set(-13.5,10.5,43);sun.target.position.set(0,0,18);
+  sun.castShadow=true;scene.add(sun,sun.target);
+  Object.assign(sun.shadow.camera,{left:-24,right:24,top:24,bottom:-22,near:1.5,far:75});
+  sun.shadow.camera.updateProjectionMatrix();
+  const shadow=sun.shadow,renderer={domElement:new EventTarget(),shadowMap:{enabled:true,autoUpdate:true,type:T.PCFShadowMap}};
+  const castingGroup=new T.Group(),mesh=new T.Mesh(new T.BoxGeometry(),new T.MeshStandardMaterial());
+  mesh.position.set(0,0,18);mesh.castShadow=true;
+  scene.add(castingGroup);castingGroup.add(mesh);
+  let far=true;
+  const cape=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshStandardMaterial());
+  cape.position.set(0,0,110);cape.castShadow=true;cape.frustumCulled=false;scene.add(cape);
+  installSunShadowReuse(T,renderer,scene,camera,sun,()=>far,cape);
+  function render(expected,c=camera,target=null){
+    scene.updateMatrixWorld();
+    scene.onBeforeRender(renderer,scene,c,target);
+    const redraw=shadow.autoUpdate||shadow.needsUpdate;
+    assert.equal(redraw,expected);
+    if(redraw&&c===camera&&target===null){if(!shadow.map)shadow.map={};shadow.needsUpdate=false;}
+  }
+  render(true);render(true);render(false);
+  render(false,new T.PerspectiveCamera(),{});render(false);
+  cape.geometry.getAttribute('position').needsUpdate=true;render(false);
+  assert.equal(cape.frustumCulled,false);assert.equal(cape.castShadow,true);
+  cape.position.z=18;render(true);render(false);
+  cape.geometry.getAttribute('position').needsUpdate=true;render(true);render(false);
+  cape.position.z=110;render(true);render(false);
+  mesh.position.x=.4;render(true);render(false);
+  mesh.geometry.getAttribute('position').needsUpdate=true;render(true);render(false);
+  castingGroup.visible=false;render(true);render(false);
+  castingGroup.visible=true;render(true);render(false);
+  shadow.mapSize.x*=2;shadow.map=null;render(true);render(true);render(false);
+  renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+  renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+  render(true);render(false);
+  far=false;render(true);render(true);
+  far=true;render(true);render(false);
+  mesh.onBeforeShadow=()=>{};render(true);render(true);
+});
