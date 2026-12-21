@@ -40,6 +40,27 @@ test('terrain prefetch and return visits reuse exact vertices without retaining 
  for(let j=0;j<12;j++)for(let i=0;i<9;i++)warm.update({x:i*6,z:50+j*6});
  assert.ok(warm.stats().cachedFineTiles<=32);
 });
+test('fine terrain reuses exact position, normal, tint and UV already computed by the coarse mesh',()=>{
+  let calls=0;const dx=1,dz=1,left=0,top=0;
+  const height=(x,z)=>Math.sin(x)*Math.cos(z)*.27;
+  const shade=(x,z,y,c)=>c.setRGB(.3+y,.4+Math.cos(x)*.07,.25);
+  const t=createTerrainTiles(T,new T.Group(),{left,top,dx,dz,xSegments:8,zSegments:8,
+    columns:1,rows:1,tilesXStep:8,tilesZStep:8,material:new T.MeshStandardMaterial(),
+    height:(x,z)=>{calls++;return height(x,z);},shade});
+  calls=0;t.update({x:4,z:4});
+  assert.ok(calls>0&&calls<9*9*5);
+  const g=t.detailMeshes.find(m=>m.visible).geometry,c=new T.Color();
+  for(let z=0;z<=8;z++)for(let x=0;x<=8;x++){
+    const i=z*9+x,y=height(x,z),e=.07;
+    const xh=(height(x+e,z)-height(x-e,z))/(2*e),zh=(height(x,z+e)-height(x,z-e))/(2*e);
+    const n=1/Math.hypot(xh,1,zh);
+    shade(x,z,y,c);
+    assert.deepEqual([...g.attributes.position.array.subarray(i*3,i*3+3)],[x,y-.015,z].map(Math.fround));
+    assert.deepEqual([...g.attributes.normal.array.subarray(i*3,i*3+3)],[-xh*n,n,-zh*n].map(Math.fround));
+    assert.deepEqual([...g.attributes.color.array.subarray(i*3,i*3+3)],[c.r,c.g,c.b].map(Math.fround));
+    assert.deepEqual([...g.attributes.uv.array.subarray(i*2,i*2+2)],[x*.26,z*.26].map(Math.fround));
+  }
+});
 test('terrain tiles conserve coverage, share seams, and dispose fine geometry on return',()=>{
 const S=new T.Scene(),world=createWorld({THREE:T,scene:S}),d=world.district,t=d.terrain;
 const trace=[];

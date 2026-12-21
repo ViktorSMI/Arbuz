@@ -29,9 +29,26 @@ export function createTerrainTiles(T, group, config) {
     g.setAttribute('uv',new T.Float32BufferAttribute(out.uvs,2));
     return g;
   }
+  // Fine samples that were already calculated for a coarse rim or node
+  // use those same Float32 values, avoiding repeated height/normal/shading.
+  const coarseStride=xSegments+1,coarseGrid=new Uint32Array(coarseStride*(zSegments+1));
+  function sampleRow(t,out,j){
+    const row=(t.z+j)*coarseStride+t.x;
+    const a=coarseGeometry.attributes;
+    const pos=a.position.array,nrm=a.normal.array,rgb=a.color.array,uv=a.uv.array;
+    for(let i=0;i<=t.w;i++){
+      const index=coarseGrid[row+i]-1;
+      if(index<0){vertexAt(out,t,i,j);continue;}
+      const k=index*3,u=index*2;
+      out.positions.push(pos[k],pos[k+1],pos[k+2]);
+      out.normals.push(nrm[k],nrm[k+1],nrm[k+2]);
+      out.colors.push(rgb[k],rgb[k+1],rgb[k+2]);
+      out.uvs.push(uv[u],uv[u+1]);
+    }
+  }
   function sampleFine(t){
     const out=mk(),nx=t.w,nz=t.h;
-    for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++)vertexAt(out,t,i,j);
+    for(let j=0;j<=nz;j++)sampleRow(t,out,j);
     for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
       const a=j*(nx+1)+i,b=a+nx+1;out.indices.push(a,b,a+1,a+1,b,b+1);
     }
@@ -63,8 +80,12 @@ export function createTerrainTiles(T, group, config) {
     const points=new Map(), out=coarseArrays, indexStart=out.indices.length;
     const at=(i,j)=>{
       const key=i+':'+j;
-      if(!points.has(key))points.set(key,vertexAt(out,t,i,j));
-      return points.get(key);
+      if(points.has(key))return points.get(key);
+      const index=vertexAt(out,t,i,j);
+      points.set(key,index);
+      if(Number.isInteger(i)&&Number.isInteger(j))
+        coarseGrid[(t.z+j)*coarseStride+t.x+i]=index+1;
+      return index;
     };
     const step=4;
     for(let j=0;j<t.h;j+=step)for(let i=0;i<t.w;i+=step){
