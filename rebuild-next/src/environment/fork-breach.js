@@ -101,7 +101,7 @@ export function createForkBreach(T,region,{height,grain}){
   stoneGeo.setAttribute('uv',new T.Float32BufferAttribute(stoneUV,2));
   stoneGeo.setAttribute('color',new T.Float32BufferAttribute(stoneRGB,3));stoneGeo.computeVertexNormals();
   const wings=new T.Mesh(stoneGeo,mats.rock);wings.castShadow=true;wings.receiveShadow=true;root.add(wings);
-  const sticks=[];let previous=-1;
+  const sticks=[];let previous=-1,previousDirection=0;
   for(let i=0;i<7;i++){
     const side=i%2?1:-1,j=Math.floor(i/2),sx=b.x+.14*Math.sin(i*1.8),end=(1.16+.06*Math.cos(i))*side;
     const sy=.63+j*.20,sz=.07*Math.sin(i*1.7);
@@ -110,14 +110,19 @@ export function createForkBreach(T,region,{height,grain}){
     mesh(chip,mats.wood,0,.04,.50,.11,.16,.24,.48,.31,.5,node);
     sticks.push({node,sx,sy,sz,side,j,raise:.18+.05*j,endZ:side*(1.40+.10*j),endX:.28*Math.sin(i*4)});
   }
-  return {update(t,broken,at){
-    const u=broken?Math.max(0,Math.min(1,(t-at)/.57)):0;
-    if(u===previous)return;previous=u;
+  return {update(t,broken,at,direction=0){
+    const age=broken?Math.max(0,t-at):0,u=Math.min(1,age/.57);
+    const impulse=Math.min(1,age/.29),side=impulse>0&&impulse<1?Math.sign(direction):0;
+    if(u===previous&&side===previousDirection)return;
+    previous=u;previousDirection=side;
+    // Briefly carry splinters in the direction that put the brush through,
+    // then settle on the same ground contacts on either approach.
+    const kick=side*Math.sin(Math.PI*impulse);
     const k=u*u*(3-2*u);
     for(const a of sticks){
-      const z=b.z+a.sz+(a.endZ-a.sz)*k,x=a.sx+a.endX*k;
+      const z=b.z+a.sz+(a.endZ-a.sz)*k,x=a.sx+a.endX*k+.32*kick*(1-.32*impulse);
       a.node.position.set(x,base+a.sy+(height(x,z)+.17-base-a.sy)*k+Math.sin(u*Math.PI)*a.raise,z);
-      a.node.rotation.set(a.side*.29*k,.86*k*a.side,a.side*1.18*k);
+      a.node.rotation.set(a.side*.29*k,.86*k*a.side,a.side*1.18*k+.20*kick);
     }
   }};
 }

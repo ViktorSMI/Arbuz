@@ -1292,3 +1292,32 @@ test('only the unaffordable frontal guard marks a presentation break',()=>{
   assert.ok(q.hp<100);
   assert.equal(q.guardBrokenAt,-1);
 });
+
+test('the fork breach latches the impact side once without changing the axial roll test',async()=>{
+  const {FORK_BARRIER:b}=await import('./src/environment/fork-breach.js');
+  for(const sign of [-1,1]){
+    const s=createGame('explore'),p=s.player,events=[];
+    s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+    p.x=b.x-sign*2;p.z=b.z;
+    for(let i=0;i<80;i++)tick(s,{dx:sign},STEP);
+    assert.equal(s.forkBreachBroken,false);
+    for(let i=0;i<75;i++){
+      tick(s,{roll:i===0,dx:i===0?sign:0},STEP);
+      events.push(...s.events.filter(e=>e.id==='fork-breach'));
+    }
+    assert.equal(events.length,1);
+    assert.equal(events[0].direction,sign);
+    assert.equal(s.forkBreachDirection,sign);
+    assert.ok((p.x-b.x)*sign>2);
+    for(let i=0;i<150;i++){
+      tick(s,{dx:-sign},STEP);
+      assert.ok(!s.events.some(e=>e.id==='fork-breach'));
+    }
+    assert.equal(s.forkBreachDirection,sign);
+    const diagonal=createGame('explore');diagonal.gateOpen=true;diagonal.boss.hp=0;
+    diagonal.player.x=b.x-sign*2;diagonal.player.z=b.z-1.11;
+    for(let i=0;i<75;i++)tick(diagonal,i===0?{roll:true,dx:sign,dz:1}:{},STEP);
+    assert.equal(diagonal.forkBreachBroken,false);
+    assert.equal(diagonal.forkBreachDirection,0);
+  }
+});

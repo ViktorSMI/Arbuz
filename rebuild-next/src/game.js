@@ -157,8 +157,8 @@ function makeParticles(){
   const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
   const c=canvas.getContext('2d'),g=c.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'#ffffff');g.addColorStop(.35,'#ffffffba');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,32,32);
   const mesh=new T.Points(geo,new T.PointsMaterial({map:new T.CanvasTexture(canvas),size:.098,vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));mesh.frustumCulled=false;scene.add(mesh);
-  function burst(x,y,z,c,count=18,speed=3){
-    for(let i=0;i<count;i++){const a=Math.random()*Math.PI*2,r=Math.random()*speed;points.push({x,y,z,vx:Math.cos(a)*r,vy:Math.random()*speed*1.4,vz:Math.sin(a)*r,l:.25+Math.random()*.44,c});}
+  function burst(x,y,z,c,count=18,speed=3,driftX=0){
+    for(let i=0;i<count;i++){const a=Math.random()*Math.PI*2,r=Math.random()*speed;points.push({x,y,z,vx:Math.cos(a)*r+driftX,vy:Math.random()*speed*1.4,vz:Math.sin(a)*r,l:.25+Math.random()*.44,c});}
     if(points.length>NUMBER)points.splice(0,points.length-NUMBER);
   }
   function update(dt){
@@ -291,7 +291,7 @@ function effect(ev){
   if(id==='sentinel-cleared')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.58,ev.z,[.82,.41,.18],24,2.2);
   if(id==='sentinel-relic')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.55,ev.z,[1,.68,.34],16,1.2);
   if(id==='tarn-signal')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+1.36,ev.z,[1,.67,.35],18,1.36);
-  if(id==='fork-breach')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.72,ev.z,[.57,.40,.23],34,3.2);
+  if(id==='fork-breach')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.72,ev.z,[.57,.40,.23],34,3.2,1.18*(ev.direction??0));
   if(id==='cache-bracer')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.73,ev.z,[.93,.68,.32],16,1.28);
   if(id==='roll')particles.burst(p.x,groundAt(p.x,p.z)+.14,p.z,[.53,.67,.48],11,1.9);
   if(id==='ember-rest')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.20,ev.z,[1,.61,.28],14,1.25);
@@ -384,7 +384,7 @@ function updateView(dt){
   if(mode==='explore')world.district.windGusts.update(state.t,p);
   kilnEmber.update(time,state.kilnEmberUsed);
   world.district.tarnSignal.update(state.t,state.tarnSignalLit,state.tarnSignalLitAt);
-  world.district.forkBreach.update(state.t,state.forkBreachBroken,state.forkBreachAt);
+  world.district.forkBreach.update(state.t,state.forkBreachBroken,state.forkBreachAt,state.forkBreachDirection);
   world.district.waystationCache.update(state.t,state.waystationCacheOpened,state.waystationCacheOpenedAt,state.waystationCacheClaimed);
   const sentry=state.ridgeSentinel;
   ridgeSentinel.root.visible=mode!=='title'&&Math.hypot(p.x-sentry.x,p.z-sentry.z)<36;

@@ -39,7 +39,7 @@ export function createGame(mode='title'){
     block:false,guardAge:1,guardBrokenAt:-1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0,closeBlockAt:-1},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
-    gateOpen:false,crypt:createCrypt(),waystationCacheOpened:false,waystationCacheOpenedAt:0,waystationCacheClaimed:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),slateWard:createSlateWard(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
+    gateOpen:false,crypt:createCrypt(),waystationCacheOpened:false,waystationCacheOpenedAt:0,waystationCacheClaimed:false,forkBreachBroken:false,forkBreachAt:0,forkBreachDirection:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),slateWard:createSlateWard(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
 }
 // A real orchard victory opens the first safe return. The later, optional
 // bell moves that return closer to the north. Neither is a full new run.
@@ -54,6 +54,7 @@ export function restartGame(previous){
   next.waystationCacheOpened=previous.waystationCacheOpened;next.waystationCacheOpenedAt=previous.waystationCacheOpenedAt;
   next.waystationCacheClaimed=previous.waystationCacheClaimed;
   next.forkBreachBroken=previous.forkBreachBroken;next.forkBreachAt=previous.forkBreachAt;
+  next.forkBreachDirection=previous.forkBreachDirection??0;
   next.tarnSignalLit=previous.tarnSignalLit;next.tarnSignalLitAt=previous.tarnSignalLitAt;
   if(previous.ridgeSentinel.hp===0)next.ridgeSentinel={...previous.ridgeSentinel};
   if(previous.slateWard.hp===0)next.slateWard={...previous.slateWard};
@@ -203,7 +204,8 @@ function movePlayer(s,dx,dz){
   if(over){
     if(!s.forkBreachBroken&&rollBreaksFork(p,x,z,DISTRICT_PLAYER_RADIUS)){
       s.forkBreachBroken=true;s.forkBreachAt=s.t;
-      emit(s,'fork-breach',{x:FORK_BARRIER.x,z:FORK_BARRIER.z});
+      s.forkBreachDirection=Math.sign(p.rollDirX);
+      emit(s,'fork-breach',{x:FORK_BARRIER.x,z:FORK_BARRIER.z,direction:s.forkBreachDirection});
     }
     [x,z]=slideAroundDistrictProps(p.x,p.z,x,z,DISTRICT_PLAYER_RADIUS,s.forkBreachBroken?DISTRICT_FOOTINGS:intactDistrictFootings);
   }

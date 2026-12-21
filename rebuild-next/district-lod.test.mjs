@@ -1464,3 +1464,23 @@ test('mineral bedding stays off both northern roads and their playable connector
   assert.ok(strength>.38,'the bedding should still show in at least part of its intended rock footprint');
   assert.equal(northForkFaceMask(-31.3,106),0);
 });
+
+test('broken fork branches give with the impact and settle on the same footprint',async()=>{
+  const {createForkBreach}=await import('./src/environment/fork-breach.js');
+  const base=new T.Group(),fx=createForkBreach(T,base,{height:terrainHeight,grain:null});
+  const sticks=base.children[0].children.filter(o=>o.isGroup);
+  assert.equal(sticks.length,7);
+  const pose=(age,dir)=>{
+    fx.update(10+age,true,10,dir);
+    return sticks.map(o=>[...o.position.toArray(),...o.rotation.toArray()]);
+  };
+  assert.deepEqual(pose(0,1),pose(0,-1));
+  const left=pose(.1,1),right=pose(.1,-1),unbiased=pose(.1,0);
+  for(let j=0;j<sticks.length;j++){
+    assert.ok(left[j][0]-unbiased[j][0]>.23);
+    assert.ok(unbiased[j][0]-right[j][0]>.23);
+    assert.equal(left[j][2],right[j][2]);
+  }
+  assert.deepEqual(pose(.30,1),pose(.30,-1));
+  assert.deepEqual(pose(.60,1),pose(.60,-1));
+});
