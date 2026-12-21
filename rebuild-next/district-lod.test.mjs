@@ -1892,3 +1892,24 @@ test('the owned wet reflection reuses main scene matrices only during its ordina
  mask.version++;mirror.onBeforeRender(r,scene,main);
  assert.deepEqual(seen,[false,true,true,true,false,true]);
 });
+
+test('east pass bedding is confined to the terrain receiver and reuses its slate sample',async()=>{
+ const {installGroundSurface}=await import('./src/environment/ground-surface.js');
+ const texture=new T.DataArrayTexture();
+ for(const kind of ['terrain','road','orchard','arena','setts']){
+  const material=installGroundSurface(new T.MeshStandardMaterial(),texture,kind);
+  const shader={vertexShader:'#include <common>\n#include <worldpos_vertex>',
+    fragmentShader:'#include <common>\n#include <map_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>',uniforms:{}};
+  material.onBeforeCompile(shader,{});
+  assert.equal(shader.uniforms.arbuzGroundSurface.value,texture);
+  const frag=shader.fragmentShader;
+  assert.equal((frag.match(/texture\(arbuzGroundSurface,/g)||[]).length,kind==='arena'||kind==='setts'?1:2);
+  assert.equal(frag.includes('Exposed pass bedding'),kind==='terrain');
+  if(kind==='terrain'){
+   // Texture reads and derivatives are outside the divergent regional block.
+   assert.ok(frag.indexOf('dFdx(vArbuzGroundPos)')<frag.indexOf('if (arbuzGroundZ>98.6'));
+   const locals=frag.slice(frag.indexOf('if (arbuzGroundZ>98.6'),frag.indexOf('float arbuzGroundTone='));
+   assert.ok(!locals.includes('texture(')&&locals.includes('face=smoothstep'));
+  }
+ }
+});

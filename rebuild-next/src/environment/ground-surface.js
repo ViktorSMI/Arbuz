@@ -85,7 +85,7 @@ export function createGroundSurface(T){
 }
 export function installGroundSurface(material,stack,kind='terrain'){
   const key=material.customProgramCacheKey(),prior=material.onBeforeCompile;
-  const tile=kind==='arena'||kind==='setts',road=kind==='road',orchard=kind==='orchard';
+  const tile=kind==='arena'||kind==='setts',road=kind==='road',orchard=kind==='orchard',terrain=kind==='terrain';
   material.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer);
     shader.uniforms.arbuzGroundSurface={value:stack};
@@ -135,6 +135,41 @@ export function installGroundSurface(material,stack,kind='terrain'){
             arbuzGroundStone=max(arbuzGroundStone,orchardFade*orchardLane*.7);
           `:''}
           arbuzGroundMark=mix(arbuzGroundLoam,arbuzGroundSlate,arbuzGroundStone);
+          ${terrain?`
+            // Exposed pass bedding suppresses the rounded clast relief on
+            // the steep walls, while keeping both original texture samples
+            // completely unchanged and off the actual road strip.
+            if (arbuzGroundZ>98.6 && arbuzGroundZ<118.3 && arbuzGroundXZ.x>23.0 && arbuzGroundXZ.x<53.0) {
+              float dz=arbuzGroundZ-99.2, px=arbuzGroundXZ.x;
+              float cx=31.4 + dz*(dz<0.0?0.6956522:0.6708861);
+              if (arbuzGroundZ>115.0) cx=arbuzGroundZ<=117.0?42.0+(arbuzGroundZ-115.0)*.35
+                                                                  :42.7-(arbuzGroundZ-117.0)*.1956522;
+              float off=px-cx;
+              float face=smoothstep(98.6,101.7,arbuzGroundZ)*(1.0-smoothstep(114.8,118.3,arbuzGroundZ))
+                  *smoothstep(3.12,4.24,abs(off))*smoothstep(23.0,26.0,px)*(1.0-smoothstep(49.2,53.0,px));
+              if (face>0.0) {
+                float along=arbuzGroundZ-106.0 + .37*(px-36.0);
+                float lift=vArbuzGroundPos.y-.135*(arbuzGroundZ-106.0)
+                   +.17*sin(along*.56+.2)+.086*sin(along*1.35+off*.26);
+                float buckle=smoothstep(-.23,.25,along+2.78+.17*vArbuzGroundPos.y)-
+                             smoothstep(-.19,.32,along-5.07-.17*vArbuzGroundPos.y);
+                float bed=(lift+.22*buckle)*1.32+.13*sin(lift*.61);
+                float sheet=floor(bed), f=fract(bed);
+                float drift=sin(.72*along+sheet*.93)*sin(.24*along+sheet*.61);
+                float seam=(1.0-smoothstep(.009,.085+.038*drift,min(f,1.0-f)))
+                    * (.48+.48*smoothstep(-.42,.76,drift));
+                float shelf=smoothstep(.055,.20,f)*(1.0-smoothstep(.27,.62,f));
+                float content=.500+.043*sin(sheet*1.86)+.024*drift+
+                    .042*shelf-.142*seam+.245*(arbuzGroundSlate.b-.50)+.065*(arbuzGroundLoam.b-.50);
+                vec2 shear=vec2(.036*sign(off),-.024)*(shelf-.65*seam);
+                vec2 pressed=vec2(.50)+(arbuzGroundSlate.rg-vec2(.50))*.251 + shear;
+                arbuzGroundMark.b=mix(arbuzGroundMark.b,content,face*.96);
+                arbuzGroundMark.rg=mix(arbuzGroundMark.rg,pressed,face*.96);
+                arbuzGroundMark.a=mix(arbuzGroundMark.a,.29+.17*arbuzGroundSlate.a,face*.78);
+                diffuseColor.rgb*=mix(vec3(1.0),vec3(1.08,1.045,1.01),face);
+              }
+            }
+          `:''}
         `}
         float arbuzGroundTone=arbuzGroundMark.b-0.50;
         float arbuzGroundTint=clamp(1.05+arbuzGroundTone*${tile?'2.08':road?'1.87':'2.06'},0.64,1.55);
