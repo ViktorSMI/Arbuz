@@ -605,3 +605,22 @@ test('releasing sprint and movement does not snap a swinging boot into stance',(
     assert.ok(peak<limit,JSON.stringify({hz,x,z,peak,limit}));
   }
 });
+
+test('a failed catch lowers the blade after contact but does not alter a confirmed catch',()=>{
+  function sample(crushed,confirmed=false){
+    const {hero}=fixture();let blade;
+    hero.root.getObjectByName('Knight suit').traverse(obj=>{
+      if(obj.isMesh&&Array.isArray(obj.material))blade=obj;
+    });
+    const tip=()=>blade.localToWorld(new T.Vector3(.045,1.12,0));
+    for(let i=0;i<32;i++)hero.update({guard:true,time:0,dt:1/60});
+    hero.update({guard:true,guardBreak:crushed?0:-1,time:0,dt:1/60});
+    const contact=tip();
+    for(let i=1;i<=2;i++)hero.update({guardBreak:crushed?i/60:-1,time:i/60,dt:1/60,hit:i*.075,guardImpact:confirmed});
+    return {contact,reaction:tip()};
+  }
+  const old=sample(false),broken=sample(true);
+  assert.ok(old.contact.distanceTo(broken.contact)<1e-7);
+  assert.ok(old.reaction.y-broken.reaction.y>.23,[...old.reaction,...broken.reaction]);
+  assert.ok(sample(true,true).reaction.distanceTo(sample(false,true).reaction)<1e-7);
+});

@@ -1,7 +1,7 @@
 import {saddleWind} from './saddle-wind.js';
 import {CRYPT_PORTAL_FOOT,createCrypt,cryptHeight,cryptGateOpen,cryptSlide,useCrypt,cryptTarget,hitCrypt,stepCrypt} from './crypt.js';
 import {WAYSTATION_CACHE} from './environment/waystation-cache.js';
-import {guardBlockCost} from './guard-cost.js';
+import {guardBlockCost,exhaustGuard} from './guard-cost.js';
 import {FORK_BARRIER,FORK_STONE_WINGS,rollBreaksFork} from './environment/fork-breach.js';
 import {TARN_SIGNAL_BELL} from './environment/tarn-signal.js';
 import {createRidgeSentinel,createSlateWard,hitRidgeSentinel,stepRidgeSentinel,combatTarget} from './ridge-sentinel.js';
@@ -36,7 +36,7 @@ export function createGame(mode='title'){
   return {mode,t:0,player:{x:0,z:0,hp:100,stamina:100,maxStamina:100,face:0,vx:0,vz:0,walkTravel:0,
     attack:-1,attackKind:'ground',attackBufferUntil:-1,airAttackUsed:false,airAttackHeld:false,roll:-1,rollKind:'dodge',sprinting:false,sprintExhausted:false,sprintTravel:0,sprintAxisX:0,sprintAxisZ:0,runX:0,runZ:0,runSpeed:0,rollAngle:0,rollDirX:0,rollDirZ:1,rollCD:0,rollGround:0,rollBuffer:null,
     airTime:-1,airY:0,airV:0,airSpeed:0,landTime:-1,
-    block:false,guardAge:1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
+    block:false,guardAge:1,guardBrokenAt:-1,hit:0,combo:0,comboEnd:0,lastAttackStart:-99,distance:0},
     boss:{x:0,z:27.5,face:Math.PI,hp:174,maxHp:174,windAim:Math.PI,phase:'idle',age:0,
     pattern:0,cycle:0,hit:0,next:.92,struck:false,flinch:0},attackLanded:false,attacks:0,runAttacks:0,airAttacks:0,airHits:0,rolls:0,jumps:0,parries:0,damageTaken:0,blockedHits:0,
     gateOpen:false,crypt:createCrypt(),waystationCacheOpened:false,waystationCacheOpenedAt:0,waystationCacheClaimed:false,forkBreachBroken:false,forkBreachAt:0,tarnSignalLit:false,tarnSignalLitAt:0,ridgeSentinel:createRidgeSentinel(),slateWard:createSlateWard(),kilnEmberUsed:false,kilnEmberTime:0,events:[],fightAt:0,wonAt:0};
@@ -246,7 +246,7 @@ function strikePlayer(s,pattern){
     }
     const cost=guardBlockCost(s);
     if(p.stamina>=cost){p.stamina-=cost;s.blockedHits++;emit(s,'block',{x:p.x,z:p.z});return;}
-    p.stamina=0;
+    exhaustGuard(s);
   }
   p.hp=Math.max(0,p.hp-pattern.damage);p.hit=1;s.damageTaken+=pattern.damage;emit(s,'hurt',{x:p.x,z:p.z});
   movePlayer(s,dx/(d||1)*.62,dz/(d||1)*.62);

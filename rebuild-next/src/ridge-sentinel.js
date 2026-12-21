@@ -1,4 +1,4 @@
-import {guardBlockCost} from './guard-cost.js';
+import {guardBlockCost,exhaustGuard} from './guard-cost.js';
 export const RIDGE_SENTINEL=Object.freeze({x:35.75,z:124.25,wake:1.30,reset:6.4});
 export const SLATE_WARD=Object.freeze({x:8,z:61.5,wake:1.05,reset:4.8});
 export function createSlateWard(){
@@ -70,7 +70,7 @@ export function stepRidgeSentinel(s,h,dt,e=s.ridgeSentinel){
         if(p.guardAge<=.19&&p.stamina>=12){p.stamina-=12;s.parries++;change(e,'stagger');s.events.push({id:'parry'});return;}
         const cost=guardBlockCost(s);
         if(p.stamina>=cost){p.stamina-=cost;s.blockedHits++;s.events.push({id:'block'});return;}
-        p.stamina=0;
+        exhaustGuard(s);
       }
       const damage=e.ward?16:18;
       p.hp=Math.max(0,p.hp-damage);p.hit=1;s.damageTaken+=damage;s.events.push({id:'hurt',x:p.x,z:p.z});

@@ -1,4 +1,4 @@
-import {guardBlockCost} from './guard-cost.js';
+import {guardBlockCost,exhaustGuard} from './guard-cost.js';
 
 export const CRYPT_ENTRY=Object.freeze({x:-36.50,z:106.50,useX:-35.28,useZ:106.52,returnX:-34.85,returnZ:106.70});
 export const CRYPT_PORTAL_FOOT=Object.freeze({x:-36.52,z:106.5,width:1.32,depth:2.20,yaw:0});
@@ -149,7 +149,7 @@ export function stepCrypt(s,dt){
         if(p.guardAge<=.19&&p.stamina>=12){p.stamina-=12;s.parries++;phase(b,'stagger');s.events.push({id:'parry'});return;}
         const cost=guardBlockCost(s);
         if(p.stamina>=cost){p.stamina-=cost;s.blockedHits++;s.events.push({id:'block'});return;}
-        p.stamina=0;
+        exhaustGuard(s);
       }
       p.hp=Math.max(0,p.hp-k.damage);p.hit=1;s.damageTaken+=k.damage;
       s.events.push({id:'hurt',x:p.x,z:p.z});

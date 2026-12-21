@@ -1271,3 +1271,24 @@ test('locked running cut lunges toward an active guard, not away from the defeat
     }
   }
 });
+
+test('only the unaffordable frontal guard marks a presentation break',()=>{
+  const s=createGame('approach'),p=s.player,contacts=[];
+  while(p.z<22.90)tick(s,{dz:1},STEP);
+  for(let i=0;i<2400&&p.hp===100;i++){
+    tick(s,{guard:true},STEP);
+    for(const {id} of s.events)if(id==='block'||id==='hurt')
+      contacts.push([id,p.hp,p.stamina,p.guardBrokenAt===s.t,p.block]);
+  }
+  assert.deepEqual(contacts,[
+    ['block',100,75,false,true], ['block',100,50,false,true],
+    ['block',100,25,false,true], ['block',100,0,false,true],
+    ['hurt',77,0,true,true]
+  ]);
+  // Same hit without raising a guard never sends this visual cue.
+  const open=createGame('approach'),q=open.player;
+  while(q.z<22.90)tick(open,{dz:1},STEP);
+  for(let i=0;i<2400&&q.hp===100;i++)tick(open,{},STEP);
+  assert.ok(q.hp<100);
+  assert.equal(q.guardBrokenAt,-1);
+});

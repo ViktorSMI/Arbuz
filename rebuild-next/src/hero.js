@@ -509,7 +509,7 @@ export function createHero(T) {
   }
   let rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
-  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,guardBreak=-1,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false}={}) {
     move=cap(move);
     // The simulation already owns guard, stamina and parry timing. This
     // blend only shows its held stance; it cannot queue or extend a block.
@@ -519,7 +519,11 @@ export function createHero(T) {
     // A confirmed catch finishes the visual guard raise on this frame,
     // even if a very short tap was released between fixed ticks.
     if(guardable&&guardImpact)state.guard=Math.max(.84,state.guard);
-    const bracing=state.guard>.001?state.guard:0;
+    // On a failed catch, the blade yields before ordinary guard recovery.
+    // A confirmed catch still owns the contact frame if hits share a render.
+    const crush=guardBreak<0||guardImpact?0:rise(guardBreak/.042)*(1-rise((guardBreak-.075)/.125));
+    const brace=state.guard*(1-.68*crush);
+    const bracing=brace>.001?brace:0;
     // Only actually moving forward at sprint speed should lean into a run.
     // Hard-priority gestures never inherit a residual sprint rotation.
     const canSprintPose=guardable&&!guard&&!bracing&&hit<0&&land<0;
