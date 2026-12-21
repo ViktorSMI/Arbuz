@@ -10,6 +10,7 @@ import {createTarnSignal} from './tarn-signal.js';
 import {WIND_SADDLE_TRAIL,WIND_SADDLE_LOOKOUT,gradeWindSaddle,windSaddleCover,createWindSaddle} from './wind-saddle.js';
 import {createMeridianWaystation} from './meridian-waystation.js';
 import {MERIDIAN_WAYSTATION_TRAIL,meridianWaystationCover} from './meridian-waystation-layout.js';
+import {createMeridianFeatherMeadow} from './meridian-feather-meadow.js';
 import {MERIDIAN_BASIN_LOOKOUT,MERIDIAN_BASIN_TRAIL,basinPathCover,gradeMeridianBasin,basinTrailDistance,createMeridianOverlook} from './meridian-basin.js';
 import {createValleyLink} from './valley-link.js';
 import {VALLEY_LINK,valleyLinkCover,gradeValleyLink} from './valley-link-layout.js';
@@ -214,6 +215,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   createRidgeScree(T,ridgeLookout,{height,grain,distance:roadDistance,route:RIDGE_LOOP,clearance:basinTrailDistance});
   const basinSector=new T.Group();basinSector.name='Seventh sector: north meridian basin';root.add(basinSector);
   createMeridianOverlook(T,basinSector,{height,grain});
+  const featherMeadow=createMeridianFeatherMeadow(T,basinSector,{height});
   const waystation=new T.Group();waystation.name='Meridian basin: roofless waystation court';basinSector.add(waystation);
   createMeridianWaystation(T,waystation,{height,grain});
   installMeridianMasonryWeathering(waystation);
@@ -602,6 +604,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     farFork.visible=z>=231;
     ridgeLookout.visible=z>=255;
     basinSector.visible=z>=282;
+    if(basinSector.visible)featherMeadow.update(t);
     westTerrace.visible=x<6&&z>=66&&z<=151;
     market.visible=x<8&&z>=72&&z<=164;
   }
