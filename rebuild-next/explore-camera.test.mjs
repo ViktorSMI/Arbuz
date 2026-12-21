@@ -327,3 +327,40 @@ test('sun depth reuse skips only an identical eligible shadow submission',async(
   far=true;render(true);render(false);
   mesh.onBeforeShadow=()=>{};render(true);render(true);
 });
+
+test('wet reflection skips an empty view and crops only the nested target',async()=>{
+  const {wetReflectionPatches,installWetReflectionWindow}=await import('./src/environment/reflection-window.js');
+  const data=new Uint8Array(20*20*4);
+  data[(10*20+10)*4]=255;
+  const mask=new T.DataTexture(data,20,20,T.RGBAFormat);
+  mask.minFilter=mask.magFilter=T.LinearFilter;
+  const patches=wetReflectionPatches(T,mask,2);
+  assert.equal(patches.length,1);
+  assert.ok(patches[0].containsPoint(new T.Vector3(.05,-25-.05,0)));
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(48,1.3,.1,90),virtual=new T.PerspectiveCamera();
+  const target=new T.WebGLRenderTarget(570,380),full=target.scissor.clone();
+  const calls=[];
+  const renderer={xr:{isPresenting:false},setRenderTarget(t){assert.equal(t,target);calls.push(t.scissor.clone());}};
+  camera.updateMatrixWorld();
+  const tex=new T.Matrix4().set(.1,0,0,.5,0,.1,0,3,0,0,1,0,0,0,0,1);
+  let nested=0;
+  const mirror={camera:virtual,getRenderTarget:()=>target,matrixWorld:new T.Matrix4().makeTranslation(0,25,-4),material:{uniforms:{
+    rainMask:{value:mask},textureMatrix:{value:tex}
+  }},onBeforeRender(r,s){
+    nested++;
+    s.onBeforeRender(r,s,virtual,target);
+  }};
+  installWetReflectionWindow(T,scene,mirror,patches);
+  scene.onBeforeRender(renderer,scene,camera,null);
+  assert.equal(calls.length,0);
+  mirror.onBeforeRender(renderer,scene,camera);
+  assert.equal(nested,1);assert.equal(calls.length,1);
+  assert.ok(calls[0].z*calls[0].w<.06*570*380);
+  assert.equal(target.scissorTest,false);assert.deepEqual(target.scissor,full);
+  mirror.matrixWorld.makeTranslation(25,25,-4);
+  mirror.onBeforeRender(renderer,scene,camera);
+  assert.equal(nested,1);assert.equal(calls.length,1);
+  mirror.matrixWorld.makeTranslation(0,25,-4);tex.elements[15]=-1;
+  mirror.onBeforeRender(renderer,scene,camera);
+  assert.equal(nested,2);assert.equal(calls.length,1);
+});

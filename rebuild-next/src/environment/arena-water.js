@@ -1,3 +1,4 @@
+import {wetReflectionPatches,installWetReflectionWindow} from './reflection-window.js';
 /* A thin wet film on the existing arena pavers and the existing planar mirror. */
 export function createArenaWater(T, pavingMaterial, tiles) {
   const span=21.6,x0=-span*.5,z0=25-span*.5,res=320;
@@ -72,8 +73,8 @@ export function createArenaWater(T, pavingMaterial, tiles) {
   pavingMaterial.customProgramCacheKey=()=> 'arbuz-paver-waterfilm-1';
 
   // Called explicitly by the owner of the already-existing planar reflection.
-  // Its virtual camera, render target, and visibility are not modified.
-  function configureReflection(mirror){
+  // Keep its virtual camera and target resolution; crop only unused texels.
+  function configureReflection(mirror,scene){
     const old=mirror.geometry;
     const plane=new T.PlaneGeometry(span,span);plane.translate(0,-25,0);
     mirror.geometry=plane;old.dispose();
@@ -103,6 +104,7 @@ export function createArenaWater(T, pavingMaterial, tiles) {
         #include <colorspace_fragment>
       }`;
     a.needsUpdate=true;
+    if(scene)installWetReflectionWindow(T,scene,mirror,wetReflectionPatches(T,mask,span));
   }
   return {configureReflection};
 }

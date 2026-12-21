@@ -148,7 +148,7 @@ const puddles=new Reflector(puddleGeo,{textureWidth:570,textureHeight:380,multis
 puddles.getRenderTarget().texture.type=T.UnsignedByteType;
 puddles.material.transparent=true;puddles.material.depthWrite=false;
 puddles.position.y=.050;puddles.rotation.x=-Math.PI*.5;scene.add(puddles);
-world.water.configureReflection(puddles);
+world.water.configureReflection(puddles,scene);
 const gl=renderer.getContext();
 const review=location.hash==='#review';
 
