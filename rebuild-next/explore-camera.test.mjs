@@ -248,3 +248,40 @@ test('only the exterior crypt portal opens a sight tube without changing the cha
   assert.equal(wall.material.transparent,false);
   assert.equal(wall.material.depthWrite,true);
 });
+
+test('waystation sight cutout tags only structural stones and preserves the weathered shader and original eye',async()=>{
+  const {createMeridianWaystation}=await import('./src/environment/meridian-waystation.js');
+  const {installMeridianMasonryWeathering}=await import('./src/environment/meridian-masonry-weathering.js');
+  const {createWaystationCameraClear}=await import('./src/waystation-camera.js');
+  const {terrainHeight}=await import('./src/world.js');
+  const group=new T.Group();
+  createMeridianWaystation(T,group,{height:terrainHeight,grain:null});
+  installMeridianMasonryWeathering(group);
+  const snapshots=group.children.map(m=>[m,m.material,m.geometry,m.instanceMatrix?.array.slice()]);
+  const clear=createWaystationCameraClear(T,group);
+  const from=new T.Vector3(25.3484,12.1683,341.1917),focus=new T.Vector3(22.62,10.48,346.30);
+  assert.equal(clear.update('explore',from,focus),1);
+  let tagged=0,wall=0,other=0;
+  for(const [mesh,source,geometry,transforms] of snapshots){
+    assert.equal(mesh.geometry,geometry);
+    if(transforms)assert.deepEqual(mesh.instanceMatrix.array,transforms);
+    if(!/fractured masonry [ABC]$/.test(mesh.name)){assert.equal(mesh.material,source);continue;}
+    const flags=geometry.getAttribute('arbuzWaystationWall');
+    assert.equal(flags.count,mesh.count);assert.ok(flags.isInstancedBufferAttribute);
+    tagged++;wall+=flags.array.filter(v=>v===1).length;other+=flags.array.filter(v=>v===0).length;
+    assert.notEqual(mesh.material,source);
+    assert.equal(mesh.material.depthWrite,true);assert.equal(mesh.material.transparent,false);
+    const shader={uniforms:{},vertexShader:'#include <common>\n#include <project_vertex>\n#include <worldpos_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <alphatest_fragment>'};
+    mesh.material.onBeforeCompile(shader);
+    assert.match(shader.fragmentShader,/vMeridianAshlar-waystationEye/);
+    assert.match(shader.fragmentShader,/vWaystationWall>\.5/);
+    assert.match(shader.fragmentShader,/depth<\.72/);
+    assert.doesNotMatch(shader.fragmentShader,/vWaystationWorld/);
+    assert.equal(shader.uniforms.waystationClear.value,1);
+    assert.deepEqual(shader.uniforms.waystationEye.value,from);
+    assert.notEqual(shader.uniforms.waystationEye.value,from); // input not substituted
+  }
+  assert.equal(tagged,3);assert.ok(wall>40&&other>15);
+  assert.equal(clear.update('dungeon',from,focus),0);
+  assert.equal(clear.update('explore',from,focus.clone().setZ(357.8)),0);
+});

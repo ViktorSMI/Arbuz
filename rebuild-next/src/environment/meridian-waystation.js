@@ -37,13 +37,13 @@ export function createMeridianWaystation(T,group,{height,grain}){
   const pale=[0x98978b,0x8f8c7f,0xa59e8c,0x7f837c,0xa4a18e,0x857e72,0x767b74,0x939382];
   const inner=[0x7c7267,0x72675f,0x615b56,0x5c5350,0x8b7a6b];
   const masonry=['Waystation: fractured masonry A','Waystation: fractured masonry B','Waystation: fractured masonry C'];
-  function part(name,geometry,material,color,x,y,z,w,h,d,pitch=0,yaw=0,roll=0){
+  function part(name,geometry,material,color,x,y,z,w,h,d,pitch=0,yaw=0,roll=0,wall=false){
     M.compose(p.set(x,y,z),q.setFromEuler(e.set(pitch,yaw,roll,'YXZ')),s.set(w,h,d));
     if(!mats.has(name))mats.set(name,{geometry,material,a:[]});
-    mats.get(name).a.push([M.clone(),new T.Color(color)]);
+    mats.get(name).a.push([M.clone(),new T.Color(color),wall?1:0]);
   }
-  function rock(variant,tint,x,y,z,w,h,d,pitch=0,roll=0){
-    const k=variant%3;part(masonry[k],shapes[k],stone,tint,x,y,z,w,h,d,pitch,0,roll);
+  function rock(variant,tint,x,y,z,w,h,d,pitch=0,roll=0,wall=false){
+    const k=variant%3;part(masonry[k],shapes[k],stone,tint,x,y,z,w,h,d,pitch,0,roll,wall);
   }
   const hearthZ=343.21,hearthBase=height(24.33,hearthZ)-.033;
   // Staggered building-sized ashlar with a fractured gable at the rear of
@@ -75,7 +75,7 @@ export function createMeridianWaystation(T,group,{height,grain}){
         const big=Math.min(d*1.22,L*.986-2*Math.abs(u)),depth=W*(.79+.10*rng());
         const color=(B.id==='east'&&Math.abs(z-hearthZ)<.78&&row<7?inner:pale);
         rock((j+row+wallIndex)%3,color[(j*3+row*5+wallIndex)%color.length],x+(front?delta:0),y,z+(front?0:delta),front?depth:big,2*halfH,front?big:depth,
-          .033*Math.sin(j+row*1.23),.027*Math.cos(j*3.61+wallIndex));
+          .033*Math.sin(j+row*1.23),.027*Math.cos(j*3.61+wallIndex),true);
         j++;
       }
     }
@@ -141,6 +141,7 @@ export function createMeridianWaystation(T,group,{height,grain}){
   const floor=new T.Mesh(g,new T.MeshStandardMaterial({map:grain,vertexColors:true,roughness:.94,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));
   floor.name='Waystation: worn hearth and threshold setts';floor.receiveShadow=true;group.add(floor);
   for(const [name,{geometry,material,a}] of mats){
+    if(masonry.includes(name))geometry.setAttribute('arbuzWaystationWall',new T.InstancedBufferAttribute(Float32Array.from(a,row=>row[2]),1));
     const o=new T.InstancedMesh(geometry,material,a.length);o.name=name;o.receiveShadow=true;
     a.forEach(([M,C],i)=>{o.setMatrixAt(i,M);o.setColorAt(i,C);});group.add(o);
   }

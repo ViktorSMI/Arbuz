@@ -11,6 +11,7 @@ import { createWorld,terrainHeight } from './world.js';
 import { createHero,heroTravelWeight } from './hero.js';
 import { createTerrainContactShadow } from './terrain-contact-shadow.js';
 import { createExploreCamera,fightLockRise } from './explore-camera.js';
+import { createWaystationCameraClear } from './waystation-camera.js';
 import {createLodgeCameraGuard} from './lodge-camera.js';
 import {WEST_TERRACE_SOLIDS} from './environment/west-terrace.js';
 import {SLATE_QUARRY_SOLIDS} from './environment/slate-quarry.js';
@@ -314,6 +315,7 @@ lockDot.visible=false;scene.add(lockDot);
 let camAt=new T.Vector3(-2.5,1.76,-2.9),camAim=new T.Vector3(.12,1.28,3.20);
 const want=new T.Vector3(),look=new T.Vector3(),camFocus=new T.Vector3(),displayCam=new T.Vector3();
 const exploreCamera=createExploreCamera(T,[world.group,world.district.group],southSeal,cryptPortal);
+const stationCameraClear=createWaystationCameraClear(T,world.district.group.getObjectByName('Meridian basin: roofless waystation court'));
 const lodgeGuard=createLodgeCameraGuard(DISTRICT_HOUSES,terrainHeight,[...WEST_TERRACE_SOLIDS,...SLATE_QUARRY_SOLIDS,...FORD_GAUGE_SOLIDS,...FORK_PORTAGE_SOLIDS,...WATCH_POST_WALLS]);
 const lodgeEye=new T.Vector3(),lodgeLook=new T.Vector3(),cryptEye=new T.Vector3();
 let cryptArm=null,cryptCoverage=1;
@@ -374,6 +376,7 @@ function updateView(dt){
     eye=cryptEye;viewFov=52;
   }
   exploreCamera.place(mode,camFocus,eye,dt,displayCam);
+  stationCameraClear.update(mode,displayCam,camFocus);
   cryptArm=inside?displayCam.distanceTo(camFocus):null;
   cryptCoverage=cryptKnightReveal.update(inside,displayCam,camFocus,dt);
   if(camera.fov!==viewFov){camera.fov=viewFov;camera.updateProjectionMatrix();}
