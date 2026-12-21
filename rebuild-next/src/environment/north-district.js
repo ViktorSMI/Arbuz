@@ -590,9 +590,42 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const sx=24.35,sz=121.35,sy=height(sx,sz);
   add('ridge','Old survey stone',boulder,stone,sx,sy+.39,sz,.52,.64,.39,0x78827a,.29,.16,-.15);
   add('ridge','Old survey stone',boulder,stone,sx+.24,sy+.12,sz-.16,.67,.25,.48,0x646d58,.50,.35,.13);
-  for(const [x,z,w,h,l] of [[-68,152,11,22,15],[-77,259,15,25,13]]){
-    add('ridge','Distant mountain profiles',boulder,stone,x,height(x,z)-3+h*.34,z,w,h*.62,l,0x526877,x*.005,.11,-.30);
-  }
+  // A broken western escarpment replaces the two rounded silhouettes.
+  // The low apron is buried; every summit falls back into one continuous
+  // slope, including when looked back at from below the pass.
+  const westEscarpment=(()=>{
+    const cross=[-1,-.72,-.44,-.19,.04,.20,.39,.62,.80,1];
+    const rows=[[-1,-.15],[-.73,.15],[-.35,.48],[.02,1],[.31,.61],[.70,.23],[1,-.15]];
+    const p=[],uv=[],idx=[];
+    for(const [x,z,w,h,l,yaw,crest] of [
+      [-71,153,27,18.5,9,1.52,[0,.21,.39,.73,.58,.95,.79,.47,.42,0]],
+      [-78,255,36,23,13,-1.36,[0,.26,.46,.54,.66,.73,.94,.71,.30,0]],
+    ]){
+      const a=Math.cos(yaw),b=Math.sin(yaw),base=p.length/3;
+      const foot=height(x,z)-.65;
+      for(const [j,[v,f]] of rows.entries())for(let i=0;i<cross.length;i++){
+        const u=cross[i]+.061*Math.sin(j*.74)*Math.sin(i*Math.PI/(cross.length-1));
+        const X=x+a*w*u+b*l*v,Z=z-b*w*u+a*l*v;
+        const rib=(f>0&&f<.99)?(.035*Math.sin(i*3.4+j*2.1))*(1-cross[i]**2):0;
+        // Place the edges under the corresponding terrain, not a single
+        // plane at the summit's base. This closes up the skirt's low ends.
+        const bed=height(X,Z)-1.65;
+        const y=f<0||i===0||i===cross.length-1?bed:bed+(foot+h*crest[i]-bed)*f+h*rib;
+        p.push(X,y,Z);uv.push(u*4+y*.05,v*3+y*.1);
+      }
+      const n=cross.length;
+      for(let j=0;j<rows.length-1;j++)for(let i=0;i<n-1;i++){
+        const a=base+j*n+i,b=a+n;
+        if((i+j)&1)idx.push(a,b,b+1,a,b+1,a+1);
+        else idx.push(a,b,a+1,a+1,b,b+1);
+      }
+    }
+    const g=new T.BufferGeometry();
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));
+    g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    g.setIndex(idx);g.computeVertexNormals();return g;
+  })();
+  add('ridge','Western escarpment',westEscarpment,stone,0,0,0,1,1,1,0x526877);
   // Grounded open ridges, not rocks suspended beyond the coarse ground's end.
   // The profile is deliberately asymmetric; the skirts extend downward into
   // the basin so it never shows pale sky between a mountain and its footing.
