@@ -554,6 +554,7 @@ export function createHero(T) {
     }
   }
   let turnClearance=0, rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
+  let rollBrace=0,priorBrace=0;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
   function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,guardBreak=-1,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false,wind=0}={}) {
     move=cap(move);
@@ -569,7 +570,12 @@ export function createHero(T) {
     // A confirmed catch still owns the contact frame if hits share a render.
     const crush=guardBreak<0||guardImpact?0:rise(guardBreak/.042)*(1-rise((guardBreak-.075)/.125));
     const brace=state.guard*(1-.68*crush);
-    const bracing=brace>.001?brace:0;
+    // Starting a roll already releases the gameplay block. Let the last
+    // visible brace fold into the roll instead of snapping the raised blade.
+    if(dodge>=0&&cloakCycle.lastDodge<0)rollBrace=priorBrace;
+    const carryGuard=dodge>=0&&!guard&&attack<0&&!dead&&jump<0?rollBrace*(1-rise(dodge/.17)):0;
+    const bracing=Math.max(brace>.001?brace:0,carryGuard);
+    priorBrace=dodge<0?brace:0;
     // Only actually moving forward at sprint speed should lean into a run.
     // Hard-priority gestures never inherit a residual sprint rotation.
     const canSprintPose=guardable&&!guard&&!bracing&&hit<0&&land<0;
@@ -761,7 +767,9 @@ export function createHero(T) {
         .multiply(arms[1].userData.elbow.quaternion).multiply(hand.quaternion).invert();
       if(bracing){
         // The diagonal reads as a blade rather than an edge-on sliver.
-        swordAim.copy(handInverse).multiply(guardBlade);
+        swordAim.copy(handInverse);
+        if(carryGuard>.001&&entryYaw!==0)swordAim.multiply(entryTurn.setFromAxisAngle(yawAxis,entryYaw));
+        swordAim.multiply(guardBlade);
       }else if(running){
         swordAim.copy(handInverse).multiply(sprintBlade);
       }else{

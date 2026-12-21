@@ -451,6 +451,37 @@ test('the visual guard yields to active strikes, jumps, backsteps and rolls with
   }
 });
 
+test('a block released by a directional roll folds the blade without extending the block',()=>{
+  for(const hz of [30,60,120])for(const input of [{dz:1},{dx:1}]){
+    const game=createGame('explore'),p=game.player,{hero}=fixture();
+    p.x=0;p.z=48;p.face=0;game.gateOpen=true;game.boss.hp=0;game.boss.phase='dead';
+    let blade;hero.root.getObjectByName('Knight suit').traverse(o=>{if(o.isMesh&&Array.isArray(o.material))blade=o;});
+    const point=new T.Vector3(),contact=new T.Vector3();
+    const frame=(keys)=>{
+      for(let j=0;j<120/hz;j++)tick(game,j===0?keys:{guard:keys.guard},STEP);
+      hero.root.position.set(p.x,terrainHeight(p.x,p.z),p.z);
+      hero.root.rotation.y=p.face;
+      hero.update({time:game.t,dt:1/hz,move:heroTravelWeight(game.mode,p),distance:p.distance,ground:terrainHeight,
+        guard:p.block,dodge:p.roll,rollAngle:p.rollAngle});
+      hero.root.updateMatrixWorld(true);
+      return blade.localToWorld(point.set(.045,1.12,.001)).sub(hero.root.position).clone();
+    };
+    let before;
+    for(let j=0;j<Math.ceil(.68*hz);j++)before=frame({guard:true});
+    assert.equal(p.block,true);
+    assert.ok(hero.guardContact(contact));
+    const after=frame({...input,guard:true,roll:true});
+    assert.equal(game.rolls,1);
+    assert.equal(p.block,false);
+    assert.equal(hero.guardContact(contact),null);
+    assert.ok(after.distanceTo(before)<(hz===30?1.12:hz===60?.42:.18),JSON.stringify({hz,input,gap:after.distanceTo(before)}));
+    for(let j=0;j<Math.ceil(.10*hz);j++){
+      frame({});
+      assert.equal(p.block,false);
+      assert.equal(hero.guardContact(contact),null);
+    }
+  }
+});
 test('forward sprint changes the upper silhouette without changing planted boots',()=>{
   const a=fixture(),b=fixture();
   const find=({hero})=>{
