@@ -226,3 +226,25 @@ test('near-eye knight reveal leaves other meshes and depth sorting alone and res
   assert.equal(fade.update(false,close,focus,1/60),1);
   assert.equal(shader.uniforms.arbuzCryptKnightCoverage.value,1);
 });
+
+test('only the exterior crypt portal opens a sight tube without changing the chase arm',()=>{
+  const world=new T.Group(),portal=new T.Group(),interior=new T.Group();
+  const material=new T.MeshStandardMaterial(),g=new T.BoxGeometry();
+  const wall=new T.Mesh(g,material),door=new T.Mesh(g,material),nearby=new T.Mesh(g,material);
+  portal.add(wall,door);world.add(portal,nearby);interior.add(new T.Mesh(g,material));
+  const eye=new T.Vector3(-40.60,5.2,107.39),focus=new T.Vector3(-34.85,3.245,106.70),out=new T.Vector3();
+  const place=createExploreCamera(T,[world,interior],null,portal);
+  assert.notEqual(wall.material,material);assert.equal(wall.material,door.material);
+  assert.equal(nearby.material,material);assert.equal(interior.children[0].material,material);
+  const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <alphatest_fragment>'};
+  wall.material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/dot\(eyeToFragment\.xz, axis\.xz\)/);
+  assert.match(shader.fragmentShader,/mix\(0.64, 1.84, depth\)/);
+  assert.match(shader.fragmentShader,/discard/);
+  for(const mode of ['explore','dungeon','fight','title']){
+    assert.deepEqual(place.place(mode,focus,eye,1/60,out),eye);
+    assert.equal(shader.uniforms.arbuzPineClear.value,+(mode==='explore'));
+  }
+  assert.equal(wall.material.transparent,false);
+  assert.equal(wall.material.depthWrite,true);
+});

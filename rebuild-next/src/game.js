@@ -71,7 +71,7 @@ void main(){
 const sky=new T.Mesh(new T.SphereGeometry(115,32,20),skyData);sky.frustumCulled=false;sky.renderOrder=-99;scene.add(sky);
 const world=createWorld({THREE:T,scene,renderer});
 const crypt=createCryptScene(T,scene);
-createCryptEntry(T,world.district.group,terrainHeight);
+const cryptPortal=createCryptEntry(T,world.district.group,terrainHeight);
 const groundAt=(x,z)=>state.crypt.inside?cryptHeight(x,z):terrainHeight(x,z);
 const targetAt=()=>cryptTarget(state)||combatTarget(state);
 const kilnEmber=createKilnEmber(T,world.district.group,terrainHeight);
@@ -313,7 +313,7 @@ const lockDot=new T.Mesh(new T.SphereGeometry(.042,10,8),new T.MeshBasicMaterial
 lockDot.visible=false;scene.add(lockDot);
 let camAt=new T.Vector3(-2.5,1.76,-2.9),camAim=new T.Vector3(.12,1.28,3.20);
 const want=new T.Vector3(),look=new T.Vector3(),camFocus=new T.Vector3(),displayCam=new T.Vector3();
-const exploreCamera=createExploreCamera(T,[world.group,world.district.group],southSeal);
+const exploreCamera=createExploreCamera(T,[world.group,world.district.group],southSeal,cryptPortal);
 const lodgeGuard=createLodgeCameraGuard(DISTRICT_HOUSES,terrainHeight,[...WEST_TERRACE_SOLIDS,...SLATE_QUARRY_SOLIDS,...FORD_GAUGE_SOLIDS,...FORK_PORTAGE_SOLIDS,...WATCH_POST_WALLS]);
 const lodgeEye=new T.Vector3(),lodgeLook=new T.Vector3(),cryptEye=new T.Vector3();
 let cryptArm=null,cryptCoverage=1;

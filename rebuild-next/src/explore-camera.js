@@ -1,15 +1,15 @@
 // Keep the actual chase camera and input intact. Only the portions of the
-// near-eye pine and well-canopy geometry that would engulf it dissolve.
+// near-eye pines, the well canopy and the crypt portal that occlude it dissolve.
 // Untagged props keep their regular opaque render and depth behavior.
 const PINES=new Set(['Pine branches','Pine trunks']);
 const CANOPY=new Set(['Market: roof','Market: well timber']);
-const PROFILES={pine:{start:2.62,end:3.48},well:{start:1.80,end:2.90}};
-export function createExploreCamera(T,roots,fightSeal){
+const PROFILES={pine:{start:2.62,end:3.48},well:{start:1.80,end:2.90},portal:{start:.34,end:.70}};
+export function createExploreCamera(T,roots,fightSeal,cryptPortal){
   const enabled={value:0}, fight={value:0}, eye={value:new T.Vector3()}, subject={value:new T.Vector3()};
-  const materials={pine:new Map(),well:new Map(),seal:new Map()};
+  const materials={pine:new Map(),well:new Map(),seal:new Map(),portal:new Map()};
   function cover(material,kind){
-    const profile=PROFILES[kind],cache=materials[kind],seal=kind==='seal';
-    const plane=seal?'.xz':'';
+    const profile=PROFILES[kind],cache=materials[kind],seal=kind==='seal',portal=kind==='portal';
+    const plane=seal||portal?'.xz':'';
     const initial=seal?'1.0':`smoothstep(${profile.start.toFixed(2)}, ${profile.end.toFixed(2)}, length(eyeToFragment))`;
     let clone=cache.get(material);
     if(clone)return clone;
@@ -43,8 +43,8 @@ export function createExploreCamera(T,roots,fightSeal){
           float depth = dot(eyeToFragment${plane}, axis${plane}) / max(dot(axis${plane}, axis${plane}), 0.01);
           if (depth > 0.02 && depth < ${seal?"1.00":"1.04"}) {
             vec3 deviation = eyeToFragment - depth * axis;
-            float sideRadius = mix(0.24, ${seal?"0.77":"0.58"}, depth);
-            float endRadius = deviation.y < 0.0 ? mix(0.39, ${seal?"1.72":"1.11"}, depth) : mix(0.29, 0.61, depth);
+            float sideRadius = mix(${portal?"0.36":"0.24"}, ${portal?"0.70":seal?"0.77":"0.58"}, depth);
+            float endRadius = deviation.y < 0.0 ? mix(${portal?"0.64":"0.39"}, ${portal?"1.84":seal?"1.72":"1.11"}, depth) : mix(${portal?"0.49":"0.29"}, ${portal?"1.02":"0.61"}, depth);
             vec2 keyhole = vec2(length(deviation.xz) / sideRadius, deviation.y / endRadius);
             float outline = smoothstep(0.87, 1.25, length(keyhole));
             float throughKnight = ${seal?"smoothstep(0.97, 1.00, depth)":"smoothstep(0.95, 1.04, depth)"};
@@ -69,6 +69,12 @@ export function createExploreCamera(T,roots,fightSeal){
   // just this group's surfaces; leave its mesh transforms and shadow pass.
   fightSeal?.traverse(mesh=>{
     if(mesh.isMesh)mesh.material=Array.isArray(mesh.material)?mesh.material.map(m=>cover(m,'seal')):cover(mesh.material,'seal');
+  });
+  // Exterior only: a doorway behind the eye may sit across the whole
+  // knight when exiting. Keep both the camera and its input axis intact;
+  // cut only the intersecting part of this portal, not the whole prop.
+  cryptPortal?.traverse(mesh=>{
+    if(mesh.isMesh)mesh.material=Array.isArray(mesh.material)?mesh.material.map(m=>cover(m,'portal')):cover(mesh.material,'portal');
   });
   return {place(mode,focus,base,_dt,out){
     enabled.value=mode==='explore'?1:0;
