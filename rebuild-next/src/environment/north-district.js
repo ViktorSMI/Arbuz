@@ -506,10 +506,22 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   }
   grove.finish();
   northTarnCanopy.finish();
+  const shoreRockName='Slate tarn: shore outcrops',shoreBed=new T.Matrix4();
   for(const [x,z,w,h,d] of [[-22,181,5,2.8,3.6],[16.5,185,3.3,3.1,3.4],[-25.9,195,4.2,1.9,4.1],[3,207,3.5,2.6,4.0],[-36.5,214,5.7,3.8,4.7],[-14.3,227,6.9,4.2,4.6],[7.7,219,4.2,2.7,3.1]]){
     const y=height(x,z);
-    add('tarn','Slate tarn: shore outcrops',boulder,stone,x,y+h*.19,z,w,h,d,0x68746e,z*.121,.29,-.26);
-    add('tarn','Slate tarn: shore outcrops',boulder,stone,x+w*.27,y+h*.05,z+d*.35,w*.77,h*.53,d*.67,0x4f5e5b,z*.15,.12,.13);
+    add('tarn',shoreRockName,boulder,stone,x,y+h*.19,z,w,h,d,0x68746e,z*.121,.29,-.26);
+    add('tarn',shoreRockName,boulder,stone,x+w*.27,y+h*.05,z+d*.35,w*.77,h*.53,d*.67,0x4f5e5b,z*.15,.12,.13);
+    // Lower the two tall silhouettes into broad, offset shelves. Each
+    // fitted volume remains inside its old rock, in the same terrain batch.
+    const pair=x===-36.5&&z===214?[[.84,.49,.86,-.21],[.83,.53,.79,-.17]]:
+      x===-14.3&&z===227?[[.77,.36,.82,-.40],[.74,.44,.80,-.34]]:null;
+    if(pair){
+      const rocks=batches.get('tarn:'+shoreRockName).a;
+      for(let i=0;i<2;i++){
+        const [a,b,c,y]=pair[i];
+        rocks[rocks.length-2+i][0].multiply(shoreBed.makeScale(a,b,c).setPosition(0,y,0));
+      }
+    }
   }
   for(const [x,z,H] of [[-12,229,5.3],[6.9,229,6.7],[-10,234,6.6],[-17,236,7.2],
     [12.3,231,6.7],[18.4,238,7.5],[-13.4,243,6.8],[-10.9,248,6.1],[-11.8,260,7.9],

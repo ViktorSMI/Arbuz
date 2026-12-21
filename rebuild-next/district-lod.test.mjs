@@ -2015,3 +2015,35 @@ test('the back road sheet keeps the transparent draw order and the original fron
  for(const m of [back,front])m.onAfterRender({},scene,c,m.geometry,m.material,null);
  assert.deepEqual(r.drawRange,g.drawRange);
 });
+
+test('both lowered tarn shelves remain embedded inside their original rock volumes',()=>{
+ const scene=new T.Scene(),world=createWorld({THREE:T,scene});
+ const outcrops=world.district.group.getObjectByName('Slate tarn: shore outcrops');
+ assert.ok(outcrops.isInstancedMesh);assert.equal(outcrops.count,14);
+ const v=outcrops.geometry.attributes.position,p=new T.Vector3(),a=p.clone(),b=p.clone(),c=p.clone(),m=new T.Matrix4();
+ const planes=[];
+ for(let i=0;i<v.count;i+=3){
+  a.fromBufferAttribute(v,i);b.fromBufferAttribute(v,i+1);c.fromBufferAttribute(v,i+2);
+  const n=b.sub(a).cross(c.sub(a)).normalize();
+  planes.push([n,n.dot(a)]);
+ }
+ for(const [i,x,z,w,h,d] of [[8,-36.5,214,5.7,3.8,4.7],[10,-14.3,227,6.9,4.2,4.6]]){
+  const ground=terrainHeight(x,z);
+  for(const secondary of [0,1]){
+   const P=secondary?new T.Vector3(x+w*.27,ground+h*.05,z+d*.35):new T.Vector3(x,ground+h*.19,z);
+   const S=secondary?new T.Vector3(w*.77,h*.53,d*.67):new T.Vector3(w,h,d);
+   const Q=new T.Quaternion().setFromEuler(new T.Euler(secondary?.12:.29,z*(secondary?.15:.121),secondary?.13:-.26));
+   const inverse=new T.Matrix4().compose(P,Q,S).invert();
+   outcrops.getMatrixAt(i+secondary,m);
+   let lo=Infinity,hi=-Infinity;
+   for(let j=0;j<v.count;j++){
+    p.fromBufferAttribute(v,j).applyMatrix4(m);
+    const signed=p.y-terrainHeight(p.x,p.z);
+    lo=Math.min(lo,signed);hi=Math.max(hi,signed);
+    p.applyMatrix4(inverse);
+    assert.ok(planes.every(([n,d])=>n.dot(p)<d-.02),{slot:i+secondary,j});
+   }
+   assert.ok(lo<-.5&&hi>.55&&hi<2.65,JSON.stringify({slot:i+secondary,lo,hi}));
+  }
+ }
+});
