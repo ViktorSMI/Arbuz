@@ -826,3 +826,31 @@ test('held guard after dodge accelerates smoothly without delaying a confirmed c
     assert.ok(catching.rows[0].step>first*2);
   }
 });
+
+test('the closing rind stays above the dry uphill lip of the tarn',()=>{
+  const point=new T.Vector3();
+  for(const hz of [30,60,120]){
+    const {hero}=fixture(),s=createGame('explore'),p=s.player,dt=1/hz;
+    Object.assign(p,{x:-20.25,z:219,face:Math.PI*.5});
+    s.gateOpen=true;s.boss.hp=0;s.boss.phase='dead';
+    const rind=hero.root.getObjectByName('Rolling rind'),hull=rind.children[0],verts=hull.geometry.attributes.position;
+    let samples=0;
+    for(let i=-5;i<.32*hz;i++){
+      for(let j=0;j<120/hz;j++)tick(s,i===0?{dx:1,roll:j===0}:{},STEP);
+      const y=terrainHeight(p.x,p.z);
+      hero.root.position.set(p.x,y,p.z);hero.root.rotation.y=p.face;
+      hero.update({time:s.t,dt,distance:p.distance,move:heroTravelWeight(s.mode,p),ground:terrainHeight,dodge:p.roll,rollAngle:p.rollAngle});
+      if(!rind.visible||y<=2.17||p.roll<.13||p.roll>.18)continue;
+      hero.root.updateMatrixWorld(true);
+      let min=Infinity;
+      for(let k=0;k<verts.count;k++){
+        point.fromBufferAttribute(verts,k).applyMatrix4(hull.matrixWorld);
+        min=Math.min(min,point.y-terrainHeight(point.x,point.z));
+      }
+      assert.ok(min>-.012&&min<.031,JSON.stringify({hz,roll:p.roll,clearance:min}));
+      samples++;
+    }
+    assert.ok(samples>=1,{hz});
+    assert.equal(s.rolls,1);
+  }
+});

@@ -831,18 +831,27 @@ export function createHero(T) {
       // solve only vertical render support over the real terrain footprint.
       // Fade out as the shell moves back into the unfolding knight.
       const supportWeight=rise((coil-.58)/.36);
-      if(typeof ground==='function'&&supportWeight>0){
+      // The leading edge can reach an uphill bank while the small rind is
+      // still closing. Only lift an already buried hull, never pull the
+      // emerging rind toward level ground or affect the unfolding pose.
+      const earlySupport=dodge<.24?rise((coil-.25)/.35):0;
+      if(typeof ground==='function'&&(supportWeight>0||earlySupport>0)){
         const {x,y,z}=root.position, yaw=root.rotation.y;
         const cs=Math.cos(r),sn=Math.sin(r),cy=Math.cos(yaw),sy=Math.sin(yaw);
         let clearance=Infinity;
-        for(let i=0;i<vertices.count;i++){
+        // Before full support, probe a subset of the hull. Its minimum
+        // can only request less lift than the exact hull check; it catches
+        // abrupt banks without making every roll do a second dense scan.
+        const stride=supportWeight>0?1:4;
+        for(let i=0;i<vertices.count;i+=stride){
           const a=vertices.getX(i)*coil+tuck.position.x,b=vertices.getY(i),c=vertices.getZ(i);
           const d=(sn*b+cs*c)*coil+tuck.position.z;
           const yy=(cs*b-sn*c)*coil+tuck.position.y+y;
           clearance=Math.min(clearance,yy-ground(x+cy*a+sy*d,z-sy*a+cy*d));
         }
         const shift=Math.max(-.16,Math.min(.48,.013-clearance));
-        tuck.position.y+=shift*supportWeight*rise((Math.abs(shift)-.004)/.005);
+        const earlyWeight=earlySupport*rise((-clearance-.008)/.035);
+        tuck.position.y+=shift*Math.max(supportWeight,earlyWeight)*rise((Math.abs(shift)-.004)/.005);
       }
     }
     const trail=capeTurn(dt,weight,tuckUp,dead);
