@@ -1,6 +1,7 @@
 import {installMeridianMasonryWeathering} from './meridian-masonry-weathering.js';
 import {installNorthForkMineralFace,installNorthForkBedrock} from './north-fork-mineral-face.js';
 import {createNorthTarnRoadCanopy,fitsNorthTarnRoadCanopy} from './north-tarn-road-canopy.js';
+import {installDyersCourtPaving} from './dyers-court-paving.js';
 import {createWestTerrace,westTerraceCover} from './west-terrace.js';
 import {createWindGusts} from './wind-gusts.js';
 import {installGroundSurface} from './ground-surface.js';
@@ -312,6 +313,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   }
   const terrainMaterial=installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro),ridgeMicro);
   if(groundSurface)installGroundSurface(terrainMaterial,groundSurface,'terrain');
+  installDyersCourtPaving(terrainMaterial,westTerrace);
   installNorthForkMineralFace(terrainMaterial);
   const terrain=createTerrainTiles(T,statics,{
     left,top,dx:STEP_X,dz,xSegments:wide,zSegments:deep,rows:NORTH_TERRAIN_ROWS,height,material:terrainMaterial,shade:shadeTerrain
