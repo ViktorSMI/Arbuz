@@ -364,3 +364,24 @@ test('wet reflection skips an empty view and crops only the nested target',async
   mirror.onBeforeRender(renderer,scene,camera);
   assert.equal(nested,2);assert.equal(calls.length,1);
 });
+
+test('finite local light shortcut leaves shadowed, projected and non-PBR loops on stock guards',async()=>{
+  const {ShaderChunk}=await import('three');
+  const {finiteLightShader}=await import('./src/finite-light-shader.js');
+  const stock=ShaderChunk.lights_fragment_begin, fast=finiteLightShader(stock);
+  assert.notEqual(stock,fast);
+  assert.equal(finiteLightShader('unexpected shader source'),'unexpected shader source');
+  assert.equal(finiteLightShader(stock.replace('spotLight = spotLights[ i ];','changed')),stock.replace('spotLight = spotLights[ i ];','changed'));
+  assert.equal((fast.match(/vec3 arbuzLightOffset/g)||[]).length,2);
+  assert.ok(fast.includes('defined( STANDARD ) && NUM_POINT_LIGHT_SHADOWS == 0'));
+  assert.ok(fast.includes('defined( STANDARD ) && NUM_SPOT_LIGHT_SHADOWS == 0 && NUM_SPOT_LIGHT_MAPS == 0'));
+  assert.equal(fast.slice(fast.indexOf('#if ( NUM_DIR_LIGHTS')),stock.slice(stock.indexOf('#if ( NUM_DIR_LIGHTS')));
+  for(const cutoff of [3.8,4.35,6.4,8.8,9.5,10,13.3,17]){
+    for(const scale of [.9999,1,1.00003,1.00008,1.00011,1.08,2,30]){
+      const r=cutoff*scale,limit=cutoff*cutoff*1.0002;
+      const window=Math.max(0,1-(r/cutoff)**4)**2;
+      if(r*r>limit)assert.equal(window,0);
+      else if(scale<1)assert.ok(window>0);
+    }
+  }
+});

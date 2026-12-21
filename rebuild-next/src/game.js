@@ -1,3 +1,4 @@
+import {finiteLightShader} from './finite-light-shader.js';
 import {installSunShadowReuse} from './sun-shadow-reuse.js';
 import {saddleWind} from './saddle-wind.js';
 import {windLeeWeight,windSaddleGust} from './environment/wind-gusts.js';
@@ -27,6 +28,8 @@ import { createGuardian } from './guardian.js';
 import { createGame,restartGame,tick,bossPose,STEP } from './combat.js';
 import { makeSound } from './audio.js';
 const $=id=>document.getElementById(id),clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+// Install once before Three compiles any material, for every camera pass.
+T.ShaderChunk.lights_fragment_begin=finiteLightShader(T.ShaderChunk.lights_fragment_begin);
 const heroAudio=makeSound();
 let renderer;
 try{
