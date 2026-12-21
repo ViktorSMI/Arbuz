@@ -53,6 +53,10 @@ export function makeSound(){
     }
     else if(id==='sentinel-wake'){hiss(185,630,.33,.58);tone(76,95,.19,.48);}
     else if(id==='sentinel-relic'){tone(392,392,.15,.28,'sine');tone(587.33,587.33,.10,.49,'sine',.09);}
+    else if(id==='wet-step'){
+      // A brief splash followed by the lower weight of the boot.
+      hiss(2050,650,.22,.135);hiss(620,250,.14,.105,.018);
+    }
     else if(id==='step')hiss(390+Math.random()*150,130,.22,.11);
   }
   function environment(x,z,yaw,exploring,pressure=0){

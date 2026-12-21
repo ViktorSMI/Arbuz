@@ -20,7 +20,7 @@ import {WATCH_POST_WALLS} from './environment/watch-post-ruin.js';
 import {bindPlayPointer} from './play-pointer.js';
 import {createDodgeKey} from './dodge-key.js';
 import {DISTRICT_HOUSES} from './environment/north-district.js';
-import { createTarnContacts } from './tarn-contact.js';
+import { createTarnContacts,shallowTarn } from './tarn-contact.js';
 import { createGuardian } from './guardian.js';
 import { createGame,restartGame,tick,bossPose,STEP } from './combat.js';
 import { makeSound } from './audio.js';
@@ -266,6 +266,10 @@ function flushGuardClashes(){
   }
   guardClashes.length=0;
 }
+function footstep(){
+  const {x,z}=state.player;
+  heroAudio.event(state.mode==='explore'&&shallowTarn(x,z,terrainHeight)?'wet-step':'step');
+}
 function effect(ev){
   const id=ev.id,p=state.player,b=state.boss;
   heroAudio.event(id);
@@ -300,7 +304,7 @@ function effect(ev){
     if(id==='parry'&&(state.mode==='fight'||state.mode==='dungeon'))guardClashes.push({kind:id,mode:state.mode,x:p.x,y,z:p.z});
     else guardSparks(id,p.x,y,p.z);
   }
-  if(id==='land'){nextFoot=state.player.distance+.66;heroAudio.event('step');}
+  if(id==='land'){nextFoot=state.player.distance+.66;footstep();}
   if(id==='evade')evades++;
   if(id==='victory'){bump=.38;particles.burst(b.x,terrainHeight(b.x,b.z)+1.1,b.z,[.99,.45,.17],72,6);$('enemy').hidden=true;}
   if(id==='defeat')outcome('Путь оборвался','Попробовать снова');
@@ -440,7 +444,7 @@ function loop(now){
   } else {carry=0;pressed.clear();pointerPressed.clear();}
   if(state.player.roll<0&&state.player.airTime<0&&state.player.distance>nextFoot){
     nextFoot=state.player.distance+.66;
-    if(Math.hypot(state.player.vx,state.player.vz)>.65)heroAudio.event('step');
+    if(Math.hypot(state.player.vx,state.player.vz)>.65)footstep();
   }
   updateView(dt);flushGuardClashes();updateHud();particles.update(dt);tarnContacts.update(dt);renderer.render(scene,camera);frame++;
   requestAnimationFrame(loop);
