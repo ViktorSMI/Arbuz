@@ -145,7 +145,13 @@ assert(noCracks>1000);
 test('upper road props leave the default camera a clear sightline along the two forks',()=>{
   const scene=new T.Scene(),world=createWorld({THREE:T,scene});
   world.update(1/60,8,{x:32,z:100});
-  const blockers=['Layered pass crags','Timber lodges','Steep slate roofs'].map(name=>world.district.group.getObjectByName(name));
+  const blockers=['Layered pass crags','East pass: stepped road cut','Timber lodges','Steep slate roofs'].map(name=>world.district.group.getObjectByName(name));
+  const [crags,cut]=blockers;
+  assert.equal(crags.count,6);
+  assert.equal(cut.material,world.district.terrain.coarseMesh.material);
+  assert.ok(cut.geometry.index.count/3<6*crags.geometry.attributes.position.count/3);
+  const vertices=cut.geometry.attributes.position;
+  for(let i=0;i<vertices.count;i++)assert.ok(districtRoadDistance(vertices.getX(i),vertices.getZ(i))>2.7);
   // Double-sided probes also catch cases where the follow camera starts
   // inside a face rather than merely looking through one.
   for(const m of blockers)m.material.side=T.DoubleSide;
