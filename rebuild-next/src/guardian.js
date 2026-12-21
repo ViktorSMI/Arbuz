@@ -294,6 +294,9 @@ export function createGuardian(THREE) {
     }else if(phase==='windup'&&previousPhase==='idle')braceWeight=gaitWeight;
     if(phase!=='idle'&&phase!=='windup')gaitWeight=braceWeight=0;
     sampleX=x;sampleZ=z;sampleTime=time;previousPhase=phase;
+    // Keep the travel history current while hidden so the first returning
+    // frame can resume the same gait, but do not solve an invisible pose.
+    if(!root.visible)return;
     const p=clamp(progress,0,1);
     const rise=(a,b)=>ease(clamp((p-a)/(b-a),0,1));
     const wind=phase==='windup'?rise(.06,.79):phase==='strike'?1-rise(0,.075/(pattern?.strike??.30)):0;
@@ -367,7 +370,7 @@ export function createGuardian(THREE) {
         blade.rotation.set(-lifted*.77+.06*weight,side*(.18+.25*wind-.15*weight+.26*flare)+sweepAngle*.81,side*.08*wind);
       }
     }
-    if(root.visible)packLegs();
+    packLegs();
   }
   update();
   return {root,update};

@@ -281,3 +281,49 @@ test('the rush folds low over planted heels only after aim lock and releases int
   assert.ok(Math.abs(contact.height+.055)<1e-12);
   assert.ok(Math.abs(contact.depth-.14)<1e-12);
 });
+
+test('hidden Keeper keeps travel history without solving legs and resumes its exact visible pose',()=>{
+  const a=fixture(), b=fixture();
+  const shot=g=>{
+    g.root.updateMatrixWorld(true);
+    const words=[];
+    g.root.traverse(o=>{
+      words.push(...o.matrixWorld.elements);
+      if(o.isInstancedMesh)words.push(...o.instanceMatrix.array);
+      if(o.material)words.push(o.material.emissiveIntensity);
+    });
+    return words;
+  };
+  const [rush,sweep]=PATTERNS;
+  let held;
+  const localPose=g=>{
+    g.root.updateMatrixWorld(true);
+    const words=[];
+    g.root.traverse(o=>{
+      if(o!==g.root)words.push(...o.matrix.elements);
+      if(o.material)words.push(o.material.emissiveIntensity);
+      if(o.isInstancedMesh)words.push(...o.instanceMatrix.array);
+    });
+    return words;
+  };
+  function frame({time,phase='idle',progress=0,z=27.5,pattern=rush,show=true}){
+    b.root.visible=show;
+    for(const g of [a,b]){
+      g.root.position.z=z;
+      g.update({time,phase,progress,pattern});
+    }
+    if(show){assert.deepEqual(shot(a),shot(b));held=localPose(b);}
+    else assert.deepEqual(localPose(b),held);
+  }
+  frame({time:0});frame({time:.10,z:27.4});
+  // Crypt-like interruption mid-stride, then return at a different boss phase.
+  frame({time:.13,z:27.34,show:false});
+  frame({time:.17,z:27.28,show:false});
+  frame({time:.18,z:27.28,phase:'windup',progress:.04,pattern:sweep,show:false});
+  frame({time:.20,z:27.28,phase:'windup',progress:.07,pattern:sweep});
+  frame({time:8,phase:'dead',progress:1});
+  frame({time:8.03,phase:'dead',progress:1,show:false});
+  frame({time:32,phase:'dead',progress:1,show:false});
+  frame({time:0}); // New game resets the clock and makes the Keeper visible.
+  frame({time:.025,z:27.47});
+});
