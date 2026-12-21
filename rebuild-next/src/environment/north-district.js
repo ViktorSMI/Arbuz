@@ -1,3 +1,4 @@
+import {installMeridianMasonryWeathering} from './meridian-masonry-weathering.js';
 import {installNorthForkMineralFace,installNorthForkBedrock} from './north-fork-mineral-face.js';
 import {createNorthTarnRoadCanopy,fitsNorthTarnRoadCanopy} from './north-tarn-road-canopy.js';
 import {createWestTerrace,westTerraceCover} from './west-terrace.js';
@@ -215,6 +216,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   createMeridianOverlook(T,basinSector,{height,grain});
   const waystation=new T.Group();waystation.name='Meridian basin: roofless waystation court';basinSector.add(waystation);
   createMeridianWaystation(T,waystation,{height,grain});
+  installMeridianMasonryWeathering(waystation);
   const waystationCache=createWaystationCache(T,basinSector,{height,grain});
   const windSaddle=new T.Group();windSaddle.name='Eighth sector: wind saddle pass';root.add(windSaddle);
   createWindSaddle(T,windSaddle,{height,grain});

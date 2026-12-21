@@ -1484,3 +1484,27 @@ test('broken fork branches give with the impact and settle on the same footprint
   assert.deepEqual(pose(.30,1),pose(.30,-1));
   assert.deepEqual(pose(.60,1),pose(.60,-1));
 });
+
+test('waystation weathering changes only its three masonry batches',async()=>{
+  const {createMeridianWaystation}=await import('./src/environment/meridian-waystation.js');
+  const {installMeridianMasonryWeathering}=await import('./src/environment/meridian-masonry-weathering.js');
+  const root=new T.Group();createMeridianWaystation(T,root,{height:terrainHeight,grain:null});
+  const before=new Map();
+  root.traverse(o=>{
+    if(o.isMesh)before.set(o,{material:o.material,geometry:o.geometry,matrix:o.isInstancedMesh?Array.from(o.instanceMatrix.array):null});
+  });
+  installMeridianMasonryWeathering(root);
+  const altered=[];
+  root.traverse(o=>{
+    if(!o.isMesh)return;
+    const old=before.get(o);
+    assert.ok(old);assert.equal(o.geometry,old.geometry);
+    if(o.isInstancedMesh)assert.deepEqual(Array.from(o.instanceMatrix.array),old.matrix);
+    if(o.material!==old.material){
+      assert.match(o.material.customProgramCacheKey(),/meridian-masonry-weathering/);
+      assert.equal(o.material.depthWrite,old.material.depthWrite);
+      altered.push(o.name);
+    }
+  });
+  assert.deepEqual(altered.sort(),['A','B','C'].map(id=>'Waystation: fractured masonry '+id));
+});
