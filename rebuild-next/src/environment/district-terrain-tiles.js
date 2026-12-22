@@ -81,10 +81,13 @@ export function createTerrainTiles(T, group, config) {
     const at=(i,j)=>{
       const key=i+':'+j;
       if(points.has(key))return points.get(key);
-      const index=vertexAt(out,t,i,j);
+      const grid=Number.isInteger(i)&&Number.isInteger(j)?(t.z+j)*coarseStride+t.x+i:-1;
+      // Adjacent tiles use the exact same global integer rim sample. Reuse
+      // its vertex in the coarse buffer without changing any tile's faces.
+      const existing=grid<0?0:coarseGrid[grid];
+      const index=existing?existing-1:vertexAt(out,t,i,j);
       points.set(key,index);
-      if(Number.isInteger(i)&&Number.isInteger(j))
-        coarseGrid[(t.z+j)*coarseStride+t.x+i]=index+1;
+      if(grid>=0&&!existing)coarseGrid[grid]=index+1;
       return index;
     };
     const step=4;

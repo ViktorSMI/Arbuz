@@ -91,6 +91,26 @@ test('terrain prefetch and return visits reuse exact vertices without retaining 
  for(let j=0;j<12;j++)for(let i=0;i<9;i++)warm.update({x:i*6,z:50+j*6});
  assert.ok(warm.stats().cachedFineTiles<=32);
 });
+test('adjacent coarse tiles use one vertex per shared rim point without dropping faces',()=>{
+  const t=createTerrainTiles(T,new T.Group(),{left:0,top:0,dx:1,dz:1,xSegments:8,zSegments:8,
+    columns:2,rows:2,tilesXStep:4,tilesZStep:4,material:new T.MeshStandardMaterial(),
+    height:(x,z)=>.12*Math.sin(x*.4+z*.6),shade:(x,z,y,c)=>c.setRGB(.3+y,.45,.6)});
+  const {position:p}=t.coarseMesh.geometry.attributes,g=t.coarseMesh.geometry,ids=g.index.array;
+  assert.equal(g.drawRange.count,4*16*3);
+  const seam=new Map();
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i);
+    if(x!==4&&z!==4)continue;
+    const key=x+':'+z;
+    assert.ok(!seam.has(key),'duplicate boundary vertex '+key);
+    seam.set(key,i);
+  }
+  assert.equal(seam.size,17);
+  // The same centre corner really participates in every tile.
+  const center=seam.get('4:4');
+  for(let offset=0;offset<ids.length;offset+=16*3)
+    assert.ok(ids.subarray(offset,offset+16*3).includes(center));
+});
 test('fine terrain reuses exact position, normal, tint and UV already computed by the coarse mesh',()=>{
   let calls=0;const dx=1,dz=1,left=0,top=0;
   const height=(x,z)=>Math.sin(x)*Math.cos(z)*.27;
