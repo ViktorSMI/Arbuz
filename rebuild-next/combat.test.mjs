@@ -1370,3 +1370,31 @@ test('either outdoor ward recoils from its real strike contact when parried, not
     assert.deepEqual(ridgeSentinelSwing({...e,phase:'recover',age:.2}),rest);
   }
 });
+
+test('a landed Keeper blow reports its pre-push direction; non-hits do not',()=>{
+  function attack(x,z,{guard=false,held=false,stamina=100,evade=false}={}){
+    const s=createGame('fight');
+    Object.assign(s.player,{x:0,z:25,face:0,stamina,block:held,guardAge:held?.43:1});
+    if(evade)Object.assign(s.player,{roll:.23,rollKind:'dodge'});
+    Object.assign(s.boss,{x,z,phase:'strike',age:.078,pattern:2,windAim:Math.atan2(-x,25-z)});
+    tick(s,{guard},STEP);
+    return s;
+  }
+  for(const side of [-1,1]){
+    const s=attack(side*2,25),hurt=s.events.find(e=>e.id==='hurt');
+    assert.ok(hurt);assert.equal(s.player.hp,68);
+    assert.equal(hurt.x,0);assert.equal(hurt.z,25);
+    assert.equal(hurt.sourceDirX,side);assert.ok(Math.abs(hurt.sourceDirZ)<1e-12);
+    assert.equal(s.player.x,-side*.62);
+  }
+  const frontal=attack(0,26).events.find(e=>e.id==='hurt');
+  assert.ok(Math.abs(frontal.sourceDirX)<1e-12);assert.equal(frontal.sourceDirZ,1);
+  for(const [options,event] of [[{guard:true},'parry'],[{guard:true,held:true},'block'],[{evade:true},'evade']]){
+    const s=attack(0,26,options);
+    assert.ok(s.events.some(e=>e.id===event));assert.equal(s.player.hp,100);
+    assert.ok(!s.events.some(e=>e.id==='hurt'));
+  }
+  const broken=attack(0,26,{guard:true,held:true,stamina:1});
+  assert.equal(broken.events.find(e=>e.id==='hurt')?.sourceDirZ,1);
+  assert.equal(broken.player.hp,68);
+});

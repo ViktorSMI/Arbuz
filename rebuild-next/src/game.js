@@ -238,6 +238,7 @@ function setTelegraph(pattern){
   dangerMesh.geometry=createKeeperGroundArc(T,pattern);
 }
 
+let hurtSourceX=0,hurtSourceZ=0;
 let state=createGame(),frame=0,held=new Set(),pressed=new Set(),cameraYaw=0,camInputYaw=0,camInputPitch=0,last=performance.now(),carry=0,time=0,ratio=1,flash=0,gateAnim=0,bump=0,nextFoot=0,evades=0;
 const dodgeKey=createDodgeKey();
 function clearActionInput(){dodgeKey.clear();state.player.rollBuffer=null;state.player.attackBufferUntil=-1;}
@@ -271,7 +272,7 @@ for(const el of document.querySelectorAll('[data-key]')){
   for(const t of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(t,()=>release(code));
 }
 function start(event){
-  heroAudio.ready();tarnContacts.reset();state=restartGame(state);held.clear();pressed.clear();dodgeKey.clear();targetLock=false;
+  heroAudio.ready();tarnContacts.reset();state=restartGame(state);hurtSourceX=hurtSourceZ=0;held.clear();pressed.clear();dodgeKey.clear();targetLock=false;
   cameraYaw=camInputYaw=state.player.face;camInputPitch=0;gateAnim=state.gateOpen?1:0;flash=0;bump=0;nextFoot=0;evades=0;
   if(state.mode==='explore'){
     const p=state.player,y=terrainHeight(p.x,p.z),a=p.face;
@@ -352,7 +353,11 @@ function effect(ev){
   if(id==='cache-bracer')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.73,ev.z,[.93,.68,.32],16,1.28);
   if(id==='roll')particles.burst(p.x,groundAt(p.x,p.z)+.14,p.z,[.53,.67,.48],11,1.9);
   if(id==='ember-rest')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.20,ev.z,[1,.61,.28],14,1.25);
-  if(id==='hurt'){flash=.86;bump=.28;particles.burst(p.x,groundAt(p.x,p.z)+.83,p.z,[1,.14,.07],18,3.3);}
+  if(id==='hurt'){
+    // The other encounters currently keep their original neutral recoil.
+    hurtSourceX=ev.sourceDirX??0;hurtSourceZ=ev.sourceDirZ??0;
+    flash=.86;bump=.28;particles.burst(p.x,groundAt(p.x,p.z)+.83,p.z,[1,.14,.07],18,3.3);
+  }
   if(id==='parry'||id==='block'){
     guardCatchThisFrame=true;
     if(id==='parry')bump=.14;
@@ -465,7 +470,7 @@ function updateView(dt){
   bossShadow.position.set(b.x,by+.028,b.z);bossShadow.visible=guardian.root.visible;
   const sprintPose=p.sprinting&&p.sprintTravel>5.65
     &&p.sprintAxisX*Math.sin(p.face)+p.sprintAxisZ*Math.cos(p.face)>.70;
-  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:inside?cryptHeight:mode==='explore'?terrainHeight:undefined,dt,move:heroTravelWeight(mode,p),attack:p.attack,airCut:p.attackKind==='air',runCut:p.attackKind==='run',guard:p.block,guardImpact:guardClashes.some(hit=>hit.mode===mode),guardCatch:guardCatchThisFrame,guardBreak:p.guardBrokenAt<0?-1:state.t-p.guardBrokenAt,sprint:sprintPose,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,jump:p.airTime,verticalSpeed:p.airV,land:p.landTime,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,dead:mode==='death',wind});
+  hero.update({time:mode==='title'?time:state.t,distance:p.distance,ground:inside?cryptHeight:mode==='explore'?terrainHeight:undefined,dt,move:heroTravelWeight(mode,p),attack:p.attack,airCut:p.attackKind==='air',runCut:p.attackKind==='run',guard:p.block,guardImpact:guardClashes.some(hit=>hit.mode===mode),guardCatch:guardCatchThisFrame,guardBreak:p.guardBrokenAt<0?-1:state.t-p.guardBrokenAt,sprint:sprintPose,dodge:p.rollKind==='dodge'?p.roll:-1,backstep:p.rollKind==='backstep'?p.roll:-1,jump:p.airTime,verticalSpeed:p.airV,land:p.landTime,rollAngle:p.rollAngle,hit:p.hit>0?1-p.hit:-1,hurtSourceX,hurtSourceZ,dead:mode==='death',wind});
   guardian.update({...bossPose(b),time:state.t,hit:b.hit,blockedAge:b.closeBlockAt<0?-1:state.t-b.closeBlockAt});
   slash.visible=p.attack>.28&&p.attack<.68;slash.position.set(p.x,y+.88+(p.attackKind==='air'?rise:0),p.z);
   bladeArc.rotation.x=p.attackKind==='air'?-Math.PI*.37:-Math.PI*.43;
@@ -535,7 +540,7 @@ function resize(){
 addEventListener('resize',resize);resize();
 if(review) Object.defineProperty(window,'__arbuz',{value:()=>{
   const b=state.boss,p=state.player;
-  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-groundAt(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},slateWard:{...state.slateWard},wind:{gust:windSaddleGust(state.t),pressure:state.mode==='explore'?saddleWind(state.t,p.x,p.z):0,lee:windLeeWeight(p.x,p.z)},crypt:{...state.crypt,foe:{...state.crypt.foe}},waystationCacheOpened:state.waystationCacheOpened,waystationCacheClaimed:state.waystationCacheClaimed,forkBreachBroken:state.forkBreachBroken,tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',guardClash:lastGuardClash,view:{yaw:cameraYaw,pitch:camInputPitch,cryptArm,cryptCoverage,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
+  return {mode:state.mode,player:{x:p.x,z:p.z,hp:p.hp,stamina:p.stamina,maxStamina:p.maxStamina,face:p.face,sprinting:p.sprinting,blocking:p.block,attack:p.attack,attackKind:p.attackKind,attackQueued:p.attackBufferUntil>=state.t,roll:p.roll,rollKind:p.rollKind,rollCooldown:p.rollCD,dodgeQueued:p.rollBuffer!==null,airborne:p.airTime>=0,height:p.airTime>=0?p.airY-groundAt(p.x,p.z):0},boss:{x:b.x,z:b.z,hp:b.hp,maxHp:b.maxHp,phase:b.phase,age:b.age,phaseProgress:bossPose(b).progress,pattern:{id:bossPose(b).pattern.id}},ridgeSentinel:{...state.ridgeSentinel},slateWard:{...state.slateWard},wind:{gust:windSaddleGust(state.t),pressure:state.mode==='explore'?saddleWind(state.t,p.x,p.z):0,lee:windLeeWeight(p.x,p.z)},crypt:{...state.crypt,foe:{...state.crypt.foe}},waystationCacheOpened:state.waystationCacheOpened,waystationCacheClaimed:state.waystationCacheClaimed,forkBreachBroken:state.forkBreachBroken,tarnSignalLit:state.tarnSignalLit,kilnEmberUsed:state.kilnEmberUsed,attacks:state.attacks,runAttacks:state.runAttacks,airAttacks:state.airAttacks,airHits:state.airHits,rolls:state.rolls,jumps:state.jumps,evades,parries:state.parries,damageTaken:state.damageTaken,blockedHits:state.blockedHits,frame,water:tarnContacts.stats(),renderMode:'direct',guardClash:lastGuardClash,hurtSource:{x:hurtSourceX,z:hurtSourceZ},view:{yaw:cameraYaw,pitch:camInputPitch,cryptArm,cryptCoverage,target:targetLock&&lockable(),locked:document.pointerLockElement===renderer.domElement},gateOpen:state.gateOpen};
 }});
 installSunShadowReuse(T,renderer,scene,camera,sun,()=>
   (state.mode==='explore'&&state.player.z>=64)||(state.mode==='dungeon'&&state.crypt.inside),

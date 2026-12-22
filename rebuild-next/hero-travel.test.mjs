@@ -887,3 +887,21 @@ test('the closing rind stays above the dry uphill lip of the tarn',()=>{
     assert.equal(s.rolls,1);
   }
 });
+
+test('Keeper recoil bends only the upper body away, with the same frontal and fallback pose',()=>{
+  function pose(x,z,facing=0,hit=.29){
+    const {hero,soles}=fixture();
+    hero.root.rotation.y=facing;
+    hero.update({hit,hurtSourceX:x,hurtSourceZ:z,time:3});
+    const armor=hero.root.getObjectByName('Tempered-steel cuirass').parent;
+    const leg=soles.map(m=>m.getWorldPosition(new T.Vector3()).toArray());
+    return {rib:armor.rotation.toArray(),hips:armor.parent.rotation.toArray(),leg};
+  }
+  const old=pose(0,0),front=pose(0,1),east=pose(1,0),west=pose(-1,0),rear=pose(0,-1);
+  assert.deepEqual(front,old);
+  assert.equal(east.rib[2],-west.rib[2]);assert.ok(east.rib[2]>.12);
+  assert.ok(rear.rib[0]>0);
+  for(const s of [east,west,rear]){assert.deepEqual(s.hips,old.hips);assert.deepEqual(s.leg,old.leg);}
+  assert.ok(pose(1,0,Math.PI/2).rib[2]<1e-12);
+  assert.deepEqual(pose(0,0,0,-1),pose(-1,0,0,-1));
+});

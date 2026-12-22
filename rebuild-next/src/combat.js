@@ -255,7 +255,9 @@ function strikePlayer(s,pattern){
     }
     exhaustGuard(s);
   }
-  p.hp=Math.max(0,p.hp-pattern.damage);p.hit=1;s.damageTaken+=pattern.damage;emit(s,'hurt',{x:p.x,z:p.z});
+  p.hp=Math.max(0,p.hp-pattern.damage);p.hit=1;s.damageTaken+=pattern.damage;
+  // Capture the incoming unit vector before the victim is pushed away.
+  emit(s,'hurt',{x:p.x,z:p.z,sourceDirX:-dx/(d||1),sourceDirZ:-dz/(d||1)});
   movePlayer(s,dx/(d||1)*.62,dz/(d||1)*.62);
   if(!p.hp){s.mode='death';emit(s,'defeat');}
 }

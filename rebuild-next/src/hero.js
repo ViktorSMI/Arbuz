@@ -610,7 +610,7 @@ export function createHero(T) {
   let turnClearance=0, rollTravelFade=1, previousFacing=NaN, rollEntryYaw=0, previousCut=-1, rollCut=-1;
   let rollBrace=0,strikeBrace=0,priorBrace=0,rollGuardPending=0,rollGuardAge=0,rollGuardVisual=-1;
   const yawAxis=new T.Vector3(0,1,0), entryTurn=new T.Quaternion();
-  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,guardCatch=false,guardBreak=-1,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,dead=false,wind=0}={}) {
+  function update({time=0,dt=1/60,move=0,attack=-1,airCut=false,runCut=false,guard=false,guardImpact=false,guardCatch=false,guardBreak=-1,sprint=false,dodge=-1,backstep=-1,jump=-1,verticalSpeed=0,land=-1,rollAngle=0,distance=NaN,ground,hit=-1,hurtSourceX=0,hurtSourceZ=0,dead=false,wind=0}={}) {
     move=cap(move);
     // The simulation already owns guard, stamina and parry timing. This
     // blend only shows its held stance; it cannot queue or extend a block.
@@ -758,7 +758,17 @@ export function createHero(T) {
       body.position.z*=Math.cos(entryYaw);
     }else body.position.x=0;
     if(dead)body.position.y=.34;
-    rib.rotation.set(.06*weight-.10*draw+.13*sweep-.15*recoil+.17*running,turn*cutWeight+.078*weight*cycle*(1-.75*attackBlend),.044*v*weight+.095*draw-.11*sweep);
+    // Rotate only the upper body away from the landed blow. Use the
+    // captured world direction even if the player turns during recovery.
+    // The existing frontal pose (including the hips and feet) is unchanged.
+    let hurtPitch=0,hurtRoll=0;
+    if(recoil>0&&!dead&&(hurtSourceX||hurtSourceZ)){
+      const cs=Math.cos(root.rotation.y),sn=Math.sin(root.rotation.y);
+      const front=Math.max(-1,Math.min(1,sn*hurtSourceX+cs*hurtSourceZ));
+      hurtPitch=.28*recoil*(1-front);
+      hurtRoll=.49*recoil*(cs*hurtSourceX-sn*hurtSourceZ);
+    }
+    rib.rotation.set(.06*weight-.10*draw+.13*sweep-.15*recoil+.17*running+hurtPitch,turn*cutWeight+.078*weight*cycle*(1-.75*attackBlend),.044*v*weight+.095*draw-.11*sweep+hurtRoll);
     helm.rotation.set(-.048*Math.sin(time*2.1)+.055*draw+.064*sweep-.10*running,.073*cycle*weight-turn*cutWeight*.58,-.038*v*weight);
     for(let i=0;i<2;i++){
       const sign=i?1:-1,p=sign*cycle;
