@@ -1259,6 +1259,26 @@ test('working yards connect the two village lanes without reshaping their intact
   }
 });
 
+test('the creek slate replacements remain seated in one small instance batch',()=>{
+  const world=createWorld({THREE:T,scene:new T.Scene()});
+  const rock=world.district.group.getObjectByName('Creek-bank glacial scars');
+  assert.ok(rock.isInstancedMesh&&rock.count===7);
+  const pos=rock.geometry.attributes.position,tex=rock.material.map.image;
+  assert.equal(pos.count/3,76);
+  assert.equal(tex.data.length,128*128*4);
+  const vertex=new T.Vector3(),model=new T.Matrix4();
+  for(let i=0;i<rock.count;i++){
+    rock.getMatrixAt(i,model);
+    let bottom=Infinity,top=-Infinity;
+    for(let j=0;j<pos.count;j++){
+      vertex.fromBufferAttribute(pos,j).applyMatrix4(model);
+      const clearance=vertex.y-terrainHeight(vertex.x,vertex.z);
+      bottom=Math.min(bottom,clearance);top=Math.max(top,clearance);
+    }
+    assert.ok(bottom<-.055&&top>.1,'the stone crosses the real terrain rather than floating');
+  }
+});
+
 test('the wooded saddle trail meets a grounded, open-throat charcoal kiln inside the existing district',()=>{
   const scene=new T.Scene(),w=createWorld({THREE:T,scene}),d=w.district;
   w.update(1/60,4,{x:5.65,z:165.1});scene.updateMatrixWorld(true);

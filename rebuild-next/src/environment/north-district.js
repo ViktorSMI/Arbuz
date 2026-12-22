@@ -46,6 +46,7 @@ import {createCairnCut,NORTH_CAIRN} from './cairn-cut.js';
 import {createCairnDrainageRemnant} from './cairn-drainage-remnant.js';
 import {createSlateQuarry,slateQuarryCover} from './slate-quarry.js';
 import {createPineBoughs} from './pine-boughs.js';
+import {kilnBankStone,kilnSlateMap} from './kiln-bank-stone.js';
 import {createTerrainTiles} from './district-terrain-tiles.js';
 import {createRoadIndex} from './road-index.js';
 import {createForestSeep,forestSeepCover} from './forest-seep.js';
@@ -524,9 +525,10 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   for(const [x,z,H] of [[11,146,6.15],[25,146,7.5],[23.8,157,6.30],[9.5,157.5,5.8],[4.8,163,6.7],[16.5,168,6.0],[-.25,168.8,8.2],[14.5,137,6.3],[29.5,142,7.2]]){
     if(roadDistance(x,z)>3.4)frostPine('saddle',x,z,H,x+z);
   }
+  const creekStone=kilnBankStone(T),creekSlate=terrainMat({color:0xffffff,map:kilnSlateMap(T),roughness:.94});
   for(const [x,z,r] of [[12.1,148.5,.57],[23.5,153.9,.94],[24.7,156,1.04],[10.2,156.4,1.12],[5.0,161.5,1.38],[17.8,166.1,.83],[1.7,169,1.31]]){
     const y=height(x,z);
-    add('saddle','Creek-bank glacial scars',boulder,stone,x,y+.22*r,z,r,.60*r,r*.97,0x63706c,x*.31,.22,-.19);
+    add('saddle','Creek-bank glacial scars',creekStone,creekSlate,x,y+.22*r,z,r,.60*r,r*.97,0x63706c,x*.31,.22,-.19);
   }
   creekPines.finish();
   // Smaller woodland drifts near the basin. The meadows leading to the
