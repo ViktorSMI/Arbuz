@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
 import {createRoadIndex} from './src/environment/road-index.js';
+import {createMeridianScreeShade} from './src/environment/meridian-scree-color.js';
 import {createTerrainTiles} from './src/environment/district-terrain-tiles.js';
 import {createRidgeMicrotexture} from './src/environment/ridge-ground-material.js';
 import {createTerrainContactShadow} from './src/terrain-contact-shadow.js';
@@ -35,6 +36,18 @@ test('wet arena mask stays byte-exact with empty and irregular paver fields',()=
     assert.equal(createHash('sha256').update(image.data).digest('hex'),expected);
   }
 });
+test('the Meridian scree color stays on the shoulder and off the two travel lanes',()=>{
+  const shade=createMeridianScreeShade(T),untouched=new T.Color(0x798476);
+  const tint=(x,z)=>{const c=untouched.clone();shade(x,z,terrainHeight(x,z),c);return c;};
+  for(const [x,z] of [[17,318.4],[15.9,327.3],[16.7,337.6],[22.62,346.3],
+    [8.6,357.8],[-15,345],[55,347],[33,299],[32,389],[33,444]]){
+    assert.ok(tint(x,z).equals(untouched), 'leave established paths and other slopes untouched');
+  }
+  const band=tint(35.0,330.0);
+  assert.ok(!band.equals(untouched));
+  assert.ok(band.equals(tint(35.0,330.0)), 'identical for both terrain LOD samples');
+});
+
 test('district support heights stay fixed across blend boundaries and active landmarks',()=>{
   // Legacy support samples: orchard splice, conservative stream band,
   // and active blends along both branches and the north route.

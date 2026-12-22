@@ -36,6 +36,7 @@ import {createDryStoneBoundary} from './dry-stone-boundary.js';
 import {createFarmsteadEntry} from './farmstead-entry.js';
 import {createJoinerLodge} from './joiner-lodge.js';
 import {createNorthHorizon} from './north-horizon.js';
+import {createMeridianScreeShade} from './meridian-scree-color.js';
 import {createRidgeMicrotexture,installRidgeSurface} from './ridge-ground-material.js';
 import {createRidgeScree} from './ridge-scree.js';
 import {createRidgeLookout,RIDGE_LOOKOUT} from './ridge-lookout.js';
@@ -276,6 +277,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
   const c=new T.Color(),soil=new T.Color(0x334336),ridge=new T.Color(0x49575a),pebble=new T.Color(0x666455),sand=new T.Color(0x84735b);
   const upland=new T.Color(0x999683),trackstone=new T.Color(0x9e9482),scree=new T.Color(0xb0ab96),turf=new T.Color(0x837b58);
   const ridgeMicro=createRidgeMicrotexture(T);
+  const shadeMeridianScree=createMeridianScreeShade(T);
   function shadeTerrain(x,z,y,color){
     const d=roadDistance(x,z),w=1-smooth(1.40,2.82,d),e=smooth(1.8,13.3,y);
     const cut=.40+.25*Math.sin(x*.954+z*.632)+.21*Math.sin(z*1.69-x*.82);
@@ -339,6 +341,7 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
       if(yard>0)color.lerp(stationSilt,yard*(.61+.26*cut));
       const through=windSaddleCover(x,z);
       if(through>0)color.lerp(saddleDust,through*(.61+.24*cut));
+      shadeMeridianScree(x,z,y,color);
     }
   }
   const terrainMaterial=installVillageGround(installRidgeSurface(new T.MeshStandardMaterial({vertexColors:true,map:grain,roughness:.91}),ridgeMicro),ridgeMicro);
