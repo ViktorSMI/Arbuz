@@ -23,7 +23,7 @@ import {MERIDIAN_WAYSTATION_TRAIL,meridianWaystationCover} from './meridian-ways
 import {createMeridianFeatherMeadow} from './meridian-feather-meadow.js';
 import {MERIDIAN_BASIN_LOOKOUT,MERIDIAN_BASIN_TRAIL,basinPathCover,gradeMeridianBasin,basinTrailDistance,createMeridianOverlook} from './meridian-basin.js';
 import {createValleyLink} from './valley-link.js';
-import {VALLEY_LINK,valleyLinkCover,gradeValleyLink} from './valley-link-layout.js';
+import {VALLEY_LINK,valleyLinkDistance,valleyLinkCover,gradeValleyLink} from './valley-link-layout.js';
 import {createTarnGrove,fitsTarnGrove} from './tarn-pines.js';
 import {createTarnLanding} from './tarn-landing.js';
 import {gradeTarnLanding,tarnLandingCover} from './tarn-landing-layout.js';
@@ -449,6 +449,14 @@ export function createNorthDistrict({THREE:T,scene,height,grain,groundSurface}){
     b.a.push([m.clone(),new T.Color(color)]);
   }
   function frostPine(zone,x,z,H,index){
+    // This walking link was graded after the original forest placement.
+    // Keep the few stems in its wheel strip out of the playable view,
+    // including on the reverse approach. Consume the same plant stream.
+    if((zone==='lodge'||zone==='ridge'||zone==='saddle')&&
+      x>-15&&x<14.2&&z>120.1&&z<144&&valleyLinkDistance(x,z)<2.50){
+      for(let k=0;k<5;k++)plantRng();
+      return;
+    }
     const stand=zone==='forest'||zone==='lodge'?westVillageStand(x,z):null;
     // Preserve original batch/canopy membership at its generated site.
     const stockVillage=stand&&zone==='lodge'?fitsVillageCanopy(x,z,roadDistance(x,z)):null;

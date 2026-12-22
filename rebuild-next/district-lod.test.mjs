@@ -2,6 +2,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {createArenaWater} from './src/environment/arena-water.js';
 import {MARKET_WELL,MARKET_STALLS} from './src/environment/village-market.js';
+import {valleyLinkDistance} from './src/environment/valley-link-layout.js';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {createWorld,terrainHeight} from './src/world.js';
@@ -1770,8 +1771,8 @@ test('lodge crown variants keep one exact instance subset in the main view and u
   const lodge=terrain.group.getObjectByName('Market north: windswept fir frame').parent;
   const crowns=lodge.children.filter(o=>o.isInstancedMesh&&o.name==='Pine branches');
   const base=crowns.find(o=>!o.userData.lodgeCrownSubset);
-  assert.equal(base.count,556);
-  assert.deepEqual(crowns.map(o=>o.count),[556,250,316,369,442,483]);
+  assert.equal(base.count,540);
+  assert.deepEqual(crowns.map(o=>o.count),[540,250,316,353,426,467]);
   const matrix=new T.Matrix4(),color=new T.Color();
   const tag=(o,i)=>{
     o.getMatrixAt(i,matrix);o.getColorAt(i,color);
@@ -1818,6 +1819,24 @@ test('lodge crown variants keep one exact instance subset in the main view and u
     assert.deepEqual(crowns.filter(o=>o.visible),[base],'auxiliary target never relies on the main camera');
   }
   assert.ok(reduced>0);
+});
+
+test('the valley link retains its flanking pines but clears the central bends',()=>{
+  const world=createWorld({THREE:T,scene:new T.Scene()});
+  const m=new T.Matrix4();
+  let shoulders=0;
+  world.district.group.traverse(o=>{
+    if(!o.isInstancedMesh||o.name!=='Pine trunks')return;
+    for(let i=0;i<o.count;i++){
+      o.getMatrixAt(i,m);
+      const x=m.elements[12],z=m.elements[14];
+      if(x<=-15||x>=14.2||z<=120.1||z>=144)continue;
+      const d=valleyLinkDistance(x,z);
+      assert.ok(d>=2.5,'no trunk inside either valley bend');
+      if(d<4.6)shoulders++;
+    }
+  });
+  assert.ok(shoulders>=4,'retain trees at both shoulders rather than clearing the woods');
 });
 
 test('road ribbons only trim original index ends outside each camera frustum',()=>{
