@@ -36,7 +36,7 @@ export function createForestSeep(T,group,{height,grain}){
     }
   }
   // Jagged source stones cluster from one direction rather than ring the water.
-  for(const [x,z,w,l,h,a] of [[16.32,72.97,1.39,.64,.415,.31],[16.91,72.54,1.31,.66,.344,-.29],
+  for(const [x,z,w,l,h,a] of [[16.32,72.97,1.53,.78,.885,.31],[16.91,72.54,1.31,.71,.617,-.29],
     [15.56,73.03,.69,.52,.248,-.21],[17.13,71.99,.92,.55,.246,.21],[15.01,72.93,.75,.42,.196,.41],
     [14.54,72.71,.76,.35,.151,.40],[17.19,71.10,.65,.41,.178,-.53],[16.34,69.25,.93,.70,.117,.23],
     [14.18,69.42,.68,.47,.125,.65]])polyStone(x,z,w,l,h,a);
@@ -50,17 +50,32 @@ export function createForestSeep(T,group,{height,grain}){
   gravel.setAttribute('position',new T.Float32BufferAttribute(p,3));gravel.setAttribute('uv',new T.Float32BufferAttribute(uv,2));gravel.setAttribute('color',new T.Float32BufferAttribute(rgb,3));gravel.computeVertexNormals();
   const km=new T.MeshStandardMaterial({map:grain??null,bumpMap:grain??null,bumpScale:.017,roughness:.78,vertexColors:true});
   const rocks=new T.Mesh(gravel,km);rocks.name='Forest seep: seated ironstone and wet gravel';rocks.receiveShadow=true;root.add(rocks);
-  const pp=[],uu=[],ii=[],rows=28,cols=14;
+  const pp=[],uu=[],ii=[],rows=28,cols=12;
+  // Last rows follow the exposed west face of the actual source stone.
+  // Rotate the cross-section into the slope so the fall is visible from
+  // the dry bank, rather than raising water behind the opaque rock.
+  const lip=[
+    [15.46,71.96,0,.38,.04],[15.42,72.26,.028,.25,.12],
+    [15.44,72.52,.12,.10,.16],[15.54,72.62,.22,.025,.16],
+    [15.57,72.65,.42,.01,.15],[15.64,72.72,.62,.005,.14],
+    [15.72,72.78,.78,.006,.12],[15.92,72.86,.89,.02,.12],
+  ];
   for(let j=0;j<=rows;j++){
-    const t=j/rows,z=68.68+4.19*t,x=run(z);
+    const t=j/rows,z=68.68+4.19*t,x=run(z),tail=lip[j-21];
     const taper=Math.sin(t*Math.PI)**.49;
     const w=taper*(.36+.31*Math.exp(-(((t-.44)/.14)**2))+
       .19*Math.exp(-(((t-.75)/.13)**2))-.18*Math.exp(-(((t-.58)/.072)**2)))+.015;
     for(let i=0;i<=cols;i++){
       const v=i/cols,a=v*2-1;
-      const u=x+a*w*(1+.09*Math.sin(t*18.9+a*2.71)+.06*Math.sin(t*41.9+a*4.1))+
-        .025*Math.sin(t*22.1+a*8.2);
-      pp.push(u,height(u,z)+.031,z);uu.push(v,t);
+      if(tail){
+        const [X,Z,rise,wx,wz]=tail;
+        const u=X+a*wx+.016*Math.sin(a*4.2+t*12.3),pz=Z-a*wz;
+        pp.push(u,height(u,pz)+.031+rise-.018*a*a,pz);uu.push(v,t);
+      }else{
+        const u=x+a*w*(1+.09*Math.sin(t*18.9+a*2.71)+.06*Math.sin(t*41.9+a*4.1))+
+          .025*Math.sin(t*22.1+a*8.2);
+        pp.push(u,height(u,z)+.031,z);uu.push(v,t);
+      }
       const idx=j*(cols+1)+i;
       if(i<cols&&j<rows)ii.push(idx,idx+cols+1,idx+1,idx+1,idx+cols+1,idx+cols+2);
     }
@@ -90,9 +105,10 @@ export function createForestSeep(T,group,{height,grain}){
         float dx=2.*abs(wUV.x-.5), t=wUV.y;
         float stoneWet=sin(43.*t+4.5*wUV.x)*sin(18.*t-8.1*wUV.x);
         float rimWidth=.78+.079*sin(t*39.+5.*wUV.x)+.046*sin(t*92.+9.1*wUV.x);
-        float river=(1.-smoothstep(rimWidth,.992,dx))*smoothstep(.025,.16,t)*(1.-smoothstep(.85,.993,t));
+        float river=(1.-smoothstep(rimWidth,.992,dx))*smoothstep(.025,.16,t)*(1.-smoothstep(.975,1.,t));
         river*=.61+.39*smoothstep(-.49,.48,stoneWet);
-        float w1=sin(wP.z*20.+uTime*5.7+2.4*sin(wP.x*8.2-wP.z*2.9));
+        float spill=smoothstep(.76,.85,t)*(1.-smoothstep(.98,1.,t));
+        float w1=sin(mix(wP.z*20.,wP.y*19.,spill)+uTime*5.7+2.4*sin(wP.x*8.2-wP.z*2.9));
         float w2=sin(wP.z*8.7+uTime*2.05-wP.x*7.4);
         vec3 n=normalize(vec3(w1*.075,1.,-.133+w2*.083));
         vec3 viewDir=normalize(cameraPosition-wP);
@@ -103,7 +119,11 @@ export function createForestSeep(T,group,{height,grain}){
         float riffle=(1.-smoothstep(.14,.24,abs(t-.74)))+(.50-.50*smoothstep(.05,.26,abs(t-.49)));
         float pinLight=pow(max(0.,w1*w2),9.)*(.10+.78*clamp(riffle,0.,1.));
         base+=vec3(.039,.072,.088)*rims+vec3(.122,.181,.197)*glint*.53+vec3(.039,.068,.083)*pinLight;
-        gl_FragColor=vec4(base,river*(.57+.23*fresnel));
+        float thread=smoothstep(.26,.89,.50+.33*sin(wUV.x*29.+w1*.87-t*8.)+.19*sin(wUV.x*61.+w2*.91+t*13.));
+        float boil=1.-smoothstep(.02,.10,abs(t-.747));
+        base+=spill*(.21+.73*thread)*(.78+.22*w1)*vec3(.22,.31,.35);
+        base+=boil*pinLight*vec3(.16,.23,.23);
+        gl_FragColor=vec4(base,river*(.57+.23*fresnel+spill*(.07+.10*thread)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>

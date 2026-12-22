@@ -1589,7 +1589,7 @@ test('wind saddle fades into both old side slopes without a height step',()=>{
   assert.ok(jump<.001,jump);
 });
 
-test('the forest seep is a small animated surface off both road branches, with a dry approach',async()=>{
+test('the forest seep is an animated rock-fed spill with a dry approach',async()=>{
   const {createForestSeep,forestSeepCover,FOREST_SEEP_TRAIL}=await import('./src/environment/forest-seep.js');
   const {terrainHeight}=await import('./src/world.js');
   const root=new T.Group(),site=createForestSeep(T,root,{height:terrainHeight,grain:null});
@@ -1597,12 +1597,17 @@ test('the forest seep is a small animated surface off both road branches, with a
   assert.ok(water&&site.group.children.length<=3);
   const pos=water.geometry.attributes.position;
   assert.ok(pos.count<500&&water.geometry.index.count<=2400&&!water.material.depthWrite);
-  const before=Array.from(pos.array);
+  const before=Array.from(pos.array),uv=water.geometry.attributes.uv;
+  let lifted=0,crest=0;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-    assert.ok(Math.abs(y-terrainHeight(x,z)-.031)<.004,[x,y,z]);
+    const relief=y-terrainHeight(x,z);
+    if(uv.getY(i)<.75)assert.ok(Math.abs(relief-.031)<.004,[x,y,z]);
+    else {assert.ok(relief>0&&relief<.96,[x,y,z,relief]);if(relief>.15)lifted++;crest=Math.max(crest,relief);}
     for(const [u,v] of FOREST_SEEP_TRAIL)assert.ok(Math.hypot(x-u,z-v)>.59,[x,z,u,v]);
   }
+  assert.equal(water.geometry.index.count,2016);
+  assert.ok(lifted>=50&&crest>.85&&crest<.95);
   site.update(32.5);assert.equal(water.material.uniforms.uTime.value,32.5);
   assert.deepEqual(before,Array.from(pos.array));
   assert.equal(forestSeepCover(0,60),0);
