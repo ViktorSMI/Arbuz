@@ -354,7 +354,7 @@ function effect(ev){
   if(id==='roll')particles.burst(p.x,groundAt(p.x,p.z)+.14,p.z,[.53,.67,.48],11,1.9);
   if(id==='ember-rest')particles.burst(ev.x,terrainHeight(ev.x,ev.z)+.20,ev.z,[1,.61,.28],14,1.25);
   if(id==='hurt'){
-    // The other encounters currently keep their original neutral recoil.
+    // Encounters without a direction retain their neutral recoil.
     hurtSourceX=ev.sourceDirX??0;hurtSourceZ=ev.sourceDirZ??0;
     flash=.86;bump=.28;particles.burst(p.x,groundAt(p.x,p.z)+.83,p.z,[1,.14,.07],18,3.3);
   }

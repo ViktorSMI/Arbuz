@@ -1212,6 +1212,29 @@ test('slate ward stays asleep on the old paths and resets only its own health wh
   assert.equal(s.slateWard.hp,74);assert.equal(s.slateWard.phase,'dormant');assert.equal(s.ridgeSentinel.hp,46);
 });
 
+test('a landed crypt strike carries its source direction without modifying contact',async()=>{
+  const {stepCrypt,CRYPT_PATTERNS}=await import('./src/crypt.js');
+  for(const side of [-1,1])for(const response of ['hit','block','parry','roll','miss']){
+    const s=createGame('dungeon'),p=s.player,b=s.crypt.foe;
+    s.crypt.inside=true;s.gateOpen=true;
+    Object.assign(p,{x:121,z:79.6,face:Math.atan2(side,1.35),block:response==='block'||response==='parry',guardAge:response==='parry'?.05:.25,roll:response==='roll'?.22:-1,rollKind:'dodge'});
+    const pattern=CRYPT_PATTERNS[0],offset=response==='miss'?2.62:1.35;
+    Object.assign(b,{x:121+side,z:79.6+offset,phase:'windup',age:pattern.wind-STEP/2,pattern:0,aim:Math.atan2(-side,-offset)});
+    stepCrypt(s,STEP);
+    assert.deepEqual([p.x,p.z],[121,79.6]);
+    const hurt=s.events.find(e=>e.id==='hurt');
+    assert.equal(p.hp,response==='hit'?100-pattern.damage:100);
+    if(response==='hit'){
+      const d=Math.hypot(b.x-p.x,b.z-p.z);
+      assert.deepEqual(hurt,{id:'hurt',x:121,z:79.6,sourceDirX:(b.x-p.x)/d,sourceDirZ:(b.z-p.z)/d});
+    }else{
+      assert.equal(hurt,undefined);
+      const ids={block:'block',parry:'parry',roll:'evade'};
+      if(ids[response])assert.equal(s.events.at(-1).id,ids[response]);
+    }
+  }
+});
+
 test('crypt parry deflects from either exact contact pose and settles before pursuit',async()=>{
   const {cryptWardenMotion}=await import('./src/environment/crypt-scene.js');
   const recoil=[];

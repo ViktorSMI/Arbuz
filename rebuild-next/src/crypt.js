@@ -152,7 +152,8 @@ export function stepCrypt(s,dt){
         exhaustGuard(s);
       }
       p.hp=Math.max(0,p.hp-k.damage);p.hit=1;s.damageTaken+=k.damage;
-      s.events.push({id:'hurt',x:p.x,z:p.z});
+      // Match the Keeper's presentation contract without changing contact or damage.
+      s.events.push({id:'hurt',x:p.x,z:p.z,sourceDirX:-x/(distance||1),sourceDirZ:-z/(distance||1)});
       if(!p.hp){s.mode='death';s.events.push({id:'defeat'});}
     }
   }else if(b.phase==='strike'&&b.age>=k.active)phase(b,'recover');
